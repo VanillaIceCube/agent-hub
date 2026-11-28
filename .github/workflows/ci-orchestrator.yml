@@ -17,6 +17,11 @@ jobs:
     name: Workflow lint
     runs-on: ubuntu-latest
     timeout-minutes: 10
+    outputs:
+      lint_workflows_status: ${{ steps.workflow-lint.outcome }}
+      lint_workflows_log: ${{ steps.lint-report.outputs.log }}
+      test_reviewer_contracts_status: ${{ steps.contract-tests.outcome }}
+      test_reviewer_contracts_log: ${{ steps.test-report.outputs.log }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
         with:
@@ -34,20 +39,35 @@ jobs:
         run: node policy/.github/scripts/install-actionlint.js
       - name: Install locked validation dependencies
         run: npm ci --prefix policy/.github --ignore-scripts --no-audit --no-fund
-      - name: Validate workflow definitions
+      - name: Validate workflow definitions and audit permissions
+        id: workflow-lint
         working-directory: source
-        run: node ../policy/.github/scripts/validate-workflows.js --lint
-      - name: Audit workflow permissions and action references
-        working-directory: source
-        run: node ../policy/.github/scripts/validate-workflows.js --audit
+        shell: bash
+        run: |
+          {
+            node ../policy/.github/scripts/validate-workflows.js --lint &&
+            node ../policy/.github/scripts/validate-workflows.js --audit
+          } 2>&1 | tee "$RUNNER_TEMP/agent-hub-lint.log"
+      - name: Report workflow lint diagnostics
+        id: lint-report
+        if: ${{ !cancelled() && (steps.workflow-lint.outcome == 'success' || steps.workflow-lint.outcome == 'failure') }}
+        run: node policy/.github/scripts/summarize-check-log.js "$RUNNER_TEMP/agent-hub-lint.log"
       - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7
         with:
           node-version-file: source/.github/package.json
       - name: Test the reviewer and alert contracts
+        id: contract-tests
         working-directory: source/.github
+        shell: bash
         run: |
-          npm ci --ignore-scripts --no-audit --no-fund
-          npm test
+          {
+            npm ci --ignore-scripts --no-audit --no-fund &&
+            npm test
+          } 2>&1 | tee "$RUNNER_TEMP/agent-hub-tests.log"
+      - name: Report reviewer contract test diagnostics
+        id: test-report
+        if: ${{ !cancelled() && (steps.contract-tests.outcome == 'success' || steps.contract-tests.outcome == 'failure') }}
+        run: node policy/.github/scripts/summarize-check-log.js "$RUNNER_TEMP/agent-hub-tests.log"
 
   codeql:
     name: CodeQL
@@ -71,6 +91,66 @@ jobs:
     permissions:
       contents: read
       pull-requests: read
+
+  code-review:
+    name: AI Code Review
+    if: github.event.pull_request.head.repo.full_name == github.repository
+    uses: VanillaIceCube/agent-hub/.github/workflows/review-code.yml@main
+    permissions:
+      contents: read
+      pull-requests: read
+      checks: read
+      statuses: read
+    secrets:
+      OBI_WAN_OPENAI_API_KEY: ${{ secrets.OBI_WAN_OPENAI_API_KEY }}
+      OBI_WAN_CODE_NOBI_PRIVATE_KEY: ${{ secrets.OBI_WAN_CODE_NOBI_PRIVATE_KEY }}
+    with:
+      publish: ${{ vars.AGENT_HUB_PUBLISH_REVIEWS == 'true' }}
+
+  build-review:
+    name: AI Build Sheriff Review
+    needs: lint
+    if: ${{ !cancelled() && github.event.pull_request.head.repo.full_name == github.repository }}
+    uses: VanillaIceCube/agent-hub/.github/workflows/review-build.yml@main
+    permissions:
+      contents: read
+      pull-requests: read
+      checks: read
+      statuses: read
+    secrets:
+      LINT_EASTWOOD_OPENAI_API_KEY: ${{ secrets.LINT_EASTWOOD_OPENAI_API_KEY }}
+      LINT_EASTWOOD_PRIVATE_KEY: ${{ secrets.LINT_EASTWOOD_PRIVATE_KEY }}
+    with:
+      publish: ${{ vars.AGENT_HUB_PUBLISH_REVIEWS == 'true' }}
+      lint_result: ${{ needs.lint.outputs.lint_workflows_status || needs.lint.result }}
+      test_result: ${{ needs.lint.outputs.test_reviewer_contracts_status || 'unknown' }}
+      lint_evidence: ${{ toJSON(needs.lint.outputs) }}
+
+  security-review:
+    name: AI Security Review
+    needs: [codeql, dependencies, secrets]
+    if: ${{ !cancelled() && github.event.pull_request.head.repo.full_name == github.repository }}
+    uses: VanillaIceCube/agent-hub/.github/workflows/review-security.yml@main
+    permissions:
+      contents: read
+      pull-requests: read
+      checks: read
+      statuses: read
+      actions: read
+      security-events: read
+    secrets:
+      ROBOCOP_OPENAI_API_KEY: ${{ secrets.ROBOCOP_OPENAI_API_KEY }}
+      ROBOCOP_PRIVATE_KEY: ${{ secrets.ROBOCOP_PRIVATE_KEY }}
+    with:
+      publish: ${{ vars.AGENT_HUB_PUBLISH_REVIEWS == 'true' }}
+      codeql_result: ${{ needs.codeql.result }}
+      codeql_scope_status: ${{ needs.codeql.outputs.scope_status }}
+      codeql_scope_python: ${{ needs.codeql.outputs.scope_python }}
+      codeql_scope_javascript: ${{ needs.codeql.outputs.scope_javascript }}
+      codeql_scope_actions: ${{ needs.codeql.outputs.scope_actions }}
+      dependency_vulnerability_result: ${{ needs.dependencies.result }}
+      dependency_vulnerability_report: ${{ needs.dependencies.outputs.vulnerability_report }}
+      secret_scan_result: ${{ needs.secrets.result }}
 
   result:
     name: Required CI
