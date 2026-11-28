@@ -1,7 +1,8 @@
 "use strict";
 
 const { constants } = require("node:buffer");
-const { execFileSync, spawnSync } = require("node:child_process");
+const { execFileSync, spawn, spawnSync } = require("node:child_process");
+const { once } = require("node:events");
 const fs = require("node:fs");
 const path = require("node:path");
 
@@ -25,6 +26,30 @@ function readPrefix(file, length) {
   }
 }
 
+async function readBlobPrefix(oid, size, length) {
+  const prefix = Buffer.alloc(length);
+  if (!length) return prefix;
+
+  const child = spawn("git", ["cat-file", "blob", oid], { stdio: ["ignore", "pipe", "inherit"] });
+  const closed = once(child, "close");
+  const read = async () => {
+    let bytes = 0;
+    for await (const chunk of child.stdout) {
+      bytes += chunk.copy(prefix, bytes, 0, length - bytes);
+      if (bytes === length && length < size) {
+        child.kill();
+        break;
+      }
+    }
+    return bytes;
+  };
+  const [[status], bytes] = await Promise.all([closed, read()]);
+  if (bytes !== length || (length === size && status !== 0)) {
+    throw new Error(`Could not read Git blob ${oid}`);
+  }
+  return prefix;
+}
+
 function isText(prefix, truncated) {
   if (prefix.includes(0) || !prefix.some(byte => byte !== 10 && byte !== 13)) return false;
   try {
@@ -35,18 +60,25 @@ function isText(prefix, truncated) {
   }
 }
 
-function appendChangedFiles(write) {
+async function appendChangedFiles(write) {
   const revisions = ["--end-of-options", env.BASE_SHA, env.HEAD_SHA, "--"];
   write("=== REPOSITORY FILE MAP ===\n");
   const fileMap = git("ls-files").toString("utf8").replace(/\n$/, "");
   if (fileMap) write(fileMap.split("\n").map(line => `- ${line}\n`).join(""));
   write("\n=== CHANGED FILES ===\n");
-  write(git("diff", "--name-status", ...revisions));
+  write(git("diff", "--no-ext-diff", "--no-textconv", "--name-status", ...revisions));
   write("\n=== CURRENT CONTENTS OF CHANGED TEXT FILES ===\n");
 
-  // Git delimits raw path names with NUL. Retain their original bytes for filesystem calls.
-  const names = git("diff", "--name-only", "-z", "--diff-filter=ACMRT", ...revisions);
-  const workspace = fs.realpathSync(".");
+  // Latin-1 keeps raw path bytes lossless when matching names across Git's NUL-delimited listings.
+  const entries = git("ls-files", "--stage", "-z").toString("latin1").split("\0");
+  const blobs = new Map();
+  for (const entry of entries) {
+    if (!entry.startsWith("100644 ") && !entry.startsWith("100755 ")) continue;
+    const tab = entry.indexOf("\t");
+    const [, oid] = entry.slice(0, tab).split(" ");
+    blobs.set(entry.slice(tab + 1), oid);
+  }
+  const names = git("diff", "--no-ext-diff", "--no-textconv", "--name-only", "-z", "--diff-filter=ACMRT", ...revisions);
   let total = 0;
   let start = 0;
   while (start < names.length) {
@@ -60,15 +92,14 @@ function appendChangedFiles(write) {
       write(`${heading}[generated lockfile payload excluded; see AI REVIEW SCOPE]\n`);
       continue;
     }
-    const stat = fs.lstatSync(file, { throwIfNoEntry: false });
-    if (!stat?.isFile()) continue;
-    const relative = path.relative(workspace, fs.realpathSync.native(file));
-    if (relative.startsWith(`..${path.sep}`) || relative === ".." || path.isAbsolute(relative)) continue;
+    const oid = blobs.get(file.toString("latin1"));
+    if (!oid) continue;
 
     write(heading);
     const limit = Math.min(fileBudget, totalBudget - total);
-    const prefix = readPrefix(file, Math.min(stat.size, Math.max(8192, limit)));
-    if (!isText(prefix, prefix.length < stat.size)) {
+    const size = Number(git("cat-file", "-s", oid).toString("utf8"));
+    const prefix = await readBlobPrefix(oid, size, Math.min(size, Math.max(8192, limit)));
+    if (!isText(prefix, prefix.length < size)) {
       write("[binary or non-text file omitted]\n");
       continue;
     }
@@ -79,8 +110,8 @@ function appendChangedFiles(write) {
     const payload = prefix.subarray(0, limit);
     write(payload);
     total += payload.length;
-    if (payload.length < stat.size) {
-      write(`\n[truncated: ${stat.size} bytes total, showed ${payload.length} bytes]\n`);
+    if (payload.length < size) {
+      write(`\n[truncated: ${size} bytes total, showed ${payload.length} bytes]\n`);
     }
   }
   write(`\nChanged-file context bytes included: ${total} / ${totalBudget}\n`);
@@ -99,7 +130,7 @@ function appendMajorUpgrade(write) {
   try {
     for (const name of env.DEPENDABOT_DEPENDENCY_NAMES.split(",").map(value => value.trim()).filter(Boolean)) {
       fs.writeFileSync(fd, `--- exact matches for ${name} ---\n`);
-      const result = spawnSync("git", ["grep", "-I", "-n", "-i", "-F", "-e", name, "--", ".", ...excluded], {
+      const result = spawnSync("git", ["grep", "--cached", "--no-textconv", "-I", "-n", "-i", "-F", "-e", name, "--", ".", ...excluded], {
         stdio: ["ignore", fd, "inherit"],
       });
       if (result.error) throw result.error;
@@ -119,20 +150,27 @@ function appendMajorUpgrade(write) {
   if (characters.length > 12_000) write("[truncated: Dependabot pull-request description exceeded 12000 characters]\n");
 }
 
-const context = fs.openSync(env.CONTEXT_PATH, "w");
-const write = content => fs.writeFileSync(context, content);
-try {
-  appendChangedFiles(write);
-  const apiEvidence = path.join(env.RUNNER_TEMP, "auto-merge-api-evidence.json");
-  if (fs.existsSync(apiEvidence)) {
-    write("\n=== LIVE GITHUB API CONTRACT EVIDENCE (READ-ONLY WORKFLOW TOKEN) ===\n");
-    write(fs.readFileSync(apiEvidence));
+async function main() {
+  const context = fs.openSync(env.CONTEXT_PATH, "w");
+  const write = content => fs.writeFileSync(context, content);
+  try {
+    await appendChangedFiles(write);
+    const apiEvidence = path.join(env.RUNNER_TEMP, "auto-merge-api-evidence.json");
+    if (fs.existsSync(apiEvidence)) {
+      write("\n=== LIVE GITHUB API CONTRACT EVIDENCE (READ-ONLY WORKFLOW TOKEN) ===\n");
+      write(fs.readFileSync(apiEvidence));
+    }
+    if (env.DEPENDABOT_UPDATE_TYPE === "version-update:semver-major") appendMajorUpgrade(write);
+    write("\n=== PRIOR OBI-WAN CODE-NOBI REVIEWS ===\n");
+    write(fs.readFileSync(env.PRIOR_REVIEWS_PATH));
+    write("\n=== LINE-NUMBERED PULL REQUEST DIFF ===\n");
+    write(fs.readFileSync(env.DIFF_PATH));
+  } finally {
+    fs.closeSync(context);
   }
-  if (env.DEPENDABOT_UPDATE_TYPE === "version-update:semver-major") appendMajorUpgrade(write);
-  write("\n=== PRIOR OBI-WAN CODE-NOBI REVIEWS ===\n");
-  write(fs.readFileSync(env.PRIOR_REVIEWS_PATH));
-  write("\n=== LINE-NUMBERED PULL REQUEST DIFF ===\n");
-  write(fs.readFileSync(env.DIFF_PATH));
-} finally {
-  fs.closeSync(context);
 }
+
+main().catch(error => {
+  console.error(error.message);
+  process.exitCode = 1;
+});

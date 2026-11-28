@@ -4,11 +4,14 @@ const fs = require("node:fs");
 const os = require("node:os");
 const path = require("node:path");
 const test = require("node:test");
+const { pathToFileURL } = require("node:url");
 const YAML = require("yaml");
 
 const github = path.resolve(__dirname, "../..");
 const actionDir = path.join(github, "actions/get-pr-diff");
 const action = YAML.parse(fs.readFileSync(path.join(actionDir, "action.yml"), "utf8"));
+const fetch = action.runs.steps.find(step => step.name === "Fetch PR Git objects without a worktree")
+  .run.match(/^node "\$GITHUB_ACTION_PATH\/([\w-]+\.js)"$/);
 const entry = action.runs.steps.find(step => step.id === "diff").run.match(/^node "\$GITHUB_ACTION_PATH\/([\w-]+\.js)"$/);
 assert.ok(entry, "Expected the diff step to execute its Node entry point.");
 const script = path.join(actionDir, entry[1]);
@@ -46,14 +49,14 @@ function fixture(t) {
   write("src/example.js", "first\nold\nthird\n");
   const base = commit();
 
-  function diff(head, { budget = defaultBudget, omit = true, baseRef = base, expectFailure = false } = {}) {
+  function diff(head, { budget = defaultBudget, omit = true, baseRef = base, expectFailure = false, cwd = repo } = {}) {
     const output = path.join(runner, "output");
     const summary = path.join(runner, "summary");
     fs.writeFileSync(output, "");
     fs.writeFileSync(summary, "");
     const env = { ...process.env, RUNNER_TEMP: runner, BASE_SHA: baseRef, HEAD_SHA: head,
       MAX_BYTES: String(budget), OMIT_FRONTEND_NPM_LOCKFILE: String(omit), GITHUB_OUTPUT: output, GITHUB_STEP_SUMMARY: summary };
-    const result = spawnSync(process.execPath, [script], { cwd: repo, env, encoding: "utf8" });
+    const result = spawnSync(process.execPath, [script], { cwd, env, encoding: "utf8" });
     if (result.error) throw result.error;
     if (expectFailure) {
       assert.notEqual(result.status, 0);
@@ -76,12 +79,30 @@ function fixture(t) {
 }
 
 test("a large generated lockfile preserves source, right-side lines and auxiliary context", t => {
-  const { repo, runner, write, commit, diff } = fixture(t);
+  const { repo, runner, write, commit, diff, base } = fixture(t);
   write(lockfile, JSON.stringify({ padding: "x".repeat(700_000) }));
   write("frontend/package.json", '{"name":"updated"}\n');
   write("src/example.js", "first\nnew\nthird\n");
+  write("src/café.js", "committed source\n" + "y".repeat(40_000) + " beyond-the-context-budget\n");
   write("pr.diff", "repository-owned content\n");
-  const { outputs, size, read, summary, env } = diff(commit(), { budget: 524288 });
+  const head = commit();
+  const remote = "https://example.test/owner/subject.git";
+  const localRemote = pathToFileURL(repo).href;
+  const subject = path.join(runner, "subject");
+  const fetched = spawnSync(process.execPath, [path.join(actionDir, fetch[1])], {
+    cwd: runner, encoding: "utf8", env: {
+      ...process.env,
+      BASE_SHA: base, HEAD_SHA: head, GITHUB_REPOSITORY: "owner/subject",
+      GITHUB_SERVER_URL: "https://example.test", GITHUB_WORKSPACE: runner, READ_TOKEN: "fixture",
+      GIT_CONFIG_COUNT: "1", GIT_CONFIG_KEY_0: `url.${localRemote}.insteadOf`, GIT_CONFIG_VALUE_0: remote,
+    },
+  });
+  assert.equal(fetched.status, 0, fetched.stderr);
+  assert.equal(fs.existsSync(path.join(subject, "src")), false);
+  assert.equal(fs.existsSync(path.join(subject, "pr.diff")), false);
+  assert.doesNotMatch(fs.readFileSync(path.join(subject, "config"), "utf8"), /extraheader|fixture/i);
+
+  const { outputs, size, read, summary, env } = diff(head, { budget: 524288, cwd: subject });
   assert.equal(outputs.truncated, "false");
   assert.ok(size("pr_full.diff") > 524288);
   assert.ok(Number(outputs.diff_bytes) < 524288);
@@ -98,14 +119,20 @@ test("a large generated lockfile preserves source, right-side lines and auxiliar
   const prior = path.join(runner, "prior.json");
   const context = path.join(runner, "context.txt");
   fs.writeFileSync(prior, "[]");
+  const upstream = path.join(runner, "upstream.json");
+  fs.writeFileSync(upstream, "{}");
   const result = spawnSync(process.execPath, [path.join(github, "scripts/write-code-review-context.js")], {
-    cwd: repo, encoding: "utf8", env: { ...env, CONTEXT_PATH: context, EXCLUDED_FILES: outputs.excluded_files,
-      PRIOR_REVIEWS_PATH: prior, DIFF_PATH: outputs.linediff_path, DEPENDABOT_UPDATE_TYPE: "" },
+    cwd: subject, encoding: "utf8", env: { ...env, CONTEXT_PATH: context, EXCLUDED_FILES: outputs.excluded_files,
+      PRIOR_REVIEWS_PATH: prior, DIFF_PATH: outputs.linediff_path, DEPENDABOT_UPDATE_TYPE: "version-update:semver-major",
+      DEPENDABOT_DEPENDENCY_NAMES: "third", UPSTREAM_EVIDENCE_PATH: upstream, PR_BODY: "" },
   });
   assert.equal(result.status, 0, result.stderr);
   const contents = fs.readFileSync(context, "utf8");
   assert.doesNotMatch(contents, /x{100}/);
   assert.match(contents, /generated lockfile payload excluded/);
+  assert.match(contents, /--- src\/café\.js ---\ncommitted source/);
+  assert.match(contents, /\[truncated: \d+ bytes total, showed 30000 bytes\]/);
+  assert.match(contents, /exact matches for third ---\nsrc\/example\.js:3:third/);
   assert.match(contents, /A2: new/);
 });
 

@@ -34,6 +34,14 @@ outputs:
 runs:
   using: composite
   steps:
+    - name: Fetch PR Git objects without a worktree
+      shell: bash
+      env:
+        BASE_SHA: ${{ inputs.base_sha }}
+        HEAD_SHA: ${{ inputs.head_sha }}
+        READ_TOKEN: ${{ github.token }}
+      run: node "$GITHUB_ACTION_PATH/fetch-pr-objects.js"
+
     - id: diff
       shell: bash
       working-directory: subject

@@ -29,20 +29,33 @@ jobs:
     name: Obi-Wan Code-nobi code review
     runs-on: ubuntu-latest
     steps:
+      - name: Verify the reusable workflow source
+        id: workflow-source
+        shell: bash
+        env:
+          WORKFLOW_REPOSITORY: ${{ job.workflow_repository }}
+          WORKFLOW_REVISION: ${{ job.workflow_sha }}
+        run: |
+          if [[ ! "$WORKFLOW_REPOSITORY" =~ ^[[:alnum:]_.-]+/[[:alnum:]_.-]+$ || ! "$WORKFLOW_REVISION" =~ ^[0-9a-f]{40}$ ]]; then
+            echo "::error::Could not resolve the reusable workflow repository and commit."
+            exit 1
+          fi
+          echo "revision=$WORKFLOW_REVISION" >> "$GITHUB_OUTPUT"
+
       - name: Check out the workflow implementation
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
         with:
           repository: ${{ job.workflow_repository }}
-          ref: ${{ job.workflow_sha }}
+          ref: ${{ steps.workflow-source.outputs.revision }}
           persist-credentials: false
 
-      - name: Check out the pull request as review data
-        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+      - name: Get pull request diff
+        id: pr-diff
+        uses: ./.github/actions/get-pr-diff
         with:
-          path: subject
-          ref: ${{ github.event.pull_request.head.sha }}
-          fetch-depth: 0
-          persist-credentials: false
+          base_sha: ${{ github.event.pull_request.base.sha }}
+          head_sha: ${{ github.event.pull_request.head.sha }}
+          omit_frontend_npm_lockfile: ${{ github.event.repository.name != 'infrastructure' }}
 
       - name: Create Obi-Wan Code-nobi GitHub App token
         id: app-token
@@ -78,14 +91,6 @@ jobs:
         with:
           script: |
             await require(process.env.GITHUB_WORKSPACE + '/.github/scripts/get-major-upgrade-evidence.js').writeUpstreamMajorUpgradeEvidence({ github, context })
-
-      - name: Get PR diff
-        id: pr-diff
-        uses: ./.github/actions/get-pr-diff
-        with:
-          base_sha: ${{ github.event.pull_request.base.sha }}
-          head_sha: ${{ github.event.pull_request.head.sha }}
-          omit_frontend_npm_lockfile: ${{ github.event.repository.name != 'infrastructure' }}
 
       - name: Collect read-only auto-merge API evidence
         if: steps.pr-diff.outputs.truncated != 'true' && github.event.repository.name != 'infrastructure'
