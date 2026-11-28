@@ -22,6 +22,7 @@ run, supplies its credentials, and owns the resulting issues.
 
 ## 📚 Documentation
 
+- **[Architecture](ARCHITECTURE.md):** See how the components fit together.
 - <a id="-reviewers-and-alert-triage"></a><a id="-preview-and-cutover"></a><a id="-local-checks"></a>**[Workflows](.github/workflows/README.md):** Review PRs and triage alerts.
 - **[Actions](.github/actions/README.md):** Check inputs and permissions.
 - **[GitHub setup](.github/_README.md):** Configure CI.
