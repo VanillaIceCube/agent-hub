@@ -8,26 +8,24 @@ run, supplies its credentials, and owns the resulting issues.
 
 ## ✨ Features
 
-- Code reviews that consider the diff, prior feedback, and evidence for major dependency upgrades.
-- Build reviews that summarize lint and test results for the current commit.
-- Security reviews that check scan coverage, dependency changes, malware findings, and secret scan results.
-- Security alert triage that opens, updates, and closes GitHub issues as findings change.
-- Preview runs that let maintainers inspect proposed reviews and issue updates before publishing.
+- Code reviews covering diffs, prior feedback, and major dependency upgrades.
+- Build reviews with lint and test results for the current commit.
+- Security reviews of scan coverage, dependency changes, malware findings, and secret scan results.
+- GitHub issue tracking for new, updated, and resolved security alerts.
+- Previews of proposed reviews and issue updates before publication.
 
 ## 🚀 Tech stack
 
-- **Automation:** GitHub Actions reusable workflows and GitHub Apps.
 - **Runtime and testing:** JavaScript, Node.js 24, and the Node.js test runner.
-- **AI reviews:** OpenAI Responses API with prompts and settings for each reviewer.
+- **AI reviews:** OpenAI Responses API.
+- **Automation:** GitHub Actions reusable workflows and GitHub Apps.
 
 ## 📚 Documentation
 
-- [GitHub setup and workflows](.github/_README.md) — first-PR setup, configuration, and automation.
-- <a id="-reviewers-and-alert-triage"></a>[Reviewer and alert workflows](.github/workflows/README.md#-reviewers-and-alert-triage) — reviewer roles, caller credentials, and alert schedules.
-- <a id="-preview-and-cutover"></a>[Preview and cutover](.github/workflows/README.md#-preview-and-cutover) — preview runs, publishing, and rollback.
-- [Reviewer and alert actions](.github/actions/README.md) — action inputs, permissions, and review behavior.
-- <a id="-local-checks"></a>[Local checks](.github/workflows/README.md#-local-checks) — commands for the unit and integration suites.
-- [Changelog](CHANGELOG.md) — project updates.
+- <a id="-reviewers-and-alert-triage"></a><a id="-preview-and-cutover"></a><a id="-local-checks"></a>**[Workflows](.github/workflows/README.md):** Review PRs and triage alerts.
+- **[Actions](.github/actions/README.md):** Check inputs and permissions.
+- **[GitHub setup](.github/_README.md):** Configure CI.
+- **[Changelog](CHANGELOG.md):** See what changed.
 
 ## 📜 License
 
