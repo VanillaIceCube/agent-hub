@@ -394,7 +394,7 @@ test("omitted-alert draft recovery accounts for each source exactly once before 
 });
 
 
-function nativeFixture(initialIssues = []) {
+function nativeFixture(initialIssues = [], { assignOnCreate = true } = {}) {
   const fields = { Domain: 1, Priority: 2, Size: 3 };
   const issues = new Map(initialIssues.map(initial => [initial.number, { state: "open", ...initial }]));
   const values = new Map();
@@ -416,7 +416,14 @@ function nativeFixture(initialIssues = []) {
       listForRepo() {},
       get: async ({ issue_number }) => ({ data: issues.get(issue_number) }),
       create: async input => {
-        const created = { ...input, node_id: `ISSUE_${nextNumber}`, number: nextNumber++, state: "open" };
+        const created = {
+          ...input,
+          node_id: `ISSUE_${nextNumber}`,
+          number: nextNumber++,
+          state: "open",
+          assignees: assignOnCreate ? input.assignees : [],
+          status: { category: assignOnCreate ? "planned" : "backlog" },
+        };
         issues.set(created.number, created);
         events.push({ create: created.number });
         return { data: created };
@@ -427,7 +434,12 @@ function nativeFixture(initialIssues = []) {
         events.push({ issue: issue_number, ...input });
         return { data: saved };
       },
-      addAssignees: async ({ issue_number, assignees }) => { issues.get(issue_number).assignees = assignees; },
+      addAssignees: async ({ issue_number, assignees }) => {
+        const saved = issues.get(issue_number);
+        saved.assignees = assignees;
+        if (!saved.status || saved.status.category === "backlog") saved.status = { category: "planned" };
+        return { data: saved };
+      },
     } },
     request: async (route, { issue_number, issue_field_values }) => {
       const current = values.get(issue_number) ?? new Map();
@@ -459,7 +471,7 @@ function nativeFixture(initialIssues = []) {
 
 test("native reconciliation preserves existing planning and raises urgent priority", async () => {
   const { fields, issues, values, peers, run } = nativeFixture([
-    { ...issue(10, ["dependabot:1"]), type: { name: "Chore" }, labels: ["triaged"] },
+    { ...issue(10, ["dependabot:1"]), status: "In progress", type: { name: "Chore" }, labels: ["triaged"] },
     issue(11, ["dependabot:2"]),
   ]);
   values.set(10, new Map([[fields.Priority, "P2"], [fields.Domain, "Backend"], [99, "keep"]]));
@@ -469,6 +481,7 @@ test("native reconciliation preserves existing planning and raises urgent priori
     { ref: "dependabot:2", severity: "critical" },
   ];
   assert.deepEqual(await run(alerts, [merged]), { created: 0, updated: 1, closed: 1 });
+  assert.equal(issues.get(10).status, "In progress");
   assert.deepEqual(issues.get(10).type, { name: "Chore" });
   assert.deepEqual(issues.get(10).labels, ["triaged"]);
   assert.equal(values.get(10).get(fields.Priority), "P0");
@@ -493,11 +506,20 @@ test("a failed native field write leaves one discoverable issue and reruns fill 
   assert.equal(fixture.issues.size, 1);
   const saved = fixture.issues.get(100);
   assert.equal(saved.type, "Bug");
+  assert.equal(saved.status, "Backlog");
   assert.equal(Object.hasOwn(saved, "labels"), false);
   assert.deepEqual(saved.assignees, ["repo-owner"]);
   assert.equal(fixture.values.get(100).get(fixture.fields.Domain), "Backend");
   assert.equal(fixture.values.get(100).get(fixture.fields.Priority), "P1");
   assert.equal(fixture.values.get(100).get(fixture.fields.Size), "M");
+});
+
+test("a new issue returns to Backlog when adding its owner moves it to Todo", async () => {
+  const { issues, run } = nativeFixture([], { assignOnCreate: false });
+  const alert = { ref: "dependabot:1", severity: "medium" };
+  await run([alert], [group([alert.ref])]);
+  assert.deepEqual(issues.get(100).assignees, ["repo-owner"]);
+  assert.equal(issues.get(100).status, "Backlog");
 });
 
 test("reconciliation saves the lifecycle note before closing without writing fields", async () => {

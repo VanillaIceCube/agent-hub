@@ -144,6 +144,7 @@ async function runFeed(t, feed, { empty = false, settings = {}, severity = "medi
   if (!empty) {
     assert.equal(fieldWrites.find(field => field.field_id === 1).value, feed === "codeql" ? "Backend" : "Frontend");
     assert.equal(issues[0].type, "Bug");
+    assert.equal(issues[0].status, "Backlog");
   }
   assert.match(messages.join("\n"), empty ? /No open .* alerts or managed issues to reconcile/ : /Created issue #1/);
 }
@@ -191,7 +192,7 @@ test("invalid credentials, feed, or model settings fail before any GitHub reques
 
 for (const feed of feeds) {
   test(`${feed}: an empty feed requires no provider or issue writes`, t => runFeed(t, feed, { empty: true }));
-  test(`${feed}: an alert becomes a typed issue with native fields`, t => runFeed(t, feed));
+  test(`${feed}: an alert becomes a Backlog issue with native fields`, t => runFeed(t, feed));
   test(`${feed}: the model receives the repository's configured budget`, t =>
     runFeed(t, feed, { settings: { REASONING_EFFORT: "low", MAX_OUTPUT_TOKENS: "1000" } }));
 }

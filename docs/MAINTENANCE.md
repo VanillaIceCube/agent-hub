@@ -18,7 +18,7 @@ A PR reviewer uses the caller’s repository, PR number and exact head SHA. Call
 
 ### Alert tickets and recovery
 
-RoboCop matches the feed marker and source alert references in the ticket body. New tickets use the Bug type, native Priority and Size fields, and the configured parent when the issue has none. It preserves existing labels and higher priorities. Critical alerts get P0. High or unknown severities get P1. [Issue field and priority rules](../.github/actions/track-security-alerts/sync-security-alerts.js)
+RoboCop matches the feed marker and source alert references in the ticket body. New tickets start in Backlog, use the Bug type, and receive native Priority and Size fields. RoboCop sets the configured parent when the issue has none. It preserves existing labels and higher priorities. Critical alerts get P0. High or unknown severities get P1. [Issue field and priority rules](../.github/actions/track-security-alerts/sync-security-alerts.js)
 
 For an unset Domain, recognized file paths take precedence. Ties use alert severity, then dependency hints. Applications prefer Backend, Frontend, then Cloud when evidence is equal. Infrastructure prefers Cloud, Backend, then Frontend. Source URLs stay on the issue. RoboCop links overlapping tickets across feeds and replacements before closing a superseded issue. Native CodeQL alert-to-issue links use GitHub’s Tracking control.
 
