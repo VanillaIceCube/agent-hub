@@ -23,6 +23,7 @@ run, supplies its credentials, and owns the resulting issues.
 ## 📚 Documentation
 
 - **[Architecture](docs/ARCHITECTURE.md):** See how the components fit together.
+- **[Agent guide](AGENTS.md):** Follow the working agreements.
 - **[Tickets](docs/TICKETS.md):** Write and update tickets.
 - **[Setup](docs/SETUP.md):** Configure the repository.
 - **[Workflows](docs/WORKFLOWS.md):** Follow the pipelines.
