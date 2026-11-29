@@ -3,6 +3,8 @@
 const { probeReadEvidence, reconcile } = require("./reconcile-ai-review");
 const { commentMarkerPrefix } = require("../../scripts/comment-marker-prefix");
 
+const reviewDeliveryPattern = /(?:\r?\n\r?\n)?<!-- agent-hub-run:(\d+):([a-f0-9]+)(?::([1-9]\d*))? -->$/;
+
 function stripCodeFences(text) {
   const trimmed = text.trim();
   if (!trimmed.startsWith("```")) return trimmed;
@@ -344,6 +346,7 @@ async function publishAiReview({
   appSlug,
   readGithub,
   publish = false,
+  runAttempt = Number(process.env.GITHUB_RUN_ATTEMPT ?? 1),
 }) {
   if (readGithub) await probeReadEvidence({ readGithub, context, core });
   function unavailable(reason) {
@@ -511,7 +514,8 @@ async function publishAiReview({
         new Date(right.submitted_at) - new Date(left.submitted_at),
     )[0];
   const repeatedBody =
-    latestOwnReview && normalize(latestOwnReview.body?.replace(/\n\n<!-- agent-hub-run:\d+:[a-f0-9]+ -->$/, "")) === normalize(body);
+    latestOwnReview &&
+    normalize(latestOwnReview.body?.replace(reviewDeliveryPattern, "")) === normalize(body);
   const decisionUnchanged =
     latestOwnReview && latestOwnReview.state === reviewStateForEvent(event);
   const declaredUnchanged = parsed.unchanged === true && decisionUnchanged;
@@ -558,19 +562,36 @@ async function publishAiReview({
     return;
   }
   if (publish) {
-    // A retry can follow a successful review write and a failed reconciliation.
-    // Reconcile again, but only create one native review for this run and head.
+    if (!Number.isSafeInteger(runAttempt) || runAttempt < 1) {
+      core.setFailed("Invalid GitHub Actions run attempt.");
+      return;
+    }
     const head = currentPull.head.sha;
-    const delivery = `<!-- agent-hub-run:${context.runId}:${head} -->`;
-    const previous = ownPriorReviews.find(review => review.commit_id === head && review.body?.endsWith(delivery));
+    const runId = String(context.runId);
+    let previous;
+    for (const review of ownPriorReviews) {
+      if (review.commit_id !== head) continue;
+      const marker = review.body?.match(reviewDeliveryPattern);
+      if (!marker || marker[1] !== runId || marker[2] !== head) continue;
+
+      // Reviews published before attempt tracking use the original delivery key.
+      const publishedAttempt = Number(marker[3] ?? 1);
+      if (publishedAttempt > runAttempt) {
+        core.setFailed("A newer attempt already published a verdict for this head.");
+        return;
+      }
+      if (publishedAttempt === runAttempt) previous ??= review;
+    }
+    // Reconciliation can be retried after the native review write succeeds.
     if (!previous) {
+      const delivery = `<!-- agent-hub-run:${runId}:${head}:${runAttempt} -->`;
       await github.rest.pulls.createReview({
         owner, repo, pull_number, commit_id: head, event,
         body: `${body}\n\n${delivery}`,
         comments: comments.length ? comments : undefined,
       });
     } else if (previous.state !== reviewStateForEvent(event)) {
-      core.setFailed("This run already published a different verdict for this head.");
+      core.setFailed("This attempt already published a different verdict for this head.");
       return;
     }
     await reconcile({ github, context, core, parsed, appSlug, personaName, readGithub });
