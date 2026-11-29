@@ -859,7 +859,13 @@ test('AgentHub calls each trusted reviewer in preview with its own read-only inp
       assert.equal(value, '${{ secrets.' + secret + ' }}');
     }
   }
-  assert.deepEqual(jobs.result.needs, ['lint', 'codeql', 'secrets', 'dependencies']);
+  assert.deepEqual(jobs.result.needs, ['lint', 'codeql', 'secrets', 'dependencies', ...Object.keys(reviewers)]);
+  const [checkout, validate] = jobs.result.steps;
+  assert.equal(checkout.with.repository, 'VanillaIceCube/infrastructure');
+  assert.equal(checkout.with.ref, 'main');
+  assert.equal(checkout.with['persist-credentials'], false);
+  assert.equal(validate.env.CI_CHECK_PROFILE, 'agent-hub');
+  assert.equal(validate.run, `node ${checkout.with.path}/.github/scripts/validate-ci-results.js`);
   assert.equal(jobs['build-review'].with.lint_evidence, '${{ toJSON(needs.lint.outputs) }}');
   assert.deepEqual(Object.keys(jobs.lint.outputs).sort(), [
     'lint_workflows_log', 'lint_workflows_status', 'test_reviewer_contracts_log', 'test_reviewer_contracts_status',

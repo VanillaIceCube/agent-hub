@@ -19,6 +19,7 @@ All notable changes to this project are documented in this file.
 
 ### Changed
 
+- Include all three AI reviewer results in `Required CI` for same-repository pull requests. [Pull request workflow](docs/WORKFLOWS.md#on-pull-requests)
 - Use ⚔️ for Obi-Wan Code-nobi and 🤖 for RoboCop in pull request review headings.
 - Document alert matching and recovery beside the owning action. Keep local test commands in setup and guidance on choosing a suite in maintenance.
 - Run shared Infrastructure workflows from `main` and document this convention for security reviews.

@@ -155,11 +155,20 @@ jobs:
   result:
     name: Required CI
     if: always()
-    needs: [lint, codeql, secrets, dependencies]
+    needs: [lint, codeql, secrets, dependencies, code-review, build-review, security-review]
     runs-on: ubuntu-latest
-    permissions: {}
+    permissions:
+      contents: read
     steps:
-      - name: Require every independent check to pass
+      - name: Check out the shared CI result validator
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          repository: VanillaIceCube/infrastructure
+          ref: main
+          path: policy
+          persist-credentials: false
+      - name: Require independent gates and applicable reviews
         env:
           RESULTS: ${{ toJSON(needs) }}
-        run: jq -e 'all(.[]; .result == "success")' <<< "$RESULTS"
+          CI_CHECK_PROFILE: agent-hub
+        run: node policy/.github/scripts/validate-ci-results.js
