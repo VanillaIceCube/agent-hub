@@ -281,6 +281,7 @@ function withLifecycleNote(body, note, repo) {
 
 const issueApiHeaders = { "X-GitHub-Api-Version": "2026-03-10" };
 const alertIssueType = "Bug";
+const alertIssueInitialStatus = "Backlog";
 const issueFieldRoute = "/repos/{owner}/{repo}/issues/{issue_number}/issue-field-values";
 
 async function loadIssuePlanning(github, { owner, repo }) {
@@ -496,12 +497,25 @@ async function synchronizeSecurityAlerts({
         assignees: [owner],
         headers: issueApiHeaders,
         type: alertIssueType,
+        status: alertIssueInitialStatus,
       }));
     }
 
     const issueParameters = { owner, repo, issue_number: issue.number };
     if (!issue.assignees?.some(user => (user.login ?? user) === owner)) {
-      await issueGithub.rest.issues.addAssignees({ ...issueParameters, assignees: [owner] });
+      ({ data: issue } = await issueGithub.rest.issues.addAssignees({
+        ...issueParameters,
+        assignees: [owner],
+        headers: issueApiHeaders,
+      }));
+    }
+    // GitHub can move a Backlog issue to Todo when it assigns the owner.
+    if (!existingIssue && issue.status?.category === "planned") {
+      await issueGithub.rest.issues.update({
+        ...issueParameters,
+        status: alertIssueInitialStatus,
+        headers: issueApiHeaders,
+      });
     }
     const alerts = group.alert_refs.map(ref => alertByRef.get(ref));
     const defaults = {
