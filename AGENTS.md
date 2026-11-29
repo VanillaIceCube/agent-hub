@@ -32,6 +32,17 @@ Write code that a human maintainer can read, debug, and own. A reviewer should b
 - Compare the proposed change with the corresponding implementation or convention in JudeVerse. Use [FullStackTemplate](https://github.com/VanillaIceCube/fullstack-template) for shared app foundations, [Infrastructure](https://github.com/VanillaIceCube/infrastructure) for CI and releases, and [AgentHub](https://github.com/VanillaIceCube/agent-hub) for reviewers and triage. Compare both sister apps, [Notoli](https://github.com/VanillaIceCube/notoli) and [MacroMapper](https://github.com/VanillaIceCube/macromapper), when they implement the same behavior.
 - **Flag a core change** when it alters a shared contract, default, or convention. Tell the owner what is changing, which repo owns it, and which repos need the same update for parity. Call out any intentional exception and its reason. Keep the current task within its agreed scope and wait for explicit direction before opening rollout tickets or changing other repositories.
 
+### Library Documentation
+
+Use Context7 when working with unfamiliar, version-sensitive, or recently updated libraries and APIs.
+
+- Check the project's installed dependency version first.
+- Consult the official documentation for that version if Context7 is unavailable or its results do not cover the installed version.
+- Prefer native library capabilities over custom implementations.
+- Avoid deprecated APIs and unnecessary compatibility wrappers.
+- Do not upgrade dependencies solely to match documentation examples.
+- Keep Context7 queries focused on public APIs. Exclude secrets and proprietary code.
+
 ### Review and verification
 
 - Test observable behavior with realistic inputs and focused assertions. Mock external boundaries where needed. Preserve meaningful coverage when simplifying tests.
@@ -60,3 +71,4 @@ Use the existing ticket when it covers the task. Keep its description, fields, a
 
 - Run `npm ci --prefix .github --ignore-scripts --no-audit --no-fund` and `npm test --prefix .github` on Node.js 24 for action or workflow changes. Run workflow lint for YAML changes.
 - When migrating a reviewer, compare previews on the same PR head with publishing disabled. Pilot one authorized caller at a time and verify rollback before wider adoption. [Preview and cutover](docs/MAINTENANCE.md#-preview-and-cutover)
+- Use Playwright MCP for browser verification in a locally running consumer app when a change affects its browser behavior. [Playwright MCP setup](docs/SETUP.md#playwright-mcp)
