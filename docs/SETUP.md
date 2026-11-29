@@ -12,7 +12,7 @@ npm ci --prefix .github --ignore-scripts --no-audit --no-fund
 
 ## 🧪 Verify locally
 
-Run `npm test --prefix .github` from the repository root. The unit and integration suites use fixture PRs, model responses and GitHub clients to exercise review publication and alert tracking. [Local checks](MAINTENANCE.md#-local-checks)
+Run `npm test --prefix .github` from the repository root to run both suites. [Test coverage and fixtures](MAINTENANCE.md#-local-checks)
 
 ## ⚙️ Repository settings
 

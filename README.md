@@ -1,4 +1,4 @@
-# 🤖 AgentHub
+# 🧙 AgentHub
 
 **Shared AI reviewers and security alert triage for JudeVerse repositories**
 

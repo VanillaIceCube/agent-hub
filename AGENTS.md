@@ -1,6 +1,6 @@
-# Working in AgentHub
+# 🧙 Working in AgentHub
 
-## Scope and ownership
+## 🧭 Scope and ownership
 
 Notoli and MacroMapper are sister apps in JudeVerse. Both are implementations of FullStackTemplate. Notoli owns boards, lists, and collaboration. MacroMapper owns food, meal estimates, and the nutrition diary. Each app owns its product data, credentials, authorization, and app-specific MCP tools.
 
@@ -10,7 +10,7 @@ Notoli and MacroMapper are sister apps in JudeVerse. Both are implementations of
 
 In this repository, change how reviewers gather evidence, reach a verdict, publish it, or reconcile alerts. Each caller controls its triggers, credentials, and merge policy.
 
-## Working agreements
+## 🤝 Working agreements
 
 ### Human-first engineering
 
@@ -39,23 +39,23 @@ Write code that a human maintainer can read, debug, and own. A reviewer should b
 - Follow the boundaries in [ARCHITECTURE.md](docs/ARCHITECTURE.md). When a requested change moves ownership, changes which components depend on each other, or alters a documented flow, identify affected consumers and update the architecture and implementation in the same PR. Surface consequential design decisions for owner review.
 - Keep the owning guide current. For changes affecting users, contributors, or operators, update [CHANGELOG.md](CHANGELOG.md) in the same PR and describe the effect on the reader. Use the existing date or add one newest-first, with nonempty Added, Fixed, Changed, and Removed groups in that order.
 
-## Repository constraints
+## 📌 Repository constraints
 
 - Keep the workflow implementation at the workspace root and the pull request checkout under `subject/`. Resolve permissions and reviewer identity in the called workflow.
 - Keep each persona’s credentials, budget, and historical review marker separate. Preserve independent CI and Dependabot gates on the exact pull request head.
 - Call shared Infrastructure and AgentHub workflows on `main`. Pin third-party actions and workflows to reviewed commit SHAs.
 
-## Where to work
+## 📁 Where to work
 
 - Changing a reviewer, triage schedule, or caller? Read the [workflow guide](docs/MAINTENANCE.md#-reviewers-and-alert-triage).
 - Changing evidence collection, a model request, or publication? Read the [action contracts](docs/MAINTENANCE.md#reviewer-actions).
 - Changing credentials or CI? Read the [GitHub setup guide](docs/SETUP.md).
 
-## Ticket workflow
+## 🎟️ Ticket workflow
 
 Use the existing ticket when it covers the task. Keep its description, fields, and links current as decisions are made or the implementation changes. Follow the [ticket guide](docs/TICKETS.md) for status changes and closure.
 
-## Verification
+## 🧪 Verification
 
 - Run `npm ci --prefix .github --ignore-scripts --no-audit --no-fund` and `npm test --prefix .github` on Node.js 24 for action or workflow changes. Run workflow lint for YAML changes.
 - When migrating a reviewer, compare previews on the same PR head with publishing disabled. Pilot one authorized caller at a time and verify rollback before wider adoption. [Preview and cutover](docs/MAINTENANCE.md#-preview-and-cutover)

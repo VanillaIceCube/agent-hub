@@ -37,16 +37,11 @@ Call the workflow on `main` with the existing reviewer inputs and named secrets.
 
 Compare the preview and the existing reviewer on the same PR head. To enable publication, set `publish: true` in that repository’s caller. Keep its job name, dependencies and fork exclusions. The publisher then mints a separate token for that repository and persona. A retry can finish reconciliation after a successful review write. Set `publish: false` to return one caller to preview. Revert a shared behavior change in AgentHub to roll it back for all callers. [Migration and rollback criteria](https://github.com/VanillaIceCube/agent-hub/issues/8)
 
-Each repository schedules CodeQL, malware and vulnerability triage at midnight Pacific and can start any feed manually. All three pass the feed name to the same ticket workflow. CodeQL starts a full scan alongside its scheduled ticket run. A manual CodeQL run updates tickets by default and offers a scan-only checkbox. AgentHub uses its own RoboCop credentials and native issue fields when handling its own alerts. [CodeQL](../.github/workflows/alert-codeql.yml) · [Malware](../.github/workflows/alert-malware.yml) · [Vulnerability](../.github/workflows/alert-vulnerability.yml) · [Retired Jules workflows](https://github.com/VanillaIceCube/infrastructure/issues/117)
+AgentHub’s three alert callers pass the feed name to the same triage workflow and use its RoboCop identity. [Scheduled runs](WORKFLOWS.md#-scheduled-runs) · [Caller credentials](SETUP.md#-repository-settings)
 
 ## 🧪 Local checks
 
-From the repository root, run both suites with Node 24. Unit tests cover alert evaluation and issue reconciliation. Integration tests exercise the workflows and actions together using fixture pull requests, model responses and GitHub clients. [Unit tests](../.github/tests/unit) · [Integration tests](../.github/tests/integration)
-
-```sh
-npm ci --prefix .github --ignore-scripts --no-audit --no-fund
-npm test --prefix .github
-```
+Use the unit suite when changing alert classification or issue reconciliation. Use the integration fixtures when changing reviewer inputs, publishing or workflow wiring. [Unit tests](../.github/tests/unit) · [Integration fixtures](../.github/tests/integration) · [Install and run both suites](SETUP.md#-local-development)
 
 <a id="reviewer-actions"></a>
 

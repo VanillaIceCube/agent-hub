@@ -6,17 +6,16 @@ All notable changes to this project are documented in this file.
 
 ### Added
 
-- Collect pipeline diagrams in [Workflows](docs/WORKFLOWS.md) and automation upkeep in [Maintenance](docs/MAINTENANCE.md).
-- Collect setup, architecture and ticket guidance in `docs/` and document GitHub pipelines by trigger.
-- Add an architecture guide and document JudeVerse ownership, human-first engineering, cross-repository parity, ticket tracking, and verification.
-- Use a plain description for the [ticket body](docs/TICKETS.md).
-- Add a [GitHub setup guide](docs/SETUP.md) for contributors and repositories that call AgentHub.
+- Map repository file placement and document contributor agreements for readable code, ownership and parity across JudeVerse. [Architecture](docs/ARCHITECTURE.md) · [Contributor guide](AGENTS.md)
+- Document issue fields, relationships and status changes around a plain description. [Ticket structure](docs/TICKETS.md)
+- Diagram GitHub pipelines by trigger and document automation upkeep. [Workflows](docs/WORKFLOWS.md) · [Maintenance](docs/MAINTENANCE.md)
+- Document setup for local contributors and repositories that call AgentHub. [Setup](docs/SETUP.md)
 
 ### Changed
 
-- Document alert-ticket matching and recovery alongside the owning action, and align the guide headings.
+- Document alert matching and recovery beside the owning action. Keep local test commands in setup and guidance on choosing a suite in maintenance.
 - Run shared Infrastructure workflows from `main` and document this convention for security reviews.
-- Align the root README with the other JudeVerse repositories and move reviewer setup, preview instructions, and local checks into the [workflow guide](docs/MAINTENANCE.md#-reviewers-and-alert-triage).
+- Align the root and contributor guides with JudeVerse and collect reviewer preview and publication instructions in [Maintenance](docs/MAINTENANCE.md#-reviewers-and-alert-triage).
 
 ## 2026-11-27
 
