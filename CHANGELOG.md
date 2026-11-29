@@ -15,6 +15,8 @@ All notable changes to this project are documented in this file.
 
 ### Fixed
 
+- Provide RoboCop with per-PR malware results for dependency changes and mark verified zero-package scans out of scope.
+- Allow RoboCop to approve otherwise eligible PRs when a skipped CodeQL language is verified absent from both the PR base and head.
 - Keep pull request source out of the runner’s working tree while retaining diffs and file evidence for all three reviewers.
 
 ### Changed

@@ -92,6 +92,13 @@ jobs:
       contents: read
       pull-requests: read
 
+  dependency-malware:
+    name: Malware
+    uses: VanillaIceCube/infrastructure/.github/workflows/gate-malware.yml@main
+    permissions:
+      contents: read
+      pull-requests: read
+
   code-review:
     name: AI Code Review
     if: github.event.pull_request.head.repo.full_name == github.repository
@@ -128,7 +135,7 @@ jobs:
 
   security-review:
     name: AI Security Review
-    needs: [codeql, dependencies, secrets]
+    needs: [codeql, dependencies, dependency-malware, secrets]
     if: ${{ !cancelled() && github.event.pull_request.head.repo.full_name == github.repository }}
     uses: VanillaIceCube/agent-hub/.github/workflows/review-security.yml@main
     permissions:
@@ -150,11 +157,13 @@ jobs:
       codeql_scope_actions: ${{ needs.codeql.outputs.scope_actions }}
       dependency_vulnerability_result: ${{ needs.dependencies.result }}
       dependency_vulnerability_report: ${{ needs.dependencies.outputs.vulnerability_report }}
+      dependency_malware_result: ${{ needs.dependency-malware.result }}
+      dependency_malware_report: ${{ needs.dependency-malware.outputs.malware_report }}
       secret_scan_result: ${{ needs.secrets.result }}
 
   result:
     name: Required CI
-    needs: [lint, codeql, secrets, dependencies, code-review, build-review, security-review]
+    needs: [lint, codeql, secrets, dependencies, dependency-malware, code-review, build-review, security-review]
     if: always()
     runs-on: ubuntu-latest
     permissions: {}

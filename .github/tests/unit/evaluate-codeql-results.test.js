@@ -17,6 +17,61 @@ test('docs-only PRs require all three completed default-branch baselines', () =>
   }
 });
 
+test("only a verified absence and an omitted analyzer waive a baseline", () => {
+  const input = {
+    upstreamResult: "success",
+    scopeStatus: "success",
+    scope: { python: false, javascript: true, actions: true },
+    languagePresence: { python: { base: false, head: false } },
+    checkRuns: [successfulCheck("Analyze JavaScript/TypeScript"), successfulCheck("Analyze GitHub Actions")],
+  };
+  const evidence = evaluateCodeqlResults({ ...input, baselineQueryError: "API unavailable" });
+  assert.equal(evidence.approval_eligible, true);
+  assert.equal(evidence.languages.python.status, "out_of_scope");
+
+  const analyzer = successfulCheck("Analyze Python");
+  const skipped = evaluateCodeqlResults({
+    ...input, checkRuns: [...input.checkRuns, { ...analyzer, conclusion: "skipped" }],
+  });
+  assert.equal(skipped.languages.python.status, "out_of_scope");
+
+  for (const overrides of [
+    { languagePresence: { python: { base: true, head: false } } },
+    { languagePresence: { python: { head: false } } },
+    { scope: { ...input.scope, python: "unknown" } },
+    { scope: { ...input.scope, python: true } },
+    { checkRuns: [...input.checkRuns, { ...analyzer, conclusion: "failure" }] },
+  ]) {
+    const gap = evaluateCodeqlResults({ ...input, ...overrides });
+    assert.equal(gap.approval_eligible, false);
+    assert.equal(gap.languages.python.status, "evidence_gap");
+  }
+});
+
+test("language introduction requires a successful PR analyzer even with a baseline and scope false", () => {
+  const input = {
+    upstreamResult: "success",
+    scopeStatus: "success",
+    scope: { python: false, javascript: true, actions: true },
+    languagePresence: { python: { base: false, head: true } },
+    defaultBranchAnalyses: [baseline("/language:python", "python")],
+    checkRuns: [successfulCheck("Analyze JavaScript/TypeScript"), successfulCheck("Analyze GitHub Actions")],
+  };
+  const analyzer = successfulCheck("Analyze Python");
+  for (const checkRuns of [
+    input.checkRuns,
+    [...input.checkRuns, { ...analyzer, conclusion: "skipped" }],
+    [...input.checkRuns, { ...analyzer, conclusion: "failure" }],
+  ]) {
+    const gap = evaluateCodeqlResults({ ...input, checkRuns });
+    assert.equal(gap.approval_eligible, false);
+    assert.equal(gap.languages.python.required_for_pull_request, true);
+  }
+  const verified = evaluateCodeqlResults({ ...input, checkRuns: [...input.checkRuns, analyzer] });
+  assert.equal(verified.approval_eligible, true);
+  assert.equal(verified.languages.python.status, "analyzed");
+});
+
 test('failed out-of-scope analyses stay gaps and successful reruns use the newest check', () => {
   const input = { upstreamResult: 'success', scopeStatus: 'success', scope: { python: false, javascript: true, actions: true },
     defaultBranchAnalyses: [baseline('/language:python', 'python')],

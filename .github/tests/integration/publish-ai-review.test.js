@@ -860,7 +860,7 @@ test('AgentHub calls each trusted reviewer in preview with its own read-only inp
     }
   }
   const result = jobs.result;
-  assert.deepEqual(result.needs, ['lint', 'codeql', 'secrets', 'dependencies', ...Object.keys(reviewers)]);
+  assert.deepEqual(result.needs, ['lint', 'codeql', 'secrets', 'dependencies', 'dependency-malware', ...Object.keys(reviewers)]);
   assert.equal(result.name, 'Required CI');
   assert.equal(result.if, 'always()');
   assert.deepEqual(result.permissions, {});
@@ -875,7 +875,11 @@ test('AgentHub calls each trusted reviewer in preview with its own read-only inp
     "${{ steps.lint-report.outputs.log || 'No workflow lint output was available.' }}");
   assert.equal(jobs.lint.outputs.test_reviewer_contracts_log,
     "${{ steps.test-report.outputs.log || 'No reviewer contract test output was available.' }}");
-  assert.deepEqual(jobs['security-review'].needs, ['codeql', 'dependencies', 'secrets']);
+  assert.equal(jobs['dependency-malware'].uses, 'VanillaIceCube/infrastructure/.github/workflows/gate-malware.yml@main');
+  assert.deepEqual(jobs['dependency-malware'].permissions, { contents: 'read', 'pull-requests': 'read' });
+  assert.deepEqual(jobs['security-review'].needs, ['codeql', 'dependencies', 'dependency-malware', 'secrets']);
+  assert.equal(jobs['security-review'].with.dependency_malware_result, '${{ needs.dependency-malware.result }}');
+  assert.equal(jobs['security-review'].with.dependency_malware_report, '${{ needs.dependency-malware.outputs.malware_report }}');
 });
 
 test("preview preserves blocking, invalid-output and stale-head failures without writing a review", async () => {

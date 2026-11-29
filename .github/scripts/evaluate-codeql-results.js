@@ -5,11 +5,13 @@ const LANGUAGE_DEFINITIONS = {
     analyzerName: "Analyze Python",
     category: "/language:python",
     baselineLanguages: ["python"],
+    sourcePattern: /\.py$/,
   },
   javascript: {
     analyzerName: "Analyze JavaScript/TypeScript",
     category: "/language:javascript-typescript",
     baselineLanguages: ["javascript", "javascript-typescript"],
+    sourcePattern: /\.(?:[cm]?[jt]s|[jt]sx)$/,
   },
   actions: {
     analyzerName: "Analyze GitHub Actions",
@@ -69,6 +71,7 @@ function evaluateCodeqlResults({
   upstreamResult,
   scopeStatus,
   scope = {},
+  languagePresence = {},
   checkRuns = [],
   defaultBranch,
   defaultBranchAnalyses = [],
@@ -96,7 +99,10 @@ function evaluateCodeqlResults({
       rawScopeValue === true ||
       rawScopeValue === false ||
       ["true", "false"].includes(String(rawScopeValue).toLowerCase());
-    const requiredForPullRequest = isTrue(rawScopeValue);
+    const presence = languagePresence[language] || {};
+    const introduced = presence.base === false && presence.head === true;
+    const absent = presence.base === false && presence.head === false;
+    const requiredForPullRequest = isTrue(rawScopeValue) || introduced;
     const analyzerCheck = findAnalyzerCheck(checkRuns, definition.analyzerName);
     const baselinePresent = hasDefaultBranchBaseline(
       defaultBranchAnalyses,
@@ -115,8 +121,9 @@ function evaluateCodeqlResults({
     } else if (requiredForPullRequest) {
       if (analyzerCheck?.conclusion === "success") {
         status = "analyzed";
-        reason =
-          "The path-aware scope detector required this analyzer and it succeeded.";
+        reason = introduced
+          ? "The pull request introduces this language and its analyzer succeeded."
+          : "The scope detector required this analyzer and it succeeded.";
       } else {
         status = "evidence_gap";
         reason = analyzerCheck
@@ -126,6 +133,9 @@ function evaluateCodeqlResults({
     } else if (analyzerCheck && !["success", "skipped"].includes(analyzerCheck.conclusion)) {
       status = "evidence_gap";
       reason = "An out-of-scope analyzer ran but did not complete successfully.";
+    } else if (absent && analyzerCheck?.conclusion !== "success") {
+      status = "out_of_scope";
+      reason = "Scope detection omitted this analyzer and Git confirms there are no matching source files at the pull request base or head.";
     } else if (baselineQueryError) {
       status = "evidence_gap";
       reason = `The analyzer was intentionally omitted, but the default-branch baseline could not be verified: ${String(baselineQueryError).slice(0, 500)}`;
@@ -149,6 +159,8 @@ function evaluateCodeqlResults({
       scope_value_known: scopeValueKnown,
       analyzer_conclusion: analyzerCheck?.conclusion || null,
       default_branch_baseline_present: baselinePresent,
+      base_has_source: presence.base ?? null,
+      head_has_source: presence.head ?? null,
       status,
       reason,
     };
@@ -180,7 +192,7 @@ function evaluateCodeqlResults({
     blocking_reasons: blockingReasons,
     synthetic_codeql_summaries: syntheticCodeqlSummaries,
     policy:
-      "A neutral synthetic summary is informational when it reports a category intentionally omitted by successful path-aware scope detection and that category has a default-branch baseline. It does not override the successful scope and aggregate gates.",
+      "A neutral synthetic summary is informational for languages classified as expected_skip or out_of_scope. The aggregate gate, scope result, and required analyzer checks remain authoritative.",
   };
 }
 
