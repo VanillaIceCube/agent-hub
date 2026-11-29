@@ -1,8 +1,12 @@
-# AgentHub architecture
+# 🏗️ AgentHub architecture
+
+<a id="agenthub-architecture"></a>
 
 AgentHub owns JudeVerse’s code, build and security reviewers and the workflow that reconciles alerts with GitHub issues. A change to what a reviewer asks, which evidence it reads or what it publishes belongs here. Infrastructure owns the scanners and deterministic CI gates. Each caller owns its triggers, credentials, issues and merge policy. [Workflow contracts](MAINTENANCE.md#-reviewers-and-alert-triage)
 
-## Repository root and GitHub configuration
+<a id="repository-root-and-github-configuration"></a>
+
+## 📁 Repository root and GitHub configuration
 
 | Location | What belongs here |
 | --- | --- |
@@ -12,7 +16,9 @@ AgentHub owns JudeVerse’s code, build and security reviewers and the workflow 
 
 Write standalone programs, action implementations and executable tests under `.github/` as JavaScript (`.js`). YAML declares workflows, composite action metadata, short runner commands and prompt text. JSON stores package metadata and fixture data. Use Markdown for the setup, workflow and action guides.
 
-## Workflows and prompts
+<a id="workflows-and-prompts"></a>
+
+## 📝 Workflows and prompts
 
 Put each GitHub Actions workflow directly in [.github/workflows/](../.github/workflows/) with a lowercase, hyphenated `.yml` name. Put the trigger or `workflow_call` contract, permissions, checkout, job conditions, token creation and action calls in that file.
 
@@ -24,7 +30,9 @@ Put each GitHub Actions workflow directly in [.github/workflows/](../.github/wor
 
 For a PR review, the workflow checks out AgentHub at `job.workflow_sha` at the workspace root and the caller’s exact PR head in `subject/`. The reviewer reads the proposed source and discussion as data. Each persona has its own App identity, credentials, budget and historical review markers. The default preview writes a verdict to the run summary. When publication is enabled, a separate token writes the review after the publisher checks the current head. Alert triage uses a feed-scoped read token, matches tickets by source alert references and uses a separate issue-writing token for publication. Cross-repository calls to the shared workflows use `@main`, and third-party actions use reviewed commit SHAs. [Review and publication flow](MAINTENANCE.md#-reviewers-and-alert-triage)
 
-## Reusable actions
+<a id="reusable-actions"></a>
+
+## 🧩 Reusable actions
 
 Create a lowercase, hyphenated folder in [.github/actions/](../.github/actions/) for a reusable step. Declare inputs, outputs and composite steps in `action.yml`. Make the manifest invoke the adjacent `<directory-name>.js` using `GITHUB_ACTION_PATH` for a Node command or the checked-out action module for `actions/github-script`. Keep helpers used by one action beside its entry point. Call the action from its owning workflow or another reachable action.
 
@@ -36,7 +44,9 @@ Create a lowercase, hyphenated folder in [.github/actions/](../.github/actions/)
 | [.github/actions/publish-ai-review/](../.github/actions/publish-ai-review/) | Parse and render the verdict and place inline comments in `publish-ai-review.js`. Change how the reviewer follows up or resolves its own threads in `reconcile-ai-review.js`. |
 | [.github/actions/track-security-alerts/](../.github/actions/track-security-alerts/) | Read and normalize one alert feed in `track-security-alerts.js`. Change ticket grouping instructions in `action.yml` and issue matching, fields, relationships or closure in `sync-security-alerts.js`. |
 
-## Workflow scripts and tests
+<a id="workflow-scripts-and-tests"></a>
+
+## 🧪 Workflow scripts and tests
 
 | Location | Where to make a change |
 | --- | --- |

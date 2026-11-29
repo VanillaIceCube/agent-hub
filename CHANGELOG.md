@@ -14,6 +14,7 @@ All notable changes to this project are documented in this file.
 
 ### Changed
 
+- Document alert-ticket matching and recovery alongside the owning action, and align the guide headings.
 - Run shared Infrastructure workflows from `main` and document this convention for security reviews.
 - Align the root README with the other JudeVerse repositories and move reviewer setup, preview instructions, and local checks into the [workflow guide](docs/MAINTENANCE.md#-reviewers-and-alert-triage).
 

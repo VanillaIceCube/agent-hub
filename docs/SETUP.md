@@ -1,4 +1,6 @@
-# AgentHub setup
+# 🧰 AgentHub setup
+
+<a id="agenthub-setup"></a>
 
 ## 💻 Local development
 

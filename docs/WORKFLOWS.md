@@ -1,6 +1,10 @@
-# AgentHub workflows
+# 🔄 AgentHub workflows
 
-## On pull requests
+<a id="agenthub-workflows"></a>
+
+<a id="on-pull-requests"></a>
+
+## 🔍 On pull requests
 
 ```mermaid
 flowchart LR
@@ -21,7 +25,9 @@ flowchart LR
     lint & codeql & secrets & dependencies --> result
 ```
 
-## PR CI completion and pushes
+<a id="pr-ci-completion-and-pushes"></a>
+
+## 🚀 PR CI completion and pushes
 
 ```mermaid
 flowchart TD
@@ -39,7 +45,9 @@ flowchart TD
     end
 ```
 
-## Scheduled runs
+<a id="scheduled-runs"></a>
+
+## ⏰ Scheduled runs
 
 ```mermaid
 flowchart TD
