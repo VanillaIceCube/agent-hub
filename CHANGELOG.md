@@ -13,6 +13,10 @@ All notable changes to this project are documented in this file.
 - Diagram GitHub pipelines by trigger and document automation upkeep. [Workflows](docs/WORKFLOWS.md) · [Maintenance](docs/MAINTENANCE.md)
 - Document setup for local contributors and repositories that call AgentHub. [Setup](docs/SETUP.md)
 
+### Fixed
+
+- Keep pull request source out of the runner’s working tree while retaining diffs and file evidence for all three reviewers.
+
 ### Changed
 
 - Use ⚔️ for Obi-Wan Code-nobi and 🤖 for RoboCop in pull request review headings.

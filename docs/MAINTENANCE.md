@@ -14,7 +14,7 @@ Flag shared changes in the owning repository and identify affected callers befor
 
 The three PR review workflows and the alert triage workflow accept `workflow_call`. [Agent roster and workflow files](AGENT_ROSTER.md)
 
-A PR reviewer uses the caller’s repository, PR number and exact head SHA. Callers follow AgentHub’s `main`. Each run loads its code and prompts from the commit GitHub selected for the workflow. The PR is checked out in `subject/` as review data. Keep each persona’s GitHub App and OpenAI credentials in the caller, together with its model, reasoning and token settings.
+A PR reviewer uses the caller’s repository, PR number and exact head SHA. Callers follow AgentHub’s `main`. Each run loads its code and prompts from the commit GitHub selected for the workflow. The reviewer reads PR source from Git objects in the bare repository at `subject/`. Keep each persona’s GitHub App and OpenAI credentials in the caller, together with its model, reasoning and token settings.
 
 ### Alert tickets and recovery
 
@@ -46,7 +46,7 @@ Use the unit suite when changing alert classification or issue reconciliation. U
 
 | Action | What it does |
 | --- | --- |
-| [get-pr-diff](../.github/actions/get-pr-diff/action.yml) | Reads the PR’s base and head from Git, numbers added lines for review and reports whether the complete source diff fits the budget. |
+| [get-pr-diff](../.github/actions/get-pr-diff/action.yml) | Fetches the exact PR base and head without creating a worktree, numbers added lines for review and reports whether the complete source diff fits the budget. |
 | [get-prior-ai-reviews](../.github/actions/get-prior-ai-reviews/action.yml) | Verifies the reviewer's bot identity and collects bounded, attributed PR discussion for that reviewer. |
 | [request-ai-response](../.github/actions/request-ai-response/action.yml) | Validates the model, effort and token limit, calls the Responses API and records aggregate usage. |
 | [publish-ai-review](../.github/actions/publish-ai-review/action.yml) | Publishes the reviewer’s verdict on the current PR head and reconciles eligible threads owned by that reviewer. |

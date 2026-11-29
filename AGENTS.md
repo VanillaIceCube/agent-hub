@@ -42,7 +42,7 @@ Write code that a human maintainer can read, debug, and own. A reviewer should b
 
 ## 📌 Repository constraints
 
-- Keep the workflow implementation at the workspace root and the pull request checkout under `subject/`. Resolve permissions and reviewer identity in the called workflow.
+- Keep the workflow implementation at the workspace root and the pull request Git objects in a bare repository under `subject/`. Resolve permissions and reviewer identity in the called workflow.
 - Keep each persona’s credentials, budget, and historical review marker separate. Preserve independent CI and Dependabot gates on the exact pull request head.
 - Call shared Infrastructure and AgentHub workflows on `main`. Pin third-party actions and workflows to reviewed commit SHAs.
 
