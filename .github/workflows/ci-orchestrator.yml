@@ -154,21 +154,22 @@ jobs:
 
   result:
     name: Required CI
-    if: always()
     needs: [lint, codeql, secrets, dependencies, code-review, build-review, security-review]
+    if: always()
     runs-on: ubuntu-latest
-    permissions:
-      contents: read
+    permissions: {}
     steps:
-      - name: Check out the shared CI result validator
-        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
-        with:
-          repository: VanillaIceCube/infrastructure
-          ref: main
-          path: policy
-          persist-credentials: false
       - name: Require independent gates and applicable reviews
         env:
           RESULTS: ${{ toJSON(needs) }}
-          CI_CHECK_PROFILE: agent-hub
-        run: node policy/.github/scripts/validate-ci-results.js
+          REVIEW_RESULT: ${{ github.event.pull_request.head.repo.full_name == github.repository && 'success' || 'skipped' }}
+        run: |
+          jq -e --arg review "$REVIEW_RESULT" '
+            if type != "object" or length == 0 then error("PR job results are missing") else
+              to_entries | map(
+                (if (.key | endswith("-review")) then $review else "success" end) as $expected
+                | select(.value.result != $expected)
+                | "\(.key): \(.value.result // "missing") (expected \($expected))"
+              ) | if length == 0 then true else error(join(", ")) end
+            end
+          ' <<< "$RESULTS"
