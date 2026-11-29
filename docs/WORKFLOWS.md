@@ -11,12 +11,12 @@ flowchart TD
     pr["PR to main<br/>Opened, updated, reopened or ready for review"]
     subgraph gates["Independent gates"]
         lint["Workflow lint<br/>Actionlint, permission audit,<br/>reviewer and triage tests"]
-        codeql["CodeQL<br/>Detect scope, then analyze selected<br/>Python, JavaScript/TypeScript and GitHub Actions"]
+        codeql["CodeQL<br/>Analyze languages present in the tree<br/>and verify scoped analyzer results"]
         secrets["Secret scan<br/>Gitleaks"]
         dependencies["Vulnerability<br/>GitHub Dependency Review"]
     end
     subgraph outcome["CI result"]
-        result["Required CI<br/>Require all four checks to pass"]
+        result["Required CI<br/>Require all gates and applicable reviews"]
     end
     subgraph reviews["Reviewers for same-repository PRs"]
         code_review["Obi-Wan Code-nobi"]
@@ -27,11 +27,11 @@ flowchart TD
     pr --> codeql
     pr --> secrets
     pr --> dependencies
-    lint & codeql & secrets & dependencies --> result
     pr --> code_review
     lint --> build_review
     codeql & secrets & dependencies --> security_review
-    result & code_review & build_review & security_review --> pr_status["PR status<br/>Checks and review results"]
+    lint & codeql & secrets & dependencies & code_review & build_review & security_review --> result
+    result --> pr_status["PR status<br/>Checks and review results"]
 ```
 
 <a id="pr-ci-completion-and-pushes"></a>

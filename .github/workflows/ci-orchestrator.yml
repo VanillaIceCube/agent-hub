@@ -154,12 +154,22 @@ jobs:
 
   result:
     name: Required CI
+    needs: [lint, codeql, secrets, dependencies, code-review, build-review, security-review]
     if: always()
-    needs: [lint, codeql, secrets, dependencies]
     runs-on: ubuntu-latest
     permissions: {}
     steps:
-      - name: Require every independent check to pass
+      - name: Require independent gates and applicable reviews
         env:
           RESULTS: ${{ toJSON(needs) }}
-        run: jq -e 'all(.[]; .result == "success")' <<< "$RESULTS"
+          REVIEW_RESULT: ${{ github.event.pull_request.head.repo.full_name == github.repository && 'success' || 'skipped' }}
+        run: |
+          jq -e --arg review "$REVIEW_RESULT" '
+            if type != "object" or length == 0 then error("PR job results are missing") else
+              to_entries | map(
+                (if (.key | endswith("-review")) then $review else "success" end) as $expected
+                | select(.value.result != $expected)
+                | "\(.key): \(.value.result // "missing") (expected \($expected))"
+              ) | if length == 0 then true else error(join(", ")) end
+            end
+          ' <<< "$RESULTS"
