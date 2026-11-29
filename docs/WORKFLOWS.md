@@ -7,7 +7,7 @@
 ## 🔍 On pull requests
 
 ```mermaid
-flowchart LR
+flowchart TD
     pr["PR to main<br/>Opened, updated, reopened or ready for review"]
     subgraph gates["Independent gates"]
         lint["Workflow lint<br/>Actionlint, permission audit,<br/>reviewer and triage tests"]
