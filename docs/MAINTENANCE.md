@@ -30,9 +30,7 @@ After a partial failure, rerun the same feed. The action reads the saved issue m
 
 Call the workflow on `main` with the existing reviewer inputs and named secrets. The optional boolean `publish` defaults to `false`. A review preview uses the read-only App token, writes its proposed verdict and inline comments to the run summary, and fails on a blocking or unusable result. Alert previews validate the configured parent issue when a ticket needs one and report how many issues they would create, update or close. An online preview still uses the caller’s inference budget.
 
-Compare the preview and the existing reviewer on the same PR head. To enable publication, set `publish: true` in that repository’s caller. Keep its job name, dependencies and fork exclusions. The publisher then mints a separate token for that repository and persona. A retry can finish reconciliation after a successful review write. Set `publish: false` to return one caller to preview. Revert a shared behavior change in AgentHub to roll it back for all callers. [Migration and rollback criteria](https://github.com/VanillaIceCube/agent-hub/issues/8)
-
-In AgentHub, set the repository Actions variable `AGENT_HUB_PUBLISH_REVIEWS` to `true` after verifying the preview. Clear it to return to preview. [AgentHub PR workflow](../.github/workflows/ci-orchestrator.yml)
+Compare previews on the same PR head. All five JudeVerse repositories use the repository Actions variable `AGENT_HUB_PUBLISH_REVIEWS`. Set it to `true` to publish native PR reviews after verifying the preview. Clear it to return that repository to preview. Keep the caller’s job names, dependencies and fork exclusions. Publication uses a separate token for each repository and persona. A retry can finish reconciliation after a successful review write. Revert a shared behavior change in AgentHub to roll it back for all callers. [Migration and rollback criteria](https://github.com/VanillaIceCube/agent-hub/issues/8)
 
 AgentHub’s three alert callers pass the feed name to the same triage workflow and use its RoboCop identity. [Scheduled runs](WORKFLOWS.md#-scheduled-runs) · [Caller credentials](SETUP.md#-repository-settings)
 
