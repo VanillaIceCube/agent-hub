@@ -6,6 +6,7 @@ All notable changes to this project are documented in this file.
 
 ### Added
 
+- Add an [agent roster](docs/AGENT_ROSTER.md) covering pull request reviews and RoboCop’s security tickets.
 - Map repository file placement and document contributor agreements for readable code, ownership and parity across JudeVerse. [Architecture](docs/ARCHITECTURE.md) · [Contributor guide](AGENTS.md)
 - Document issue fields, relationships and status changes around a plain description. [Ticket structure](docs/TICKETS.md)
 - Diagram GitHub pipelines by trigger and document automation upkeep. [Workflows](docs/WORKFLOWS.md) · [Maintenance](docs/MAINTENANCE.md)
@@ -13,6 +14,7 @@ All notable changes to this project are documented in this file.
 
 ### Changed
 
+- Use ⚔️ for Obi-Wan Code-nobi and 🤖 for RoboCop in pull request review headings.
 - Document alert matching and recovery beside the owning action. Keep local test commands in setup and guidance on choosing a suite in maintenance.
 - Run shared Infrastructure workflows from `main` and document this convention for security reviews.
 - Align the root and contributor guides with JudeVerse and collect reviewer preview and publication instructions in [Maintenance](docs/MAINTENANCE.md#-reviewers-and-alert-triage).

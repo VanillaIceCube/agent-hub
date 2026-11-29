@@ -24,6 +24,7 @@ run, supplies its credentials, and owns the resulting issues.
 
 - **[Architecture](docs/ARCHITECTURE.md):** See how the components fit together.
 - **[Agent guide](AGENTS.md):** Follow the working agreements.
+- **[Agent roster](docs/AGENT_ROSTER.md):** See who reviews pull requests and tracks security alerts.
 - **[Tickets](docs/TICKETS.md):** Write and update tickets.
 - **[Setup](docs/SETUP.md):** Configure the repository.
 - **[Workflows](docs/WORKFLOWS.md):** Follow the pipelines.

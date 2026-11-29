@@ -47,7 +47,7 @@ Write code that a human maintainer can read, debug, and own. A reviewer should b
 
 ## 📁 Where to work
 
-- Changing a reviewer, triage schedule, or caller? Read the [workflow guide](docs/MAINTENANCE.md#-reviewers-and-alert-triage).
+- Find reviewer responsibilities in the [agent roster](docs/AGENT_ROSTER.md), triggers and schedules in the [pipeline diagrams](docs/WORKFLOWS.md), and caller requirements in the [maintenance guide](docs/MAINTENANCE.md#-reviewers-and-alert-triage).
 - Changing evidence collection, a model request, or publication? Read the [action contracts](docs/MAINTENANCE.md#reviewer-actions).
 - Changing credentials or CI? Read the [GitHub setup guide](docs/SETUP.md).
 

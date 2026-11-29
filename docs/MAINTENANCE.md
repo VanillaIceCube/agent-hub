@@ -12,14 +12,9 @@ Flag shared changes in the owning repository and identify affected callers befor
 
 ## 🔎 Reviewers and alert triage
 
-| Workflow | Identity | Evidence and result |
-| --- | --- | --- |
-| [Code review](../.github/workflows/review-code.yml) | Obi-Wan Code-nobi | Reads the PR diff and prior reviews. Major Dependabot updates also need primary-source upgrade evidence. |
-| [Build review](../.github/workflows/review-build.yml) | Lint Eastwood | Reads lint and test statuses and their bounded logs. |
-| [Security review](../.github/workflows/review-security.yml) | RoboCop | Reads CodeQL scope and results, dependency and malware reports, and the secret scan result. |
-| [Security alert triage](../.github/workflows/triage-security.yml) | RoboCop | Reads one feed from the caller, matches alerts to existing issues, and creates, updates or closes tickets in that repository. |
+The three PR review workflows and the alert triage workflow accept `workflow_call`. [Agent roster and workflow files](AGENT_ROSTER.md)
 
-These four entry points accept `workflow_call`. A PR reviewer uses the caller’s repository, PR number and exact head SHA. Callers follow AgentHub’s `main`. Each run loads its code and prompts from the commit GitHub selected for the workflow. The PR is checked out in `subject/` as review data. Keep each persona’s GitHub App and OpenAI credentials in the caller, together with its model, reasoning and token settings.
+A PR reviewer uses the caller’s repository, PR number and exact head SHA. Callers follow AgentHub’s `main`. Each run loads its code and prompts from the commit GitHub selected for the workflow. The PR is checked out in `subject/` as review data. Keep each persona’s GitHub App and OpenAI credentials in the caller, together with its model, reasoning and token settings.
 
 ### Alert tickets and recovery
 

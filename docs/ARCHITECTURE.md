@@ -12,7 +12,7 @@ AgentHub owns JudeVerse’s code, build and security reviewers and the workflow 
 | --- | --- |
 | Repository root | `README.md` introduces the project, `AGENTS.md` describes contributor responsibilities, `CHANGELOG.md` records changes for readers, and `LICENSE.md` holds the license. Put exclusion patterns for credential files and local dependencies in `.gitignore` and checkout conventions in `.gitattributes`. |
 | [.github/](../.github/) | All automation source lives under this directory. `dependabot.yml` sets update ecosystems and schedules, and `package.json` with `package-lock.json` defines the Node 24 test environment and locked dependencies. |
-| [docs/](./) | Keep repository-wide guides here. This guide covers file placement. [SETUP.md](SETUP.md) covers configuration and [TICKETS.md](TICKETS.md) covers issue tracking. Put pipeline diagrams in [WORKFLOWS.md](WORKFLOWS.md) and automation upkeep in [MAINTENANCE.md](MAINTENANCE.md). |
+| [docs/](./) | Record agent responsibilities in [AGENT_ROSTER.md](AGENT_ROSTER.md), configuration in [SETUP.md](SETUP.md), and issue tracking in [TICKETS.md](TICKETS.md). Put pipeline diagrams in [WORKFLOWS.md](WORKFLOWS.md) and automation upkeep in [MAINTENANCE.md](MAINTENANCE.md). |
 
 Write standalone programs, action implementations and executable tests under `.github/` as JavaScript (`.js`). YAML declares workflows, composite action metadata, short runner commands and prompt text. JSON stores package metadata and fixture data. Use Markdown for the setup, workflow and action guides.
 
@@ -24,7 +24,7 @@ Put each GitHub Actions workflow directly in [.github/workflows/](../.github/wor
 
 | Change | Where to put it |
 | --- | --- |
-| Reviewer instructions, expected verdict or evidence wiring | Edit `system_prompt` and `prompt_prefix` in the owning workflow. [review-code.yml](../.github/workflows/review-code.yml) owns Obi-Wan Code-nobi’s PR and dependency-upgrade review. [review-build.yml](../.github/workflows/review-build.yml) owns Lint Eastwood’s interpretation of build results. [review-security.yml](../.github/workflows/review-security.yml) owns RoboCop’s assessment of scanner evidence. Pair changes to the output format with the publisher that reads it. |
+| Reviewer instructions, expected verdict or evidence wiring | Edit `system_prompt` and `prompt_prefix` in [review-code.yml](../.github/workflows/review-code.yml), [review-build.yml](../.github/workflows/review-build.yml), or [review-security.yml](../.github/workflows/review-security.yml). Pair changes to the output format with the publisher that reads it. |
 | Alert triage contract or permissions | [triage-security.yml](../.github/workflows/triage-security.yml) accepts a feed and publication flag and mints RoboCop’s tokens. The **alert-grouping prompt** and expected group format live in the [track-security-alerts action manifest](../.github/actions/track-security-alerts/action.yml). |
 | When AgentHub runs a feed or its own CI | `alert-codeql.yml`, `alert-malware.yml` and `alert-vulnerability.yml` supply this repo’s schedules and manual entry points. `ci-orchestrator.yml` runs this repo’s checks and collects their results. `ci-auto-merge.yml` calls Infrastructure’s Dependabot policy. Another repository changes its schedule or publication setting in its own caller. |
 

@@ -112,7 +112,7 @@ test("renders clean approvals with persona-specific identity and no empty groups
     {
       personaName: "Obi-Wan Code-nobi",
       expected:
-        "## 🧭 Obi-Wan Code-nobi\n\n**Approved.** The path is clear and the implementation is ready to proceed.",
+        "## ⚔️ Obi-Wan Code-nobi\n\n**Approved.** The path is clear and the implementation is ready to proceed.",
       summary:
         "**Approved.** The path is clear and the implementation is ready to proceed.",
     },
@@ -125,7 +125,7 @@ test("renders clean approvals with persona-specific identity and no empty groups
     {
       personaName: "RoboCop",
       expected:
-        "## 🛡️ RoboCop\n\n**APPROVED.** Security gates are clear. No actionable risk detected.",
+        "## 🤖 RoboCop\n\n**APPROVED.** Security gates are clear. No actionable risk detected.",
       summary:
         "**APPROVED.** Security gates are clear. No actionable risk detected.",
     },
@@ -161,7 +161,7 @@ test("renders only populated findings, evidence, and action groups", () => {
       actions: ["Preserve the finding and add behavioral coverage."],
     }),
     [
-      "## 🧭 Obi-Wan Code-nobi",
+      "## ⚔️ Obi-Wan Code-nobi",
       "",
       "**Changes requested.** Most of the path is sound, but one publishing edge case remains.",
       "",
@@ -200,7 +200,7 @@ test("renders a structured major-upgrade brief without treating it as a finding"
       },
     }),
     [
-      "## \ud83e\udded Obi-Wan Code-nobi",
+      "## ⚔️ Obi-Wan Code-nobi",
       "",
       "**Approved.** The update is ready for the normal gates to decide.",
       "",
@@ -317,7 +317,7 @@ test("renders an infrastructure-only RoboCop comment without implying approval",
       actions: ["Rerun CodeQL after the API rate limit clears."],
     }),
     [
-      "## 🛡️ RoboCop",
+      "## 🤖 RoboCop",
       "",
       "**COMMENT — REVIEW INCOMPLETE.** CodeQL scope detection failed before analysis began.",
       "",
@@ -340,7 +340,7 @@ test("renders varied model-authored unchanged summaries without preset copy", ()
       summary:
         "**Approved — the path still runs true.** No new code-quality disturbance has surfaced since the previous review.",
     }),
-    "## 🧭 Obi-Wan Code-nobi\n\n**Approved — the path still runs true.** No new code-quality disturbance has surfaced since the previous review.",
+    "## ⚔️ Obi-Wan Code-nobi\n\n**Approved — the path still runs true.** No new code-quality disturbance has surfaced since the previous review.",
   );
   assert.equal(
     renderReviewBody({
@@ -356,7 +356,7 @@ test("renders varied model-authored unchanged summaries without preset copy", ()
       summary:
         "**COMMENT — THREAT PICTURE UNCHANGED.** Existing evidence remains incomplete; no new security finding is authorized.",
     }),
-    "## 🛡️ RoboCop\n\n**COMMENT — THREAT PICTURE UNCHANGED.** Existing evidence remains incomplete; no new security finding is authorized.",
+    "## 🤖 RoboCop\n\n**COMMENT — THREAT PICTURE UNCHANGED.** Existing evidence remains incomplete; no new security finding is authorized.",
   );
 });
 
