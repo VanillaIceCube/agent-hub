@@ -39,7 +39,7 @@ function reviewStateForEvent(reviewEvent) {
 
 const PERSONA_FORMATS = {
   "Obi-Wan Code-nobi": {
-    icon: "🧭",
+    icon: "⚔️",
     findings: "🔎 Findings",
     evidence: "📚 Evidence reviewed",
     actions: "✅ Next step",
@@ -51,7 +51,7 @@ const PERSONA_FORMATS = {
     actions: "🛠️ Fix",
   },
   RoboCop: {
-    icon: "🛡️",
+    icon: "🤖",
     findings: "⚠️ Security findings",
     evidence: "📋 Evidence",
     actions: "▶️ Directive",

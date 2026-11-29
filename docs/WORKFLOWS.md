@@ -1,0 +1,71 @@
+# 🔄 AgentHub workflows
+
+<a id="agenthub-workflows"></a>
+
+<a id="on-pull-requests"></a>
+
+## 🔍 On pull requests
+
+```mermaid
+flowchart LR
+    pr["PR to main<br/>Opened, updated, reopened or ready for review"]
+    subgraph gates["Independent gates"]
+        lint["Workflow lint<br/>Actionlint, permission audit,<br/>reviewer and triage tests"]
+        codeql["CodeQL<br/>Detect scope, then analyze selected<br/>Python, JavaScript/TypeScript and GitHub Actions"]
+        secrets["Secret scan<br/>Gitleaks"]
+        dependencies["Vulnerability<br/>GitHub Dependency Review"]
+    end
+    subgraph outcome["CI result"]
+        result["Required CI<br/>Require all four checks to pass"]
+    end
+    subgraph reviews["Reviewers for same-repository PRs"]
+        code_review["Obi-Wan Code-nobi"]
+        build_review["Lint Eastwood"]
+        security_review["RoboCop"]
+    end
+    pr --> lint
+    pr --> codeql
+    pr --> secrets
+    pr --> dependencies
+    lint & codeql & secrets & dependencies --> result
+    pr --> code_review
+    lint --> build_review
+    codeql & secrets & dependencies --> security_review
+    result & code_review & build_review & security_review --> pr_status["PR status<br/>Checks and review results"]
+```
+
+<a id="pr-ci-completion-and-pushes"></a>
+
+## 🚀 PR CI completion and pushes
+
+```mermaid
+flowchart TD
+    subgraph policy["When PR CI completes"]
+        run["CI run completes"] --> success{"Successful PR run?"}
+        success -->|No| skip["Skip Dependabot policy evaluation"]
+        success -->|Yes| evaluate["Check the current PR head and evaluate Dependabot Policy"]
+        evaluate --> eligible{"Eligible Dependabot PR to main<br/>with required checks and approvals?"}
+        eligible -->|Yes| enable["Request native auto-merge for the expected head"]
+        eligible -->|No| normal["Do not request auto-merge"]
+    end
+    subgraph mainPush["When main receives a push"]
+        main["Push to main"] --> scan["Full CodeQL scan"]
+        scan --> upload["Upload results to GitHub Code Scanning"]
+    end
+```
+
+<a id="scheduled-runs"></a>
+
+## ⏰ Scheduled runs
+
+```mermaid
+flowchart TD
+    midnight["Midnight Pacific every day"] --> codeql["CodeQL Alert"]
+    midnight --> vuln["Vulnerability Alert"]
+    midnight --> malware["Malware Alert"]
+    codeql --> scan["Full CodeQL scan and upload"]
+    codeql --> feed["Read open code-scanning alerts"]
+    vuln --> deps["Read Dependabot vulnerabilities"]
+    malware --> advisory["Classify malware advisories"]
+    feed & deps & advisory --> triage["RoboCop reconciles each feed<br/>with issues in the calling repo"]
+```
