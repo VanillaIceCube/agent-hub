@@ -36,7 +36,7 @@ Write code that a human maintainer can read, debug, and own. A reviewer should b
 
 - Test observable behavior with realistic inputs and focused assertions. Mock external boundaries where needed. Preserve meaningful coverage when simplifying tests.
 - Read the final diff as the next maintainer. Trace the normal path and a failure path. Look for duplicated rules, unnecessary branches, and layers you can remove while preserving behavior.
-- Follow the boundaries in [ARCHITECTURE.md](ARCHITECTURE.md). When a requested change moves ownership, changes which components depend on each other, or alters a documented flow, identify affected consumers and update the architecture and implementation in the same PR. Surface consequential design decisions for owner review.
+- Follow the boundaries in [ARCHITECTURE.md](docs/ARCHITECTURE.md). When a requested change moves ownership, changes which components depend on each other, or alters a documented flow, identify affected consumers and update the architecture and implementation in the same PR. Surface consequential design decisions for owner review.
 - Keep the owning guide current. For changes affecting users, contributors, or operators, update [CHANGELOG.md](CHANGELOG.md) in the same PR and describe the effect on the reader. Use the existing date or add one newest-first, with nonempty Added, Fixed, Changed, and Removed groups in that order.
 
 ## Repository constraints
@@ -49,16 +49,11 @@ Write code that a human maintainer can read, debug, and own. A reviewer should b
 
 - Changing a reviewer, triage schedule, or caller? Read the [workflow guide](.github/workflows/README.md).
 - Changing evidence collection, a model request, or publication? Read the [action contracts](.github/actions/README.md).
-- Changing credentials or CI? Read the [GitHub setup guide](.github/_README.md).
+- Changing credentials or CI? Read the [GitHub setup guide](docs/SETUP.md).
 
 ## Ticket workflow
 
-- Read the [ticket structure](.github/_README.md#ticket-structure), the existing issue, its relationships, and its Development links. Reuse the ticket and working branch when they cover the task. Preserve the owner’s scope.
-- Move the issue to **In progress** when implementation starts. Once its branch exists on GitHub, link that branch under **Development** and update the link if work moves. Keep draft work **In progress**.
-- Reference the implementing PR and verify **In review** when it is ready. Use `Refs #123` for partial work or when verification will follow the merge. Use `Closes #123` only if the merge to `main` fulfills the last acceptance criterion.
-- When a decision is made or implementation pivots, update the ticket then. Record what changed and why. Distinguish proposals from agreed decisions and preserve the reason an earlier approach was superseded.
-- Keep the issue body usable as a handoff. Revise the goal, scope, remaining work, acceptance criteria, and verification steps wherever the decision affects them. If only the implementation changes, preserve the agreed outcome. Record blockers and update affected fields, relationships, branch, and PR links. Track each repository’s adoption independently.
-- **Done requires `main`.** Verify that the change is present on `main` and the ticket’s full acceptance criteria are met. Record the merged PR or commit and verification evidence on the ticket.
+Use the existing ticket when it covers the task. Keep its description, fields, and links current as decisions are made or the implementation changes. Follow the [ticket guide](docs/TICKETS.md) for status changes and closure.
 
 ## Verification
 
