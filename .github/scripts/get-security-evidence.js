@@ -1,8 +1,38 @@
 "use strict";
 
+const { execFileSync } = require('node:child_process');
+const fs = require('node:fs');
+const path = require('node:path');
+const { evaluateCodeqlResults, LANGUAGE_DEFINITIONS } = require('./evaluate-codeql-results');
+
+function readLanguagePresence(workspace, pull, defaultBranch) {
+  const base = pull.base?.sha;
+  const head = pull.head?.sha;
+  if (!workspace || !defaultBranch || pull.base?.ref !== defaultBranch ||
+      ![base, head].every(sha => /^[a-f0-9]{40}$/.test(sha))) return {};
+
+  const gitDir = path.join(workspace, 'subject');
+  const readFiles = sha => execFileSync('git', [
+    '--git-dir', gitDir, 'ls-tree', '-rz', '--full-tree', '--name-only', sha,
+  ], { encoding: 'utf8', maxBuffer: 32 * 1024 * 1024 }).split('\0');
+
+  try {
+    const baseFiles = readFiles(base);
+    const headFiles = readFiles(head);
+    // Match Infrastructure's tree scope. It always includes the Actions analyzer in tree mode.
+    return Object.fromEntries(Object.entries(LANGUAGE_DEFINITIONS)
+      .filter(([, definition]) => definition.sourcePattern)
+      .map(([language, { sourcePattern }]) => [language, {
+        base: baseFiles.some(file => sourcePattern.test(file)),
+        head: headFiles.some(file => sourcePattern.test(file)),
+      }]));
+  } catch (error) {
+    console.warn('Could not verify CodeQL language presence in the PR commits:', error.message);
+    return {};
+  }
+}
+
 module.exports = async function getSecurityEvidence({ github, context }) {
-  const fs = require('fs');
-  const { evaluateCodeqlResults } = require('./evaluate-codeql-results');
   const { owner, repo } = context.repo;
   const infrastructure = repo === 'infrastructure';
   const pull = context.payload.pull_request;
@@ -62,6 +92,7 @@ module.exports = async function getSecurityEvidence({ github, context }) {
       javascript: process.env.CODEQL_SCOPE_JAVASCRIPT,
       actions: process.env.CODEQL_SCOPE_ACTIONS,
     },
+    languagePresence: readLanguagePresence(process.env.GITHUB_WORKSPACE, pull, defaultBranch),
     checkRuns,
     defaultBranch,
     defaultBranchAnalyses,

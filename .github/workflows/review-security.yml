@@ -199,9 +199,9 @@ jobs:
             - Label CodeQL, Dependency Review, Malware Review, check-run, and annotation facts as tool evidence.
             - Treat codeql_interpretation as the authoritative scope-aware CodeQL evidence. Raw neutral
               synthetic CodeQL summaries are informational and must not override it.
-            - An expected_skip means the scope detector intentionally omitted that language and a default-branch
-              baseline exists. Do not withhold approval solely because a neutral synthetic summary describes
-              that omission when approval_eligible is true.
+            - An expected_skip has verified default-branch coverage. An out_of_scope result has verified
+              absence of the language at the PR base and head. Do not withhold approval solely because a
+              neutral synthetic summary describes either omission when approval_eligible is true.
             - If codeql_interpretation.approval_eligible is false, return COMMENT or REQUEST_CHANGES as
               otherwise required and report its blocking evidence gap.
             - Label any reasoning beyond tool output as an AI security conclusion.

@@ -15,6 +15,7 @@ All notable changes to this project are documented in this file.
 
 ### Fixed
 
+- Allow RoboCop to approve otherwise eligible PRs when a skipped CodeQL language is verified absent from both the PR base and head.
 - Keep pull request source out of the runner’s working tree while retaining diffs and file evidence for all three reviewers.
 
 ### Changed
