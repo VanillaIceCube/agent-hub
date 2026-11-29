@@ -23,11 +23,10 @@ run, supplies its credentials, and owns the resulting issues.
 ## 📚 Documentation
 
 - **[Architecture](docs/ARCHITECTURE.md):** See how the components fit together.
-- <a id="-reviewers-and-alert-triage"></a><a id="-preview-and-cutover"></a><a id="-local-checks"></a>**[Workflows](.github/workflows/README.md):** Review PRs and triage alerts.
-- **[Actions](.github/actions/README.md):** Check inputs and permissions.
 - **[Tickets](docs/TICKETS.md):** Write and update tickets.
 - **[Setup](docs/SETUP.md):** Configure the repository.
-- **[GitHub automation](.github/_README.md):** Follow the pipelines.
+- **[Workflows](docs/WORKFLOWS.md):** Follow the pipelines.
+- <a id="-reviewers-and-alert-triage"></a><a id="-preview-and-cutover"></a><a id="-local-checks"></a>**[Maintenance](docs/MAINTENANCE.md):** Maintain the automation.
 - **[Changelog](CHANGELOG.md):** See what changed.
 
 ## 📜 License

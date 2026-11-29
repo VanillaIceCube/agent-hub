@@ -1,20 +1,20 @@
 # AgentHub architecture
 
-AgentHub owns JudeVerse’s code, build and security reviewers and the workflow that reconciles alerts with GitHub issues. A change to what a reviewer asks, which evidence it reads or what it publishes belongs here. Infrastructure owns the scanners and deterministic CI gates. Each caller owns its triggers, credentials, issues and merge policy. [Workflow contracts](../.github/workflows/README.md)
+AgentHub owns JudeVerse’s code, build and security reviewers and the workflow that reconciles alerts with GitHub issues. A change to what a reviewer asks, which evidence it reads or what it publishes belongs here. Infrastructure owns the scanners and deterministic CI gates. Each caller owns its triggers, credentials, issues and merge policy. [Workflow contracts](MAINTENANCE.md#-reviewers-and-alert-triage)
 
 ## Repository root and GitHub configuration
 
 | Location | What belongs here |
 | --- | --- |
 | Repository root | `README.md` introduces the project, `AGENTS.md` describes contributor responsibilities, `CHANGELOG.md` records changes for readers, and `LICENSE.md` holds the license. Put exclusion patterns for credential files and local dependencies in `.gitignore` and checkout conventions in `.gitattributes`. |
-| [.github/](../.github/_README.md) | All automation source lives under this directory. `_README.md` documents ownership and pipelines, `dependabot.yml` sets update ecosystems and schedules, and `package.json` with `package-lock.json` defines the Node 24 test environment and locked dependencies. |
-| [docs/](./) | Keep repository-wide guides here. This guide covers file placement. [SETUP.md](SETUP.md) covers configuration and [TICKETS.md](TICKETS.md) covers issue tracking. |
+| [.github/](../.github/) | All automation source lives under this directory. `dependabot.yml` sets update ecosystems and schedules, and `package.json` with `package-lock.json` defines the Node 24 test environment and locked dependencies. |
+| [docs/](./) | Keep repository-wide guides here. This guide covers file placement. [SETUP.md](SETUP.md) covers configuration and [TICKETS.md](TICKETS.md) covers issue tracking. Put pipeline diagrams in [WORKFLOWS.md](WORKFLOWS.md) and automation upkeep in [MAINTENANCE.md](MAINTENANCE.md). |
 
 Write standalone programs, action implementations and executable tests under `.github/` as JavaScript (`.js`). YAML declares workflows, composite action metadata, short runner commands and prompt text. JSON stores package metadata and fixture data. Use Markdown for the setup, workflow and action guides.
 
 ## Workflows and prompts
 
-Put each GitHub Actions workflow directly in [.github/workflows/](../.github/workflows/README.md) with a lowercase, hyphenated `.yml` name. Put the trigger or `workflow_call` contract, permissions, checkout, job conditions, token creation and action calls in that file.
+Put each GitHub Actions workflow directly in [.github/workflows/](../.github/workflows/) with a lowercase, hyphenated `.yml` name. Put the trigger or `workflow_call` contract, permissions, checkout, job conditions, token creation and action calls in that file.
 
 | Change | Where to put it |
 | --- | --- |
@@ -22,11 +22,11 @@ Put each GitHub Actions workflow directly in [.github/workflows/](../.github/wor
 | Alert triage contract or permissions | [triage-security.yml](../.github/workflows/triage-security.yml) accepts a feed and publication flag and mints RoboCop’s tokens. The **alert-grouping prompt** and expected group format live in the [track-security-alerts action manifest](../.github/actions/track-security-alerts/action.yml). |
 | When AgentHub runs a feed or its own CI | `alert-codeql.yml`, `alert-malware.yml` and `alert-vulnerability.yml` supply this repo’s schedules and manual entry points. `ci-orchestrator.yml` runs this repo’s checks and collects their results. `ci-auto-merge.yml` calls Infrastructure’s Dependabot policy. Another repository changes its schedule or publication setting in its own caller. |
 
-For a PR review, the workflow checks out AgentHub at `job.workflow_sha` at the workspace root and the caller’s exact PR head in `subject/`. The reviewer reads the proposed source and discussion as data. Each persona has its own App identity, credentials, budget and historical review markers. The default preview writes a verdict to the run summary. When publication is enabled, a separate token writes the review after the publisher checks the current head. Alert triage uses a feed-scoped read token, matches tickets by source alert references and uses a separate issue-writing token for publication. Cross-repository calls to the shared workflows use `@main`, and third-party actions use reviewed commit SHAs. [Review and publication flow](../.github/workflows/README.md)
+For a PR review, the workflow checks out AgentHub at `job.workflow_sha` at the workspace root and the caller’s exact PR head in `subject/`. The reviewer reads the proposed source and discussion as data. Each persona has its own App identity, credentials, budget and historical review markers. The default preview writes a verdict to the run summary. When publication is enabled, a separate token writes the review after the publisher checks the current head. Alert triage uses a feed-scoped read token, matches tickets by source alert references and uses a separate issue-writing token for publication. Cross-repository calls to the shared workflows use `@main`, and third-party actions use reviewed commit SHAs. [Review and publication flow](MAINTENANCE.md#-reviewers-and-alert-triage)
 
 ## Reusable actions
 
-Create a lowercase, hyphenated folder in [.github/actions/](../.github/actions/README.md) for a reusable step. Declare inputs, outputs and composite steps in `action.yml`. Make the manifest invoke the adjacent `<directory-name>.js` using `GITHUB_ACTION_PATH` for a Node command or the checked-out action module for `actions/github-script`. Keep helpers used by one action beside its entry point. Call the action from its owning workflow or another reachable action.
+Create a lowercase, hyphenated folder in [.github/actions/](../.github/actions/) for a reusable step. Declare inputs, outputs and composite steps in `action.yml`. Make the manifest invoke the adjacent `<directory-name>.js` using `GITHUB_ACTION_PATH` for a Node command or the checked-out action module for `actions/github-script`. Keep helpers used by one action beside its entry point. Call the action from its owning workflow or another reachable action.
 
 | Action directory | Implementation responsibility |
 | --- | --- |

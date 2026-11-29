@@ -47,8 +47,8 @@ Write code that a human maintainer can read, debug, and own. A reviewer should b
 
 ## Where to work
 
-- Changing a reviewer, triage schedule, or caller? Read the [workflow guide](.github/workflows/README.md).
-- Changing evidence collection, a model request, or publication? Read the [action contracts](.github/actions/README.md).
+- Changing a reviewer, triage schedule, or caller? Read the [workflow guide](docs/MAINTENANCE.md#-reviewers-and-alert-triage).
+- Changing evidence collection, a model request, or publication? Read the [action contracts](docs/MAINTENANCE.md#reviewer-actions).
 - Changing credentials or CI? Read the [GitHub setup guide](docs/SETUP.md).
 
 ## Ticket workflow
@@ -58,4 +58,4 @@ Use the existing ticket when it covers the task. Keep its description, fields, a
 ## Verification
 
 - Run `npm ci --prefix .github --ignore-scripts --no-audit --no-fund` and `npm test --prefix .github` on Node.js 24 for action or workflow changes. Run workflow lint for YAML changes.
-- When migrating a reviewer, compare previews on the same PR head with publishing disabled. Pilot one authorized caller at a time and verify rollback before wider adoption. [Preview and cutover](.github/workflows/README.md#-preview-and-cutover)
+- When migrating a reviewer, compare previews on the same PR head with publishing disabled. Pilot one authorized caller at a time and verify rollback before wider adoption. [Preview and cutover](docs/MAINTENANCE.md#-preview-and-cutover)
