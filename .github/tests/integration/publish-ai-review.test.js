@@ -497,6 +497,7 @@ test("keeps the model-authored summary when it declares no new material", async 
     publish: true,
     github,
     context: context(),
+    runAttempt: 1,
     core,
     personaName: "Obi-Wan Code-nobi",
     raw: JSON.stringify(
@@ -514,7 +515,7 @@ test("keeps the model-authored summary when it declares no new material", async 
       personaName: "Obi-Wan Code-nobi",
       summary:
         "**Approved — the path still runs true.** No materially new concerns emerged.",
-    }) + "\n\n<!-- agent-hub-run:123:abc123 -->",
+    }) + "\n\n<!-- agent-hub-run:123:abc123:1 -->",
   );
   assert.equal(createdReviews[0].event, "APPROVE");
 });
@@ -920,11 +921,71 @@ test("a retry reuses its own native review and keeps a blocking verdict", async 
   const messages = [];
   await publishAiReview({
     github, context: context(), publish: true, appSlug: "obi-wan-code-nobi-reviewer",
+    runAttempt: 1,
     raw: JSON.stringify(review({ event: "REQUEST_CHANGES" })),
     core: { info() {}, warning() {}, setFailed: msg => messages.push(msg) },
   });
   assert.deepEqual(createdReviews, []);
   assert.ok(messages.some(message => message.includes("requested changes")));
+});
+
+test("a new attempt can revise a legacy verdict on the same head and deduplicate its own review", async () => {
+  const user = { login: "obi-wan-code-nobi-reviewer[bot]" };
+  const priorReviews = [{
+    commit_id: "abc123",
+    state: "CHANGES_REQUESTED",
+    user,
+    body: "First attempt\n\n<!-- agent-hub-run:123:abc123 -->",
+  }];
+  const { createdReviews, github } = createGitHubMock({ priorReviews });
+  const { core, failures } = createCore();
+  const args = {
+    github,
+    context: context(),
+    core,
+    publish: true,
+    runAttempt: 2,
+    raw: JSON.stringify(review()),
+  };
+
+  await publishAiReview(args);
+  assert.deepEqual(failures, []);
+  assert.equal(createdReviews.length, 1);
+  const approval = createdReviews[0];
+  assert.equal(approval.event, "APPROVE");
+  assert.match(approval.body, /<!-- agent-hub-run:123:abc123:2 -->$/);
+
+  priorReviews.push({ ...approval, state: "APPROVED", user });
+  await publishAiReview(args);
+  assert.deepEqual(failures, []);
+  assert.equal(createdReviews.length, 1);
+});
+
+test("a published attempt rejects a conflicting verdict and a stale attempt", async () => {
+  const priorReviews = [{
+    commit_id: "abc123",
+    state: "APPROVED",
+    user: { login: "obi-wan-code-nobi-reviewer[bot]" },
+    body: "Second attempt\n\n<!-- agent-hub-run:123:abc123:2 -->",
+  }];
+  for (const [runAttempt, reason] of [
+    [2, /already published a different verdict/],
+    [1, /newer attempt already published/],
+  ]) {
+    const { createdReviews, github } = createGitHubMock({ priorReviews });
+    const { core, failures } = createCore();
+    await publishAiReview({
+      github,
+      context: context(),
+      core,
+      publish: true,
+      runAttempt,
+      raw: JSON.stringify(review({ event: "REQUEST_CHANGES" })),
+    });
+    assert.deepEqual(createdReviews, []);
+    assert.equal(failures.length, 1);
+    assert.match(failures[0], reason);
+  }
 });
 
 test("a reviewer cannot approve a pull request authored by the same GitHub App", async () => {
