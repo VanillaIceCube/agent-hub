@@ -32,6 +32,8 @@ Call the workflow on `main` with the existing reviewer inputs and named secrets.
 
 Compare the preview and the existing reviewer on the same PR head. To enable publication, set `publish: true` in that repository’s caller. Keep its job name, dependencies and fork exclusions. The publisher then mints a separate token for that repository and persona. A retry can finish reconciliation after a successful review write. Set `publish: false` to return one caller to preview. Revert a shared behavior change in AgentHub to roll it back for all callers. [Migration and rollback criteria](https://github.com/VanillaIceCube/agent-hub/issues/8)
 
+In AgentHub, set the repository Actions variable `AGENT_HUB_PUBLISH_REVIEWS` to `true` after verifying the preview. Clear it to return to preview. [AgentHub PR workflow](../.github/workflows/ci-orchestrator.yml)
+
 AgentHub’s three alert callers pass the feed name to the same triage workflow and use its RoboCop identity. [Scheduled runs](WORKFLOWS.md#-scheduled-runs) · [Caller credentials](SETUP.md#-repository-settings)
 
 ## 🧪 Local checks

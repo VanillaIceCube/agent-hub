@@ -18,11 +18,20 @@ flowchart LR
     subgraph outcome["CI result"]
         result["Required CI<br/>Require all four checks to pass"]
     end
+    subgraph reviews["Reviewers for same-repository PRs"]
+        code_review["Obi-Wan Code-nobi"]
+        build_review["Lint Eastwood"]
+        security_review["RoboCop"]
+    end
     pr --> lint
     pr --> codeql
     pr --> secrets
     pr --> dependencies
     lint & codeql & secrets & dependencies --> result
+    pr --> code_review
+    lint --> build_review
+    codeql & secrets & dependencies --> security_review
+    result & code_review & build_review & security_review --> pr_status["PR status<br/>Checks and review results"]
 ```
 
 <a id="pr-ci-completion-and-pushes"></a>

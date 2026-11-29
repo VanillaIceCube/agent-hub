@@ -6,8 +6,9 @@ All notable changes to this project are documented in this file.
 
 ### Added
 
+- Run all three shared AI reviewers on eligible AgentHub PRs, with verdicts previewed in the run summary by default. [Pull request workflow](docs/WORKFLOWS.md#on-pull-requests)
 - Add an [agent roster](docs/AGENT_ROSTER.md) covering pull request reviews and RoboCop’s security tickets.
-- Map repository file placement and document contributor agreements for readable code, ownership and parity across JudeVerse. [Architecture](docs/ARCHITECTURE.md) · [Contributor guide](AGENTS.md)
+- Map repository file placement and document contributor agreements for readable code, focused documentation, ownership and parity across JudeVerse. [Architecture](docs/ARCHITECTURE.md) · [Contributor guide](AGENTS.md)
 - Document issue fields, relationships and status changes around a plain description. [Ticket structure](docs/TICKETS.md)
 - Diagram GitHub pipelines by trigger and document automation upkeep. [Workflows](docs/WORKFLOWS.md) · [Maintenance](docs/MAINTENANCE.md)
 - Document setup for local contributors and repositories that call AgentHub. [Setup](docs/SETUP.md)

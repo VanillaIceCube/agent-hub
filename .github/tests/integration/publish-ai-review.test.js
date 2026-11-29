@@ -841,6 +841,36 @@ test('workflow publisher steps use separate App write and workflow evidence toke
   }
 });
 
+test('AgentHub calls each trusted reviewer in preview with its own read-only inputs', () => {
+  const workflows = path.join(root, '.github/workflows');
+  const { jobs } = yaml(path.join(workflows, 'ci-orchestrator.yml'));
+  const reviewers = { 'code-review': 'code', 'build-review': 'build', 'security-review': 'security' };
+  for (const [name, persona] of Object.entries(reviewers)) {
+    const call = jobs[name];
+    const filename = `review-${persona}.yml`;
+    const reviewer = yaml(path.join(workflows, filename));
+    assert.equal(call.uses, `VanillaIceCube/agent-hub/.github/workflows/${filename}@main`);
+    assert.match(call.if, /github\.event\.pull_request\.head\.repo\.full_name == github\.repository/);
+    assert.equal(call.with.publish, "${{ vars.AGENT_HUB_PUBLISH_REVIEWS == 'true' }}");
+    assert.deepEqual(call.permissions, reviewer.permissions);
+    assert.ok(Object.values(call.permissions).every(permission => permission === 'read'));
+    assert.deepEqual(Object.keys(call.secrets).sort(), Object.keys(reviewer.on.workflow_call.secrets).sort());
+    for (const [secret, value] of Object.entries(call.secrets)) {
+      assert.equal(value, '${{ secrets.' + secret + ' }}');
+    }
+  }
+  assert.deepEqual(jobs.result.needs, ['lint', 'codeql', 'secrets', 'dependencies']);
+  assert.equal(jobs['build-review'].with.lint_evidence, '${{ toJSON(needs.lint.outputs) }}');
+  assert.deepEqual(Object.keys(jobs.lint.outputs).sort(), [
+    'lint_workflows_log', 'lint_workflows_status', 'test_reviewer_contracts_log', 'test_reviewer_contracts_status',
+  ]);
+  assert.equal(jobs.lint.outputs.lint_workflows_log,
+    "${{ steps.lint-report.outputs.log || 'No workflow lint output was available.' }}");
+  assert.equal(jobs.lint.outputs.test_reviewer_contracts_log,
+    "${{ steps.test-report.outputs.log || 'No reviewer contract test output was available.' }}");
+  assert.deepEqual(jobs['security-review'].needs, ['codeql', 'dependencies', 'secrets']);
+});
+
 test("preview preserves blocking, invalid-output and stale-head failures without writing a review", async () => {
   for (const [raw, sha, blocked] of [
     [JSON.stringify(review()), "abc123", false],
