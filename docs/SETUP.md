@@ -14,6 +14,29 @@ npm ci --prefix .github --ignore-scripts --no-audit --no-fund
 
 Run `npm test --prefix .github` from the repository root to run both suites. [Test coverage and fixtures](MAINTENANCE.md#-local-checks)
 
+### Playwright MCP
+
+Set up Playwright MCP once on the machine that runs Codex. You need Node.js 20 or later, npm, and a supported browser. Codex launches the server with an isolated browser profile. [Playwright MCP setup](https://github.com/microsoft/playwright-mcp#codex)
+
+On Windows, run this in PowerShell with the Codex desktop CLI available. It uses the active Node installation and keeps generated browser artifacts in the temporary directory.
+
+```powershell
+$node = (Get-Command node.exe -CommandType Application).Source
+$npx = Join-Path (Split-Path -Parent $node) 'node_modules/npm/bin/npx-cli.js'
+$outputDir = Join-Path $env:TEMP 'codex-playwright-mcp'
+codex.exe mcp add playwright -- $node $npx -y '@playwright/mcp@0.0.86' --isolated --output-dir $outputDir
+```
+
+On macOS or Linux, use the `codex` and `npx` commands on your `PATH`.
+
+```sh
+codex mcp add playwright -- npx -y '@playwright/mcp@0.0.86' --isolated --output-dir "${TMPDIR:-/tmp}/codex-playwright-mcp"
+```
+
+Restart Codex and type `/mcp` to confirm `playwright` is connected. Start the affected consumer app using its own local development guide. Give Codex the app URL, the reviewer or change under investigation, and the browser behavior to verify. [Codex MCP setup](https://learn.chatgpt.com/docs/extend/mcp?surface=app#connect-codex-to-an-mcp-server)
+
+> Use Playwright MCP to open the local consumer app at the URL I provide. Verify the browser behavior described in the ticket and report the steps and result.
+
 ## ⚙️ Repository settings
 
 - **CI.** Pull requests to `main` run workflow linting, reviewer and triage tests, and shared security checks. The aggregate check is `Required CI`. Dependabot checks GitHub Actions and the npm packages under `.github/`. [Pipelines](WORKFLOWS.md) · [Dependabot configuration](../.github/dependabot.yml)
