@@ -126,6 +126,13 @@ module.exports = async function getSecurityEvidence({ github, context }) {
     }
   }
 
+  const malwareResult = process.env.DEPENDENCY_MALWARE_RESULT;
+  const malwareReport = process.env.DEPENDENCY_MALWARE_REPORT || '';
+  const includeMalware = !infrastructure && malwareResult !== undefined;
+  // Only the shared scanner's successful zero-package report proves the scan was out of scope.
+  const malwareOutOfScope = malwareResult === 'success' &&
+    /^# Malware Review\r?\n\r?\nAdded\/changed public registry package versions reviewed: 0 npm, 0 PyPI\.\r?\n/.test(malwareReport);
+
   const evidence = {
     pull_request: {
       number: pull.number,
@@ -136,13 +143,14 @@ module.exports = async function getSecurityEvidence({ github, context }) {
     upstream_gates: {
       codeql: process.env.CODEQL_RESULT,
       dependency_vulnerability: process.env.DEPENDENCY_VULNERABILITY_RESULT,
-      ...(!infrastructure && process.env.DEPENDENCY_MALWARE_RESULT !== undefined && { dependency_malware: process.env.DEPENDENCY_MALWARE_RESULT }),
+      ...(includeMalware && { dependency_malware: malwareResult }),
+      ...(includeMalware && malwareOutOfScope && { dependency_malware_scope: 'out_of_scope' }),
       secret_scan: process.env.SECRET_SCAN_RESULT,
     },
     codeql_interpretation: codeqlInterpretation,
     gate_reports: {
       dependency_vulnerability: process.env.DEPENDENCY_VULNERABILITY_REPORT || '',
-      ...(!infrastructure && process.env.DEPENDENCY_MALWARE_RESULT !== undefined && { dependency_malware: process.env.DEPENDENCY_MALWARE_REPORT || '' }),
+      ...(includeMalware && { dependency_malware: malwareReport }),
     },
     security_sensitive_files: securitySensitiveFiles,
     security_checks: securityChecks,

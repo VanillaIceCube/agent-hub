@@ -24,6 +24,44 @@ test('scope workflow outputs are forwarded to RoboCop and evidence handling stay
   assert.ok(Buffer.byteLength(JSON.stringify(evidence)) < 16000);
 });
 
+test("RoboCop marks malware out of scope only after a successful zero-package scan", async t => {
+  const temp = fs.mkdtempSync(path.join(os.tmpdir(), "malware-evidence-"));
+  t.after(() => fs.rmSync(temp, { recursive: true, force: true }));
+  for (const key of ["RUNNER_TEMP", "DEPENDENCY_MALWARE_RESULT", "DEPENDENCY_MALWARE_REPORT"]) {
+    const previous = process.env[key];
+    t.after(() => {
+      if (previous === undefined) delete process.env[key];
+      else process.env[key] = previous;
+    });
+  }
+  process.env.RUNNER_TEMP = temp;
+  const github = {
+    paginate: async () => [],
+    rest: { checks: {}, pulls: {}, codeScanning: {} },
+  };
+  const context = {
+    repo: { owner: "fixture", repo: "agent-hub" },
+    payload: { repository: { default_branch: "main" }, pull_request: { number: 1, head: { sha: "fixture" } } },
+  };
+  const header = "# Malware Review\n\nAdded/changed public registry package versions reviewed: ";
+  const zero = header + "0 npm, 0 PyPI.\n\n";
+  for (const [result, report, scope] of [
+    ["success", zero, "out_of_scope"],
+    ["success", header + "2 npm, 0 PyPI.\n\n", undefined],
+    ["failure", zero, undefined],
+    ["success", "", undefined],
+    ["unknown", "", undefined],
+  ]) {
+    process.env.DEPENDENCY_MALWARE_RESULT = result;
+    process.env.DEPENDENCY_MALWARE_REPORT = report;
+    await getSecurityEvidence({ github, context });
+    const evidence = JSON.parse(fs.readFileSync(path.join(temp, "security-evidence.json"), "utf8"));
+    assert.equal(evidence.upstream_gates.dependency_malware, result);
+    assert.equal(evidence.upstream_gates.dependency_malware_scope, scope);
+    assert.equal(evidence.gate_reports.dependency_malware, report);
+  }
+});
+
 test("RoboCop verifies language presence in the exact PR Git trees", async t => {
   const workspace = fs.mkdtempSync(path.join(os.tmpdir(), "security-evidence-"));
   t.after(() => fs.rmSync(workspace, { recursive: true, force: true }));

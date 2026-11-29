@@ -204,6 +204,8 @@ jobs:
               neutral synthetic summary describes either omission when approval_eligible is true.
             - If codeql_interpretation.approval_eligible is false, return COMMENT or REQUEST_CHANGES as
               otherwise required and report its blocking evidence gap.
+            - Malware scope out_of_scope means the successful PR gate found no added or version-changed
+              registry packages to review. A failed gate or missing report remains separate evidence.
             - Label any reasoning beyond tool output as an AI security conclusion.
             - Do not claim a vulnerability, malware issue, dependency issue, or exploit path unless evidence
               supports it.

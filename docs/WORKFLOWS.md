@@ -14,6 +14,7 @@ flowchart TD
         codeql["CodeQL<br/>Analyze languages present in the tree<br/>and verify scoped analyzer results"]
         secrets["Secret scan<br/>Gitleaks"]
         dependencies["Vulnerability<br/>GitHub Dependency Review"]
+        pr_malware["Malware<br/>Check added and changed dependency versions"]
     end
     subgraph outcome["CI result"]
         result["Required CI<br/>Require all gates and applicable reviews"]
@@ -27,10 +28,11 @@ flowchart TD
     pr --> codeql
     pr --> secrets
     pr --> dependencies
+    pr --> pr_malware
     pr --> code_review
     lint --> build_review
-    codeql & secrets & dependencies --> security_review
-    lint & codeql & secrets & dependencies & code_review & build_review & security_review --> result
+    codeql & secrets & dependencies & pr_malware --> security_review
+    lint & codeql & secrets & dependencies & pr_malware & code_review & build_review & security_review --> result
     result --> pr_status["PR status<br/>Checks and review results"]
 ```
 
