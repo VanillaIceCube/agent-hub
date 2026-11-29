@@ -19,9 +19,9 @@ jobs:
     timeout-minutes: 10
     outputs:
       lint_workflows_status: ${{ steps.workflow-lint.outcome }}
-      lint_workflows_log: ${{ steps.lint-report.outputs.log }}
+      lint_workflows_log: ${{ steps.lint-report.outputs.log || 'No workflow lint output was available.' }}
       test_reviewer_contracts_status: ${{ steps.contract-tests.outcome }}
-      test_reviewer_contracts_log: ${{ steps.test-report.outputs.log }}
+      test_reviewer_contracts_log: ${{ steps.test-report.outputs.log || 'No reviewer contract test output was available.' }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
         with:

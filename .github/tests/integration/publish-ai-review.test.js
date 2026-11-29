@@ -864,6 +864,10 @@ test('AgentHub calls each trusted reviewer in preview with its own read-only inp
   assert.deepEqual(Object.keys(jobs.lint.outputs).sort(), [
     'lint_workflows_log', 'lint_workflows_status', 'test_reviewer_contracts_log', 'test_reviewer_contracts_status',
   ]);
+  assert.equal(jobs.lint.outputs.lint_workflows_log,
+    "${{ steps.lint-report.outputs.log || 'No workflow lint output was available.' }}");
+  assert.equal(jobs.lint.outputs.test_reviewer_contracts_log,
+    "${{ steps.test-report.outputs.log || 'No reviewer contract test output was available.' }}");
   assert.deepEqual(jobs['security-review'].needs, ['codeql', 'dependencies', 'secrets']);
 });
 
