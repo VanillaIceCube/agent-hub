@@ -2,6 +2,12 @@
 
 All notable changes to this project are documented in this file.
 
+## 2026-12-02
+
+### Fixed
+
+- All three PR reviewers now verify that their implementation commit belongs to AgentHub’s `main` history before accessing reviewer credentials.
+
 ## 2026-11-29
 
 ### Added
