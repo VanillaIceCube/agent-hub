@@ -29,25 +29,18 @@ jobs:
     name: Obi-Wan Code-nobi code review
     runs-on: ubuntu-latest
     steps:
-      - name: Verify the reusable workflow source
-        id: workflow-source
-        shell: bash
-        env:
-          WORKFLOW_REPOSITORY: ${{ job.workflow_repository }}
-          WORKFLOW_REVISION: ${{ job.workflow_sha }}
-        run: |
-          if [[ ! "$WORKFLOW_REPOSITORY" =~ ^[[:alnum:]_.-]+/[[:alnum:]_.-]+$ || ! "$WORKFLOW_REVISION" =~ ^[0-9a-f]{40}$ ]]; then
-            echo "::error::Could not resolve the reusable workflow repository and commit."
-            exit 1
-          fi
-          echo "revision=$WORKFLOW_REVISION" >> "$GITHUB_OUTPUT"
-
-      - name: Check out the workflow implementation
+      - name: Check out AgentHub main
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
         with:
-          repository: ${{ job.workflow_repository }}
-          ref: ${{ steps.workflow-source.outputs.revision }}
+          repository: VanillaIceCube/agent-hub
+          ref: refs/heads/main
+          fetch-depth: 0
           persist-credentials: false
+
+      - name: Select the reusable workflow commit from main history
+        env:
+          WORKFLOW_REVISION: ${{ job.workflow_sha }}
+        run: node .github/scripts/select-review-revision.js
 
       - name: Get pull request diff
         id: pr-diff
