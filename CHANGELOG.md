@@ -2,6 +2,13 @@
 
 All notable changes to this project are documented in this file.
 
+## 2026-12-04
+
+### Added
+
+- Contributors can [manage individual JudeVerse tickets or audit the shared board](.agents/skills/README.md) using the repository's issue skills.
+- The [frontend skills](.agents/skills/README.md#frontend) support interactive design mockups and side-by-side desktop and phone previews of a running app.
+
 ## 2026-12-02
 
 ### Fixed
