@@ -20,15 +20,12 @@ inputs:
   model:
     description: OpenAI model name.
     required: false
-    default: "gpt-6-luna"
   reasoning_effort:
-    description: Verified reasoning effort; defaults preserve the accepted medium behavior.
+    description: Optional reasoning effort for the review request.
     required: false
-    default: "medium"
   max_output_tokens:
     description: Maximum combined reasoning and visible output token budget.
     required: false
-    default: "16000"
   enable_web_search:
     description: Allow the model to search the public web for current primary-source evidence.
     required: false

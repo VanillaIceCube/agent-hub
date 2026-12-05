@@ -12,7 +12,6 @@ test("OpenAI review requests reserve a bounded output budget", () => {
   const actionPath = path.resolve(__dirname, "../../actions/request-ai-response/action.yml");
   const action = fs.readFileSync(actionPath, "utf8");
 
-  assert.match(action, /max_output_tokens:[\s\S]*?default: "16000"/);
   assert.match(
     action,
     /MAX_OUTPUT_TOKENS: \$\{\{ inputs\.max_output_tokens \}\}/,
@@ -33,10 +32,36 @@ test("OpenAI review requests reserve a bounded output budget", () => {
 
 const env = { MODEL: 'gpt-6-luna', SYSTEM_PROMPT: 'policy', MAX_OUTPUT_TOKENS: '16000', ENABLE_WEB_SEARCH: 'false' };
 
+test('reviewers pass overrides through and telemetry uses the settings sent to the provider', () => {
+  const variables = { model: 'MODEL', reasoning_effort: 'REASONING_EFFORT', max_output_tokens: 'MAX_OUTPUT_TOKENS' };
+  for (const reviewer of ['review-code', 'review-build', 'review-security']) {
+    const workflow = YAML.parse(fs.readFileSync(path.join(__dirname, '../../workflows/', reviewer + '.yml'), 'utf8'));
+    const request = Object.values(workflow.jobs).flatMap(job => job.steps ?? []).find(step => step.uses === './.github/actions/request-ai-response');
+    for (const [input, variable] of Object.entries(variables)) {
+      assert.equal(request.with[input], '${{ vars.AI_REVIEW_' + variable + ' }}');
+    }
+  }
+  for (const [overrides, effort, budget] of [
+    [{}, 'medium', 16000],
+    [{ MODEL: '', REASONING_EFFORT: '', MAX_OUTPUT_TOKENS: '' }, 'medium', 16000],
+    [{ REASONING_EFFORT: 'low', MAX_OUTPUT_TOKENS: '2400' }, 'low', 2400],
+  ]) {
+    const inputs = { ...overrides, ENABLE_WEB_SEARCH: 'false' };
+    const body = payload(inputs, 'fixture');
+    const usage = metrics({}, 10, inputs);
+    assert.equal(body.model, 'gpt-6-luna');
+    assert.equal(body.reasoning.effort, effort);
+    assert.equal(body.max_output_tokens, budget);
+    assert.equal(usage.model, body.model);
+    assert.equal(usage.reasoning_effort, effort);
+    assert.equal(usage.max_output_tokens, budget);
+  }
+});
+
 test('accepted model/effort payloads and owner token limits validate without silent substitutions', () => {
   assert.equal(payload(env, 'untrusted diff').reasoning.effort, 'medium');
   for (const effort of ['none', 'low', 'medium', 'high', 'xhigh', 'max']) assert.equal(payload({ ...env, REASONING_EFFORT: effort }, '').reasoning.effort, effort);
-  for (const override of [{ MODEL: 'unknown' }, { REASONING_EFFORT: 'ultra' }, { MAX_OUTPUT_TOKENS: 'NaN' }, { MAX_OUTPUT_TOKENS: '128001' }, { ENABLE_WEB_SEARCH: 'yes' }]) assert.throws(() => payload({ ...env, ...override }, ''));
+  for (const override of [{ MODEL: 'unknown' }, { REASONING_EFFORT: 'ultra' }, { MAX_OUTPUT_TOKENS: '0' }, { MAX_OUTPUT_TOKENS: 'NaN' }, { MAX_OUTPUT_TOKENS: '128001' }, { ENABLE_WEB_SEARCH: 'yes' }]) assert.throws(() => payload({ ...env, ...override }, ''));
 });
 
 test('telemetry distinguishes measured tokens/latency, dated estimate and unknown billed total', () => {

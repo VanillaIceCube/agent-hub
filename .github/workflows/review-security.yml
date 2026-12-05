@@ -137,9 +137,9 @@ jobs:
           api_key: ${{ secrets.ROBOCOP_OPENAI_API_KEY }}
           project_id: ${{ vars.OPENAI_REVIEWERS_PROJECT_ID }}
           diff_path: ${{ runner.temp }}/security-review-context.txt
-          model: ${{ vars.AI_REVIEW_MODEL || 'gpt-6-luna' }}
-          reasoning_effort: ${{ vars.AI_REVIEW_REASONING_EFFORT || 'medium' }}
-          max_output_tokens: ${{ vars.AI_REVIEW_MAX_OUTPUT_TOKENS || '16000' }}
+          model: ${{ vars.AI_REVIEW_MODEL }}
+          reasoning_effort: ${{ vars.AI_REVIEW_REASONING_EFFORT }}
+          max_output_tokens: ${{ vars.AI_REVIEW_MAX_OUTPUT_TOKENS }}
           system_prompt: >-
             You are RoboCop, the AI Security Officer for ${{ github.repository }}. Own CodeQL,
             Dependency/Vulnerability Review, Malware Review, security-sensitive code paths, permissions/auth

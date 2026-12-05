@@ -2,19 +2,13 @@
 
 const fs = require("node:fs");
 const path = require("node:path");
-const { payload } = require("../request-ai-response/request-ai-response");
+const { reviewerSettings } = require("../request-ai-response/request-ai-response");
 const { loadIssuePlanning, validateGroups, synchronizeSecurityAlerts } = require("./sync-security-alerts");
 
 function validateConfiguration(env) {
   if (!["codeql", "vulnerability", "malware"].includes(env.FEED)) throw new Error("Unsupported alert feed");
   if (!env.ROBOCOP_TOKEN) throw new Error("Missing RoboCop installation token for the selected alert feed");
-  const config = payload({
-    MODEL: env.MODEL || "gpt-6-luna",
-    REASONING_EFFORT: env.REASONING_EFFORT,
-    MAX_OUTPUT_TOKENS: env.MAX_OUTPUT_TOKENS || "16000",
-    ENABLE_WEB_SEARCH: "false",
-  }, "");
-  return { model: config.model, reasoning_effort: config.reasoning.effort, max_output_tokens: config.max_output_tokens };
+  return reviewerSettings(env);
 }
 
 async function collectAlerts(github, { owner, repo }, feed) {
