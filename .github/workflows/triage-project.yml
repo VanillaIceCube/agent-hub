@@ -4,14 +4,12 @@ on:
   issues:
     types: [opened, reopened]
 
-permissions: {}
+permissions:
+  contents: read
 
 jobs:
   add-issue:
     if: github.repository == 'VanillaIceCube/agent-hub'
-    runs-on: ubuntu-latest
-    steps:
-      - name: Add issue to JudeVerse
-        uses: VanillaIceCube/infrastructure/.github/actions/judeverse-project@main
-        with:
-          project-token: ${{ secrets.JUDEVERSE_PROJECT_TOKEN }}
+    uses: VanillaIceCube/infrastructure/.github/workflows/triage-project.yml@main
+    secrets:
+      JUDEVERSE_PROJECT_TOKEN: ${{ secrets.JUDEVERSE_PROJECT_TOKEN }}
