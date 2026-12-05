@@ -12,6 +12,8 @@ description: Promote merged JudeVerse work from main to configured production ta
 
    For Infrastructure's gateway, confirm `DEPLOY_ENABLED=true` and that the repository owner will promote the reviewed source and workflow to `env-prod`. A retry requires both the original actor and the retrying actor to be the owner. Verify that the reviewed transport pins the independently configured SSH host fingerprint, scopes the GitHub token to the CLI, and keeps the SSH key in a private temporary file. [Gateway runbook](https://github.com/VanillaIceCube/infrastructure/blob/main/gateway/README.md#operations)
 
+   If the host needs setup, pause promotion and obtain separate authorization from the designated host operator before creating host paths, networks, or credentials. Before merging, verify that the reviewed proxy configuration mounts only gateway configuration and certificates, all read-only. Hold promotion if any application data is mounted or if mount isolation cannot be verified.
+
 3. Before merging, record the healthy release and immutable image IDs or digests per service, or record a first deployment. Check free space for the new images and the launcher's backup. On a shared host, finish one rollout and its cleanup before starting the next if their combined peak disk usage is uncertain. If capacity is insufficient, notify the owner with the observed space and preserve the working release. Merge through normal production gates with `--match-head-commit` set to the inspected main SHA. Inspect any changed delta first. On resumption, check the deployed revision and existing runs before initiating another promotion.
 
 ## Watch production

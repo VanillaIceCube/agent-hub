@@ -1,13 +1,13 @@
 ---
 name: merge-judeverse-issues
-description: Run coordinated PR review waves for approved JudeVerse issue work, merge the reviewed changes into main, reconcile the tickets, and release the numbered workspace.
+description: Commit pending JudeVerse issue work across affected repos, run coordinated PR review waves, merge reviewed changes into main, reconcile the tickets, and release the numbered workspace.
 ---
 
 # Merge JudeVerse issues
 
 ## Publish one review wave
 
-1. Identify the numbered workspace, tickets, approved commits (including parity), and existing PRs. Check all five repos listed in [manage-judeverse-issues](../manage-judeverse-issues/SKILL.md). Include only branches carrying the requested work. If any intended changes still await commit approval, show them to the owner before starting the wave.
+1. Start by committing the requested work across repos. The owner's invocation authorizes these commits, including parity changes and pending review fixes for the named tickets. Identify the workspace, issue branches and existing PRs. Inspect staged, unstaged and untracked changes across all five repos listed in [manage-judeverse-issues](../manage-judeverse-issues/SKILL.md). In each affected repo, verify the diff and commit only the ticket's changes on its feature branch. Preserve unrelated edits and staged work. Reuse existing commits when there is nothing new to commit. Finish the batch of local commits before the first push.
 2. Push the approved feature branches and open or update ready-for-review PRs targeting `main` as one batch. Respect dependencies such as a consumer pin that requires a published source commit. Record each PR URL and head SHA. Link tickets, published Development branches and sister PRs. Use non-closing references for tickets with outstanding acceptance or production verification.
 3. Monitor the whole batch. For each PR, identify the checks and reviewers its caller expects. Wait for CI and each applicable reviewer on the current head, including requested human reviews. Read workflow summaries when a reviewer runs in preview mode. A quiet thread, missing verdict, or cancelled job is insufficient. Investigate missing or failed runs, retry transient failures when safe, and surface a blocker if an expected result cannot be obtained.
 
