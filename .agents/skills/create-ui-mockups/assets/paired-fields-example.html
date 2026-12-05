@@ -1,0 +1,268 @@
+<style>
+  #notoli-ticket-study {
+    container: ticket-study / inline-size;
+    --paper: #f5e79e;
+    --ink: #555555;
+    --frame: #1a1a1a;
+    --rule: color-mix(in srgb, var(--ink) 32%, transparent);
+    --edge: color-mix(in srgb, var(--ink) 70%, transparent);
+    --note-font: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+    --outside: light-dark(#55554f, #d5d5ca);
+    --control-bg: light-dark(#fffef9, #292927);
+  }
+  #notoli-ticket-study [hidden] { display: none !important; }
+  #notoli-ticket-study .devices {
+    display: grid; grid-template-columns: minmax(0, 1fr) minmax(290px, 36%); gap: 20px;
+    align-items: start; padding: 9px 5px 7px; min-width: 0;
+  }
+  #notoli-ticket-study[data-open=true] .devices { min-block-size: calc(565px + var(--touch-room, 0px)); }
+  #notoli-ticket-study[data-open=true][data-expanded=true] .devices { min-block-size: calc(824px + var(--touch-room, 0px)); }
+  #notoli-ticket-study .device { margin: 0; min-width: 0; }
+  #notoli-ticket-study .device figcaption {
+    display: flex; align-items: center; gap: 7px; margin: 0 0 9px 3px;
+    color: var(--outside); font: 600 12px/1.4 var(--note-font);
+  }
+  #notoli-ticket-study :is(.device figcaption, .record-toggle) :is(i, svg) { width: 16px; height: 16px; flex: none; }
+  #notoli-ticket-study .device-switch { display: none; margin-bottom: 8px; }
+  #notoli-ticket-study .device-switch button {
+    padding: 5px 12px; border: 1px solid var(--outside); background: var(--control-bg); color: var(--outside);
+    font: 600 13px/1.4 var(--note-font);
+  }
+  #notoli-ticket-study .device-switch button:first-child { border-radius: 8px 0 0 8px; }
+  #notoli-ticket-study .device-switch button:last-child { border-radius: 0 8px 8px 0; border-left: 0; }
+  #notoli-ticket-study .device-switch [aria-pressed=true] { background: var(--paper); color: var(--ink); }
+  #notoli-ticket-study .modal, #notoli-ticket-study .checklist {
+    --entry: color-mix(in srgb, white var(--tint, 30%), var(--paper));
+    container: ticket-card / inline-size; box-sizing: border-box; width: 100%; max-width: 490px; margin: 0 auto;
+    border: 2px solid var(--frame); border-radius: 16px; padding: 13px clamp(14px, 3%, 24px) 18px;
+    color-scheme: light; color: var(--ink); background: var(--paper); font: 15px/1.4 var(--note-font);
+    box-shadow: 0 3px 9px rgb(0 0 0 / 12%);
+  }
+  #notoli-ticket-study .device[data-device=phone] :is(.modal,.checklist) { max-width: 380px; }
+  #notoli-ticket-study .modal *, #notoli-ticket-study .checklist * { box-sizing: border-box; }
+  #notoli-ticket-study .heading {
+    display: flex; align-items: center; justify-content: space-between; gap: 12px;
+    padding-bottom: 8px; border-bottom: 1px solid var(--rule);
+  }
+  #notoli-ticket-study .heading h3, #notoli-ticket-study .checklist h3 {
+    margin: 0; font: 700 21px/1.25 var(--note-font); color: var(--ink); letter-spacing: -.025em;
+  }
+  #notoli-ticket-study .x {
+    display: grid; place-items: center; flex: none; width: 34px; height: 34px; border: 0;
+    border-radius: 50%; background: transparent; color: var(--ink);
+  }
+  #notoli-ticket-study .x :is(i,svg) { width: 19px; height: 19px; }
+  #notoli-ticket-study .row, #notoli-ticket-study .pair { padding: var(--row-space, 11px) 0; border-bottom: 1px solid var(--rule); }
+  #notoli-ticket-study .pair { display: grid; grid-template-columns: 1fr 1fr; gap: 13px; }
+  #notoli-ticket-study .field { display: grid; min-width: 0; gap: 5px; align-content: start; }
+  #notoli-ticket-study .field > span { color: var(--ink); font: 650 13px/1.35 var(--note-font); }
+  #notoli-ticket-study .field :is(input,select,textarea) {
+    width: 100%; min-width: 0; margin: 0; min-height: 40px; padding: 8px 10px; border: 1px solid var(--edge);
+    border-radius: 8px; background-color: var(--entry); color: var(--ink); font: 400 15px/1.4 var(--note-font);
+  }
+  #notoli-ticket-study .field select { padding-inline: 7px; }
+  #notoli-ticket-study .field textarea { display: block; min-height: 62px; resize: vertical; }
+  #notoli-ticket-study .field :is(input,select,textarea):focus {
+    outline: 2px solid var(--ink); outline-offset: 1px; background-color: color-mix(in srgb, white 48%, var(--paper));
+  }
+  #notoli-ticket-study .disclosure { margin-top: 13px; border: 1px solid var(--rule); border-radius: 9px; }
+  #notoli-ticket-study .record-toggle {
+    display: flex; align-items: center; gap: 9px; width: 100%; min-height: 42px; padding: 8px 12px; margin: 0;
+    border: 0; border-radius: inherit; color: inherit; background: transparent; font: 650 14px/1.4 var(--note-font); text-align: start;
+  }
+  #notoli-ticket-study .record-toggle .arrow { margin-inline-start: auto; display: flex; }
+  #notoli-ticket-study .record-toggle[aria-expanded=true] .arrow { transform: rotate(180deg); }
+  #notoli-ticket-study .facts { display: grid; grid-template-columns: 1fr 1fr; gap: 0 12px; margin: 0; padding: 0 12px 5px; }
+  #notoli-ticket-study .facts div { min-width: 0; padding: 6px 0; border-top: 1px solid var(--rule); }
+  #notoli-ticket-study .facts .full { grid-column: 1 / -1; }
+  #notoli-ticket-study .facts dt { color: inherit; font: 650 12px/1.35 var(--note-font); }
+  #notoli-ticket-study .facts dd { margin: 2px 0 0; color: inherit; font: 400 14px/1.4 var(--note-font); overflow-wrap: anywhere; }
+  #notoli-ticket-study .checklist button {
+    display: flex; align-items: center; gap: 9px; background: none; color: inherit; border: 0; width: 100%;
+    border-top: 1px solid var(--rule); margin-top: 12px; padding: 12px 0 0; font: inherit; text-align: start; overflow-wrap: anywhere;
+  }
+  #notoli-ticket-study .checklist button span:first-child { flex: none; }
+  #notoli-ticket-study [data-layout=rows] .row .field { grid-template-columns: 91px minmax(0,1fr); align-items: baseline; gap: 5px 10px; }
+  #notoli-ticket-study [data-layout=rows] .pair { gap: 12px; align-items: baseline; }
+  #notoli-ticket-study [data-layout=rows] .disclosure { border-inline: 0; border-radius: 0; margin-top: 4px; border-top: 0; }
+  #notoli-ticket-study [data-layout=rows] .record-toggle { padding-inline: 0; }
+  #notoli-ticket-study [data-layout=grouped] :is(.writing,.properties) {
+    margin-top: 10px; padding: 0 11px; border: 1px solid var(--edge); border-radius: 11px;
+  }
+  #notoli-ticket-study [data-layout=grouped] :is(.writing,.properties) > :last-child { border-bottom: 0; }
+  #notoli-ticket-study .error { color: #873b23; margin: 5px 0 0; font-size: 13px; }
+  @container ticket-card (max-width: 300px) {
+    #notoli-ticket-study .pair { gap: 8px; }
+    #notoli-ticket-study [data-layout=rows] .row .field { grid-template-columns: 76px minmax(0,1fr); }
+  }
+  @container ticket-study (max-width: 709px) {
+    #notoli-ticket-study .devices { grid-template-columns: minmax(0,1fr); padding-inline: 4px; }
+    #notoli-ticket-study .device-switch { display: inline-flex; }
+    #notoli-ticket-study[data-show=desktop] .device[data-device=phone],
+    #notoli-ticket-study[data-show=phone] .device[data-device=desktop] { display: none; }
+    #notoli-ticket-study .device { width: 100%; max-width: 490px; margin: 0 auto; }
+    #notoli-ticket-study .device[data-device=phone] { max-width: 360px; }
+  }
+  @media (pointer: coarse) {
+    #notoli-ticket-study { --touch-room: 32px; }
+    #notoli-ticket-study .field :is(input,select,textarea) { min-height: 44px; font-size: 16px; }
+    #notoli-ticket-study :is(.x,.record-toggle,.device-switch button) { min-height: 44px; }
+    #notoli-ticket-study .x { min-width: 44px; }
+  }
+</style>
+<div id="notoli-ticket-study" data-show="desktop" aria-label="Task modal layouts">
+  <div class="device-switch" role="group" aria-label="Device">
+    <button type="button" class="cursor-interaction" data-show="desktop" aria-pressed="true">Desktop</button>
+    <button type="button" class="cursor-interaction" data-show="phone" aria-pressed="false">Phone</button>
+  </div>
+  <div class="viz-carousel viz-dotted-background" aria-label="Task modal designs">
+    <section data-variant="Paired fields" data-layout="paired" aria-label="Paired fields"><div class="devices"></div></section>
+    <section data-variant="Label rows" data-layout="rows" aria-label="Label rows" hidden><div class="devices"></div></section>
+    <section data-variant="Outlined groups" data-layout="grouped" aria-label="Outlined groups" hidden><div class="devices"></div></section>
+  </div>
+  <template id="nt-ticket-device">
+    <figure class="device">
+      <figcaption><i data-icon aria-hidden="true"></i><span></span></figcaption>
+      <article class="modal" aria-label="Task details">
+        <header class="heading"><h3>Task details</h3><button type="button" class="x cursor-interaction" aria-label="Close"><i data-lucide="x" aria-hidden="true"></i></button></header>
+        <div class="writing">
+          <div class="row"><label class="field"><span>Title *</span><input name="title" maxlength="255" required></label><p class="error" role="alert" hidden>Enter a title.</p></div>
+          <div class="row"><label class="field"><span>Description</span><textarea name="description" rows="2"></textarea></label></div>
+        </div>
+        <div class="properties">
+          <div class="pair">
+            <label class="field"><span>Status</span><select class="cursor-interaction" name="status"><option>Not Started</option><option>In Progress</option><option>Complete</option></select></label>
+            <label class="field"><span>Assignee</span><select class="cursor-interaction" name="assignee"><option>Unassigned</option><option>Alex Chen</option><option>Maya Lane</option><option>Sam Rivera</option></select></label>
+          </div>
+          <div class="row"><label class="field"><span>Due date</span><input name="due" type="date"></label></div>
+        </div>
+        <section class="disclosure">
+          <button type="button" class="record-toggle cursor-interaction" aria-expanded="false"><i data-lucide="clipboard-list" aria-hidden="true"></i>Ticket Record<span class="arrow" aria-hidden="true"><i data-lucide="chevron-down"></i></span></button>
+          <dl class="facts" hidden>
+            <div class="full"><dt>Ticket ID</dt><dd>184</dd></div>
+            <div><dt>Board</dt><dd>Studio board</dd></div><div><dt>Lists</dt><dd>Print prep</dd></div>
+            <div><dt>Created by</dt><dd>Alex Chen</dd></div><div><dt>Created at</dt><dd>Nov 23, 2026</dd></div>
+            <div><dt>Updated by</dt><dd data-record="editor"></dd></div><div><dt>Updated at</dt><dd data-record="updated"></dd></div>
+            <div><dt>Closed by</dt><dd data-record="closer"></dd></div><div><dt>Closed at</dt><dd data-record="closed"></dd></div>
+          </dl>
+        </section>
+      </article>
+      <div class="checklist" hidden><h3>Print prep</h3><button type="button" class="cursor-interaction"><span aria-hidden="true"></span><span></span></button></div>
+    </figure>
+  </template>
+</div>
+<script>
+(() => {
+  const root = document.getElementById('notoli-ticket-study');
+  const template = root.querySelector('#nt-ticket-device');
+  const variants = Array.from(root.querySelectorAll('[data-layout]'));
+  const example = {
+    title: 'Review the poster', description: 'Check the headline and venue before it goes to print.',
+    status: 'Complete', assignee: 'Sam Rivera', due: '2026-12-04',
+    editor: 'Sam Rivera', updated: 'Nov 29, 2026', closer: 'Maya Lane', closed: 'Nov 28, 2026'
+  };
+  let ticket = { ...example };
+  let expanded = false;
+  let open = true;
+  const calendar = new Intl.DateTimeFormat('en-US', { dateStyle: 'medium' });
+  const cards = [];
+  for (const variant of variants) {
+    for (const platform of ['desktop', 'phone']) {
+      const copy = template.content.cloneNode(true);
+      const figure = copy.querySelector('figure');
+      figure.dataset.device = platform;
+      figure.querySelector('figcaption span').textContent = platform === 'desktop' ? 'Desktop' : 'Phone';
+      figure.querySelector('[data-icon]').setAttribute('data-lucide', platform === 'desktop' ? 'monitor' : 'smartphone');
+      const id = 'nt-facts-' + variant.dataset.layout + '-' + platform;
+      figure.querySelector('.facts').id = id;
+      figure.querySelector('.record-toggle').setAttribute('aria-controls', id);
+      variant.querySelector('.devices').append(copy);
+      cards.push(figure);
+    }
+  }
+  function render() {
+    root.dataset.open = String(open);
+    root.dataset.expanded = String(expanded);
+    for (const card of cards) {
+      card.querySelector('.modal').hidden = !open;
+      card.querySelector('.checklist').hidden = open;
+      const row = card.querySelector('.checklist button');
+      row.firstElementChild.textContent = ticket.status === 'Complete' ? '☑' : '☐';
+      row.lastElementChild.textContent = ticket.title;
+      row.lastElementChild.style.textDecoration = ticket.status === 'Complete' ? 'line-through' : '';
+      for (const field of card.querySelectorAll('[name]')) {
+        if (field !== document.activeElement) field.value = ticket[field.name];
+      }
+      for (const value of card.querySelectorAll('[data-record]')) value.textContent = ticket[value.dataset.record] || '—';
+      card.querySelector('.record-toggle').setAttribute('aria-expanded', String(expanded));
+      card.querySelector('.facts').hidden = !expanded;
+    }
+    for (const button of root.querySelectorAll('button[data-show]')) button.setAttribute('aria-pressed', String(button.dataset.show === root.dataset.show));
+  }
+  function persist() {
+    window.openai?.setWidgetState?.({ modelContent: null, privateContent: { sample: ticket, expanded, open, device: root.dataset.show } })?.catch(() => {});
+  }
+  function restore(state) {
+    const saved = state?.privateContent;
+    if (saved?.sample && Object.keys(example).every(key => typeof saved.sample[key] === 'string')) {
+      ticket = { ...example, ...saved.sample };
+      expanded = saved.expanded === true; open = saved.open !== false;
+      root.dataset.show = saved.device === 'phone' ? 'phone' : 'desktop';
+    }
+    render();
+  }
+  root.addEventListener('change', event => {
+    const field = event.target.closest('.field [name]');
+    if (!field) return;
+    const value = field.name === 'title' ? field.value.trim() : field.value;
+    if (field.name === 'title') {
+      const error = field.closest('.row').querySelector('.error');
+      error.hidden = Boolean(value);
+      field.setAttribute('aria-invalid', String(!value));
+      if (!value) return;
+      field.value = value;
+    }
+    if (ticket[field.name] === value) return;
+    const today = calendar.format(new Date());
+    ticket[field.name] = value;
+    ticket.editor = 'Maya Lane'; ticket.updated = today;
+    if (field.name === 'status') {
+      ticket.closer = value === 'Complete' ? 'Maya Lane' : '';
+      ticket.closed = value === 'Complete' ? today : '';
+    }
+    render(); persist();
+  });
+  root.addEventListener('keydown', event => {
+    if (event.key === 'Enter' && event.target.name === 'title') { event.preventDefault(); event.target.blur(); }
+  });
+  root.addEventListener('click', event => {
+    const button = event.target.closest('button');
+    if (!button) return;
+    if (button.dataset.show) root.dataset.show = button.dataset.show;
+    else if (button.matches('.record-toggle')) expanded = !expanded;
+    else if (button.matches('.x')) {
+      const invalid = button.closest('.modal').querySelector('[aria-invalid=true]');
+      if (invalid) { invalid.focus(); return; }
+      open = false; expanded = false;
+    } else if (button.closest('.checklist')) { open = true; expanded = false; }
+    else return;
+    render(); persist();
+  });
+  restore(window.openai?.widgetState);
+  window.addEventListener('openai:set_globals', event => {
+    if (event.detail?.globals && 'widgetState' in event.detail.globals) restore(event.detail.globals.widgetState);
+  });
+  globalThis.lucide?.createIcons({ attrs: { width: 16, height: 16 } });
+  for (const variant of variants) {
+    const style = { tint: 30, spacing: 11 };
+    if (globalThis.Tweak) {
+      const tweak = new Tweak({ container: variant, onChange: () => {
+        variant.style.setProperty('--tint', style.tint + '%');
+        variant.style.setProperty('--row-space', style.spacing + 'px');
+      } });
+      tweak.addSlider(style, 'tint', { label: 'Lighten editable fields', min: 8, max: 60, unit: '%' });
+      tweak.addSlider(style, 'spacing', { label: 'Row spacing', min: 7, max: 16, unit: 'px' });
+    }
+  }
+})();
+</script>

@@ -24,7 +24,7 @@ Use a table when readers need to compare items, a diagram to show a flow or depe
 | Status | `Backlog`, `Todo`, `In progress`, `In review`, `Done`, `Not planned`, `Duplicate` | Use the lifecycle below and record the evidence for completion. |
 | Issue state | Open or closed. | Close as completed, not planned or duplicate according to the outcome. Reopen if work resumes. |
 
-External automations apply labels. Leave existing labels in place and leave Milestone and Projects empty.
+External automations apply labels. Preserve existing labels and leave Milestone empty unless the work has an assigned milestone. Add JudeVerse tickets to the [shared JudeVerse project](https://github.com/users/VanillaIceCube/projects/14) and verify that the board lane matches the issue status.
 
 <a id="relationships"></a>
 
@@ -48,9 +48,9 @@ Link the published working branch under **Development**. Reuse the branch when i
 
 ## ✅ Status and completion
 
-1. Keep unprioritized work in **Backlog**. Use **Todo** when it is ready to start.
-2. Move the ticket to **In progress** when implementation begins. Draft PRs remain here.
-3. Move it to **In review** when the implementing PR is ready for review.
+1. Start new tickets in **Backlog**. The owner chooses which tickets move to **Todo**.
+2. Move the ticket to **In progress** when implementation begins or requested revisions are underway.
+3. Move it to **In review** when the implementation is ready for owner inspection, including a local handoff before a PR opens.
 4. Mark it **Done** when the repo’s completion condition is met. Verify that the accepted change reached `main`. Record the merged PR or commit in a closing comment.
 
 Use **Not planned** when the owner decides to stop pursuing the work. Use **Duplicate** when a canonical issue already tracks it. Record the decision or the canonical link before closing.

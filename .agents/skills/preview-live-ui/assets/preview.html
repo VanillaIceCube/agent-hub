@@ -1,0 +1,75 @@
+<!doctype html>
+<html lang="en" data-start="/">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Desktop and phone preview</title>
+  <style>
+    :root { color-scheme: light dark; font: 16px/1.4 system-ui, sans-serif; }
+    * { box-sizing: border-box; }
+    body { margin: 0; }
+    main { margin: auto; max-width: 1940px; padding: clamp(12px, 2vw, 28px); }
+    header, .controls, .devices { display: flex; align-items: center; flex-wrap: wrap; gap: 12px; }
+    header { justify-content: space-between; margin-bottom: 16px; }
+    h1, h2 { margin: 0; }
+    h1 { font-size: 1.35rem; }
+    h2 { font-size: 1rem; margin-bottom: 6px; }
+    small { margin-inline-start: .35rem; font-weight: 400; }
+    button, select { font: inherit; padding: .3em .55em; }
+    .devices { display: none; margin-bottom: 12px; }
+    .devices [aria-pressed="true"] { font-weight: 700; }
+    .panes {
+      display: grid;
+      grid-template-columns: minmax(0, 1fr) minmax(240px, min(30%, var(--phone-width, 393px)));
+      align-items: start;
+      gap: clamp(12px, 2vw, 28px);
+    }
+    .panes section { min-width: 0; }
+    .screen { overflow: hidden; outline: 1px solid GrayText; border-radius: 8px; }
+    .desktop .screen { max-width: 1440px; }
+    .phone .screen { max-width: var(--phone-width, 393px); }
+    iframe { display: block; border: 0; transform-origin: top left; }
+    @media (max-width: 760px) {
+      .devices { display: flex; }
+      .panes { display: block; position: relative; }
+      /* Preserve both layout viewports while only one device is visible. */
+      .panes[data-show="phone"] .desktop, .panes[data-show="desktop"] .phone {
+        position: absolute;
+        inset: 0 0 auto;
+        visibility: hidden;
+      }
+    }
+  </style>
+  <script src="./mirror.js" defer></script>
+</head>
+<body>
+  <main>
+    <header>
+      <h1>Desktop and phone preview</h1>
+      <div class="controls">
+        <label>Phone width
+          <select id="phone-width">
+            <option value="393">393 px</option>
+            <option value="320">320 px</option>
+          </select>
+        </label>
+        <button id="reopen" type="button">Reopen view</button>
+      </div>
+    </header>
+    <div class="devices" role="group" aria-label="Device">
+      <button type="button" data-device="desktop" aria-pressed="false">Desktop</button>
+      <button type="button" data-device="phone" aria-pressed="true">Phone</button>
+    </div>
+    <div class="panes" data-show="phone">
+      <section class="desktop" aria-labelledby="desktop-title">
+        <h2 id="desktop-title">Desktop <small>1440 × 852</small></h2>
+        <div class="screen"><iframe name="preview-desktop" title="Desktop preview" width="1440" height="852"></iframe></div>
+      </section>
+      <section class="phone" aria-labelledby="phone-title">
+        <h2 id="phone-title">Phone <small id="phone-size">393 × 786</small></h2>
+        <div class="screen"><iframe name="preview-phone" title="Phone preview" width="393" height="786"></iframe></div>
+      </section>
+    </div>
+  </main>
+</body>
+</html>
