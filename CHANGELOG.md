@@ -8,6 +8,7 @@ All notable changes to this project are documented in this file.
 
 - Contributors can [manage individual JudeVerse tickets or audit the shared board](.agents/skills/README.md) using the repository's issue skills.
 - Contributors can [implement tickets in a numbered workspace and review cross-repo adoption](.agents/skills/README.md#issue-implementation) as separate steps.
+- Contributors can [coordinate review waves through merge and promote verified work to production](.agents/skills/README.md#merge-and-deployment). Tickets enter In progress when implementation starts and In review when the local changes are ready to inspect.
 - The [frontend skills](.agents/skills/README.md#frontend) support interactive design mockups and side-by-side desktop and phone previews of a running app.
 
 ## 2026-12-02

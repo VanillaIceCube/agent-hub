@@ -10,6 +10,11 @@
 - [work-judeverse-issues](work-judeverse-issues/SKILL.md) takes assigned tickets through local implementation and preview in a numbered workspace.
 - [parity-judeverse-issues](parity-judeverse-issues/SKILL.md) applies an approved source change to the template and relevant consumers for a second local review.
 
+## Merge and deployment
+
+- [merge-judeverse-issues](merge-judeverse-issues/SKILL.md) coordinates review waves across linked PRs, merges approved work to main, audits the tickets, and releases the workspace.
+- [deploy-judeverse-issues](deploy-judeverse-issues/SKILL.md) promotes main to production, verifies the running release, rotates old service images, and closes delivered tickets.
+
 ## Frontend
 
 - [create-ui-mockups](create-ui-mockups/SKILL.md) creates interactive mockups for comparing proposed layouts.

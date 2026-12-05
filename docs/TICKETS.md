@@ -49,8 +49,8 @@ Link the published working branch under **Development**. Reuse the branch when i
 ## ✅ Status and completion
 
 1. Start new tickets in **Backlog**. The owner chooses which tickets move to **Todo**.
-2. Move the ticket to **In progress** when implementation begins. Draft PRs remain here.
-3. Move it to **In review** when the implementing PR is ready for review.
+2. Move the ticket to **In progress** when implementation begins or requested revisions are underway.
+3. Move it to **In review** when the implementation is ready for owner inspection, including a local handoff before a PR opens.
 4. Mark it **Done** when the repo’s completion condition is met. Verify that the accepted change reached `main`. Record the merged PR or commit in a closing comment.
 
 Use **Not planned** when the owner decides to stop pursuing the work. Use **Duplicate** when a canonical issue already tracks it. Record the decision or the canonical link before closing.
