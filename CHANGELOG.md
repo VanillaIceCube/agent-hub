@@ -6,6 +6,7 @@ All notable changes to this project are documented in this file.
 
 ### Added
 
+- New and reopened issues enter the shared JudeVerse project automatically. [Project intake setup](https://github.com/VanillaIceCube/infrastructure/blob/main/docs/SETUP.md#judeverse-project-intake)
 - Contributors can [manage individual JudeVerse tickets or audit the shared board](.agents/skills/README.md) using the repository's issue skills.
 - Contributors can [implement tickets in a numbered workspace and review cross-repo adoption](.agents/skills/README.md#issue-implementation) as separate steps. The implementation skill names the chat with the ticket, workspace, and a short description.
 - Contributors can [coordinate review waves through merge and promote verified work to production](.agents/skills/README.md#merge-and-deployment). Invoking the merge skill commits pending ticket changes across affected repos before pushing the review wave. Tickets enter In progress when implementation starts and In review when the local changes are ready to inspect.
