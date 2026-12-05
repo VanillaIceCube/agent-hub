@@ -11,7 +11,8 @@ AgentHub owns JudeVerse’s code, build and security reviewers and the workflow 
 | Location | What belongs here |
 | --- | --- |
 | Repository root | `README.md` introduces the project, `AGENTS.md` describes contributor responsibilities, `CHANGELOG.md` records changes for readers, and `LICENSE.md` holds the license. Put exclusion patterns for credential files and local dependencies in `.gitignore` and checkout conventions in `.gitattributes`. |
-| [.github/](../.github/) | All automation source lives under this directory. `dependabot.yml` sets update ecosystems and schedules, and `package.json` with `package-lock.json` defines the Node 24 test environment and locked dependencies. |
+| [.agents/skills/](../.agents/skills/README.md) | AgentHub maintains shared JudeVerse skills here. Each skill has a `SKILL.md` entry point. Issue auditing and implementation reuse the ticket management rules. Implementation and parity share a numbered workspace and use the frontend skills for mockups or live previews. The frontend skills keep reusable preview files in their own `assets/` folders. |
+| [.github/](../.github/) | GitHub Actions workflows, reviewer actions, and CI scripts live here. `dependabot.yml` sets update ecosystems and schedules, and `package.json` with `package-lock.json` defines the Node 24 test environment and locked dependencies. |
 | [docs/](./) | Record agent responsibilities in [AGENT_ROSTER.md](AGENT_ROSTER.md), configuration in [SETUP.md](SETUP.md), and issue tracking in [TICKETS.md](TICKETS.md). Put pipeline diagrams in [WORKFLOWS.md](WORKFLOWS.md) and automation upkeep in [MAINTENANCE.md](MAINTENANCE.md). |
 
 Write standalone programs, action implementations and executable tests under `.github/` as JavaScript (`.js`). YAML declares workflows, composite action metadata, short runner commands and prompt text. JSON stores package metadata and fixture data. Use Markdown for the setup, workflow and action guides.
