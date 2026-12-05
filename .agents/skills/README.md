@@ -1,5 +1,7 @@
 # JudeVerse agent skills
 
+Open Codex in the Agent Hub checkout to discover the skills under `.agents/skills`. To use them from other repositories, link each skill folder into `~/.agents/skills/` under its existing name. Windows directory junctions work for this. Invoke a skill by name in chat, for example `$audit-judeverse-issues Review agent-hub#38 and report any missing fields or links.`
+
 ## Issue management
 
 - [manage-judeverse-issues](manage-judeverse-issues/SKILL.md) manages individual tickets and cross-repo links.

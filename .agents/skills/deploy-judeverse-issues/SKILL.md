@@ -7,11 +7,16 @@ description: Promote merged JudeVerse work from main to configured production ta
 
 ## Promote main
 
-1. Read the merge handoff or reconstruct it from the named tickets and merged PRs. Check the five repos' live release branches, deploy workflows and ticket acceptance criteria. Identify actual production targets and dependencies. A template workflow alone does not establish a live deployment. For the shared gateway, follow Infrastructure's owner and reviewed-source requirements in `gateway/README.md`.
+1. Read the merge handoff or reconstruct it from the named tickets and merged PRs. Check the five repos' live release branches, deploy workflows and ticket acceptance criteria. Identify actual production targets and dependencies. A template workflow alone does not establish a live deployment.
 2. For each applicable target, compare remote `main` against its production branch (currently `env-prod` for the live apps). Promotion ships the whole delta. Identify included PRs, production-only changes and conflicts. Surface any conflict or unexpected overwrite before proceeding. Reuse an existing promotion PR or create one from `main` to the configured production branch. Use non-closing ticket references until live verification.
+
+   For Infrastructure's gateway, confirm `DEPLOY_ENABLED=true` and that the repository owner will promote the reviewed source and workflow to `env-prod`. A retry requires both the original actor and the retrying actor to be the owner. Verify that the reviewed transport pins the independently configured SSH host fingerprint, scopes the GitHub token to the CLI, and keeps the SSH key in a private temporary file. [Gateway runbook](https://github.com/VanillaIceCube/infrastructure/blob/main/gateway/README.md#operations)
+
 3. Before merging, record the healthy release and immutable image IDs or digests per service, or record a first deployment. Check free space for the new images and the launcher's backup. On a shared host, finish one rollout and its cleanup before starting the next if their combined peak disk usage is uncertain. If capacity is insufficient, notify the owner with the observed space and preserve the working release. Merge through normal production gates with `--match-head-commit` set to the inspected main SHA. Inspect any changed delta first. On resumption, check the deployed revision and existing runs before initiating another promotion.
 
 ## Watch production
+
+For the gateway, check that the **Deploy gateway** run for the promoted SHA passed the reviewed-source and workflow authorization step before it used SSH credentials, then verify the launch step succeeded.
 
 Follow the deployment triggered by each merged SHA through completion. Verify the intended revision and image digests actually serve traffic, then exercise the repo's readiness probes and the ticket's observable acceptance criteria. For the apps these include direct backend and public route checks. Use the DigitalOcean Docker container agent when available, or inspect the authorized VM when logs, disk space, image identity or health need investigation.
 
