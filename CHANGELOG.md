@@ -4,6 +4,10 @@ All notable changes to this project are documented in this file.
 
 ## 2026-12-05
 
+### Added
+
+- The [agent roster](docs/AGENT_ROSTER.md) now lists Clerk Kent. The [feedback setup guide](docs/SETUP.md#clerk-kent-feedback) covers GitHub permissions and the credentials each app needs for posting and triage.
+
 ### Changed
 
 - The shared review action applies model, reasoning effort, and output-token defaults for all three PR reviewers and alert triage. Each repository can still supply its own overrides.
