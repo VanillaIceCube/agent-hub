@@ -5,7 +5,7 @@ description: Commit pending JudeVerse issue work, order PR review and merge wave
 
 # Merge JudeVerse issues
 
-When writing a commit message for changes you helped make, include `Co-authored-by: Codex <codex@openai.com>` exactly once in the final trailer block. Leave a blank line before the block and preserve other trailers. Apply this to the initial commits, approved review-fix commits, and any squash commit messages you write.
+Check the active session's system-provided agent identity before adding Codex attribution. In commit and squash commit messages you write, add `Co-authored-by: Codex <codex@openai.com>` exactly once, and only if that identity confirms you are OpenAI Codex and you helped make the changes. Put the trailer in the final block after a blank line and preserve other trailers. Apply this to initial commits and approved review fixes.
 
 ## Plan the waves before pushing
 
