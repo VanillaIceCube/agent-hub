@@ -135,9 +135,9 @@ jobs:
           api_key: ${{ secrets.OBI_WAN_OPENAI_API_KEY }}
           project_id: ${{ vars.OPENAI_REVIEWERS_PROJECT_ID }}
           diff_path: ${{ runner.temp }}/code-review-context.txt
-          model: ${{ vars.AI_REVIEW_MODEL || 'gpt-6-luna' }}
-          reasoning_effort: ${{ vars.AI_REVIEW_REASONING_EFFORT || 'medium' }}
-          max_output_tokens: ${{ vars.AI_REVIEW_MAX_OUTPUT_TOKENS || '16000' }}
+          model: ${{ vars.AI_REVIEW_MODEL }}
+          reasoning_effort: ${{ vars.AI_REVIEW_REASONING_EFFORT }}
+          max_output_tokens: ${{ vars.AI_REVIEW_MAX_OUTPUT_TOKENS }}
           enable_web_search: ${{ steps.dependabot-metadata.outputs.update-type == 'version-update:semver-major' }}
           system_prompt: >-
             You are Obi-Wan Code-nobi, the AI Code Reviewer for ${{ github.repository }}. Focus on correctness,
