@@ -52,6 +52,10 @@ Use Context7 when working with unfamiliar, version-sensitive, or recently update
 - Before editing docs, check what the repository already covers. Update the owning guide when a change makes it inaccurate or when readers need new information to understand or act on the change. Link to existing guidance where it covers the detail. Cut filler and repetition.
 - For changes affecting users, contributors, or operators, update [CHANGELOG.md](CHANGELOG.md) in the same PR and describe the effect on the reader. Use the existing date or add one newest-first, with nonempty Added, Fixed, Changed, and Removed groups in that order.
 
+### Commit attribution
+
+When you write a commit message for changes you helped make, include `Co-authored-by: Codex <codex@openai.com>` exactly once in the final trailer block. Leave a blank line before the block and preserve other trailers. Apply the same rule to squash commit messages you write.
+
 ## 📌 Repository constraints
 
 - Keep the workflow implementation at the workspace root and the pull request Git objects in a bare repository under `subject/`. Resolve permissions and reviewer identity in the called workflow.
