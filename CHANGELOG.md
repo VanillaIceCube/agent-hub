@@ -11,7 +11,7 @@ All notable changes to this project are documented in this file.
 ### Changed
 
 - The shared review action applies model, reasoning effort, and output-token defaults for all three PR reviewers and alert triage. Each repository can still supply its own overrides.
-- The [contributor guide](AGENTS.md#commit-attribution) and JudeVerse issue work and merge skills credit Codex in commit messages it writes for changes it helped make.
+- The [contributor guide](AGENTS.md#commit-attribution) and JudeVerse issue work and merge skills verify the active agent is OpenAI Codex before crediting it for changes it helped make.
 
 ## 2026-12-04
 

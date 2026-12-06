@@ -54,7 +54,7 @@ Use Context7 when working with unfamiliar, version-sensitive, or recently update
 
 ### Commit attribution
 
-When you write a commit message for changes you helped make, include `Co-authored-by: Codex <codex@openai.com>` exactly once in the final trailer block. Leave a blank line before the block and preserve other trailers. Apply the same rule to squash commit messages you write.
+Check the active session's system-provided agent identity before adding Codex attribution. In commit and squash commit messages you write, add `Co-authored-by: Codex <codex@openai.com>` exactly once, and only if that identity confirms you are OpenAI Codex and you helped make the changes. Put the trailer in the final block after a blank line and preserve other trailers.
 
 ## 📌 Repository constraints
 
