@@ -53,10 +53,11 @@ Each app’s Django backend posts feedback as `clerk-kent-bookkeeper[bot]` and r
 The `clerk-kent-bookkeeper` GitHub App is installed on **All repositories** with **Issues** read and write and **Metadata** read. The backend limits each installation token to the operation it performs.
 
 - **Publishing** uses an Issues write token for the submitting app’s public repository. Create the `user-feedback` label there before enabling submissions.
-- **Search** uses a read-only token for Notoli, MacroMapper, FullStack Template, Infrastructure and Agent Hub. Only open issues qualify as parents.
-- **Triage** writes native issue fields in the source repository. To link a parent in another repository, the worker requests a write token scoped to those two repositories.
+- **Search** uses a read-only token for Notoli, MacroMapper, FullStack Template, Infrastructure and Agent Hub. Only eligible open issues qualify as parents.
+- **Triage** uses a write token for each issue’s repository or the two repositories involved in a native link. Clerk Kent verifies peer, dependency and Development links. [Feedback triage](https://github.com/VanillaIceCube/fullstack-template/blob/main/docs/FEEDBACK.md#automatic-triage)
+- **Parent creation** uses a temporary `clerk-kent-parent-creation` label in Agent Hub so two apps can coordinate before posting in the owning repository. Keep Issues write access enabled here. The workers never apply the label to an issue.
 
-[Infrastructure’s project intake workflow](https://github.com/VanillaIceCube/infrastructure/blob/main/docs/SETUP.md#judeverse-project-intake) adds issues to the JudeVerse board with `JUDEVERSE_PROJECT_TOKEN`. Clerk Kent needs no project token.
+[Infrastructure’s project intake workflow](https://github.com/VanillaIceCube/infrastructure/blob/main/docs/SETUP.md#judeverse-project-intake) adds issues to the JudeVerse board and verifies Backlog for new Clerk Kent parents with `JUDEVERSE_PROJECT_TOKEN`.
 
 ### App repository settings
 
@@ -67,4 +68,4 @@ Set these under **Settings → Secrets and variables → Actions** in the app re
 | Public posting | `DJANGO_FEEDBACK_PUBLIC_ENABLED=1`, `CLERK_KENT_APP_ID=6069569` | `CLERK_KENT_PRIVATE_KEY` containing the multiline PEM |
 | Background triage | `FEEDBACK_TRIAGE_ENABLED=1`, same app ID | Same private key and a separate `CLERK_KENT_OPENAI_API_KEY` for each app |
 
-After deployment, check that a new report has the expected bot author, the `user-feedback` label and all four planning fields. If triage stalls, [check the worker and retry the existing issue](https://github.com/VanillaIceCube/fullstack-template/blob/main/docs/FEEDBACK.md#run-and-recover-the-worker). To pause new submissions while the worker drains the queue, disable public posting, leave triage enabled and redeploy.
+During Notoli and MacroMapper adoption, check that a product-only report keeps its original issue and receives all four planning fields. Submit matching shared feedback from both apps. Verify a single eligible parent in the owning repo, the original report URLs, native sub-issues and peer links in both directions, and Backlog on a newly created parent and its project item. If triage stalls, [check the worker and retry the existing issue](https://github.com/VanillaIceCube/fullstack-template/blob/main/docs/FEEDBACK.md#run-and-recover-the-worker). To pause new submissions while the worker drains the queue, disable public posting, leave triage enabled and redeploy.
