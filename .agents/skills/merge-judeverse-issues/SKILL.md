@@ -5,6 +5,8 @@ description: Commit pending JudeVerse issue work, order PR review and merge wave
 
 # Merge JudeVerse issues
 
+When writing a commit message for changes you helped make, include `Co-authored-by: Codex <codex@openai.com>` exactly once in the final trailer block. Leave a blank line before the block and preserve other trailers. Apply this to the initial commits, approved review-fix commits, and any squash commit messages you write.
+
 ## Plan the waves before pushing
 
 1. Start by committing the requested work across repos. The owner's invocation authorizes these commits, including parity changes and pending review fixes for the named tickets. Identify the workspace, issue branches and existing PRs. Inspect staged, unstaged and untracked changes across all five repos listed in [manage-judeverse-issues](../manage-judeverse-issues/SKILL.md). In each affected repo, verify the diff and commit only the ticket's changes on its feature branch. Preserve unrelated edits and staged work. Reuse existing commits when there is nothing new to commit. Finish the batch of local commits before the first push.
