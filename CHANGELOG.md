@@ -2,6 +2,12 @@
 
 All notable changes to this project are documented in this file.
 
+## 2026-12-06
+
+### Changed
+
+- The [Clerk Kent setup guide](docs/SETUP.md#clerk-kent-feedback) covers shared parent routing, GitHub permissions, and adoption checks for Notoli and MacroMapper.
+
 ## 2026-12-05
 
 ### Added
