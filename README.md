@@ -4,7 +4,8 @@
 
 AgentHub maintains the agents, prompts, and GitHub Actions that review pull requests
 and track security alerts. Each participating repository controls when the workflows
-run, supplies its credentials, and owns the resulting issues.
+run, supplies its credentials, and owns the resulting issues. The JudeVerse
+applications using these workflows include [Notoli](https://github.com/VanillaIceCube/notoli), [MacroMapper](https://github.com/VanillaIceCube/macromapper), and [Mera Mera no Mi Chest](https://github.com/VanillaIceCube/mera-mera-no-mi-chest).
 
 ## ✨ Features
 

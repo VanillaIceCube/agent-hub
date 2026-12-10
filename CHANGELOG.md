@@ -2,6 +2,12 @@
 
 All notable changes to this project are documented in this file.
 
+## 2026-12-09
+
+### Changed
+
+- The JudeVerse issue skills and Clerk Kent setup guide include Mera Mera no Mi Chest in cross-repository work.
+
 ## 2026-12-06
 
 ### Changed
