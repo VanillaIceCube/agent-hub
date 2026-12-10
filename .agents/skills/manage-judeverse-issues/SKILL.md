@@ -5,7 +5,7 @@ description: Create, update, link, or consolidate named GitHub tickets in JudeVe
 
 # Manage JudeVerse issues
 
-Use `gh` and `gh api`. JudeVerse covers `VanillaIceCube/agent-hub`, `fullstack-template`, `infrastructure`, `macromapper`, and `notoli` under the same owner. Identify the owning repo from the request or checkout. Read its ticket guide for repo-specific acceptance and release requirements. [Agent Hub ticket guide](../../../docs/TICKETS.md)
+Use `gh` and `gh api`. JudeVerse covers `VanillaIceCube/agent-hub`, `fullstack-template`, `infrastructure`, `macromapper`, `mera-mera-no-mi-chest`, and `notoli` under the same owner. Identify the owning repo from the request or checkout. Read its ticket guide for repo-specific acceptance and release requirements. [Agent Hub ticket guide](../../../docs/TICKETS.md)
 
 1. **Read the ticket.** Inspect its description, comments, labels, fields, lane, and links before editing. When creating one, search open and closed issues for duplicates and sister-repo work. Describe the outcome, scope, and how someone can verify it. Preserve owner decisions and existing automation routing.
 2. **Check planning fields.** Resolve the repo's live issue types, field IDs, and allowed values. Set assignee, Type, Priority, Domain, and Size. Assign ordinary work to `VanillaIceCube`. Use P2 for ordinary priority and estimate the whole change. Preserve valid existing classifications unless asked to reassess them. Leave automation labels and milestones alone unless the task calls for a change.

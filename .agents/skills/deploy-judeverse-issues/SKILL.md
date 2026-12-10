@@ -7,7 +7,7 @@ description: Promote merged JudeVerse work from main to configured production ta
 
 ## Promote main
 
-1. Read the merge handoff or reconstruct it from the named tickets and merged PRs. Check the five repos' live release branches, deploy workflows and ticket acceptance criteria. Identify actual production targets and dependencies. A template workflow alone does not establish a live deployment.
+1. Read the merge handoff or reconstruct it from the named tickets and merged PRs. Check the repositories listed in [manage-judeverse-issues](../manage-judeverse-issues/SKILL.md) for live release branches and deploy workflows. Read the ticket acceptance criteria. Identify actual production targets and dependencies. A template workflow alone does not establish a live deployment.
 2. For each applicable target, compare remote `main` against its production branch (currently `env-prod` for the live apps). Promotion ships the whole delta. Identify included PRs, production-only changes and conflicts. Surface any conflict or unexpected overwrite before proceeding. Reuse an existing promotion PR or create one from `main` to the configured production branch. Use non-closing ticket references until live verification.
 
    For Infrastructure's gateway, confirm `DEPLOY_ENABLED=true` and that the repository owner will promote the reviewed source and workflow to `env-prod`. A retry requires both the original actor and the retrying actor to be the owner. Verify that the reviewed transport pins the independently configured SSH host fingerprint, scopes the GitHub token to the CLI, and keeps the SSH key in a private temporary file. [Gateway runbook](https://github.com/VanillaIceCube/infrastructure/blob/main/gateway/README.md#operations)
