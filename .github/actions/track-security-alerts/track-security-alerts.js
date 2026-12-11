@@ -4,6 +4,7 @@ const fs = require("node:fs");
 const path = require("node:path");
 const { reviewerSettings } = require("../request-ai-response/request-ai-response");
 const { loadIssuePlanning, validateGroups, synchronizeSecurityAlerts } = require("./sync-security-alerts");
+const { sisterRepositories } = require("./link-security-sisters");
 
 function validateConfiguration(env) {
   if (!["codeql", "vulnerability", "malware"].includes(env.FEED)) throw new Error("Unsupported alert feed");
@@ -81,6 +82,9 @@ async function reconcile({ github, context, core }, env = process.env) {
     issueGithub: github, fields, core, context, source, groups,
     parentNumber: env.ROBOCOP_PARENT_ISSUE, publish: env.PUBLISH === "true",
   });
+  if (env.PUBLISH === "true" && groups.length) {
+    core.setOutput("sister-repositories", sisterRepositories(context.repo).join(","));
+  }
 }
 
 module.exports = { validateConfiguration, collectAlerts, writeSource, reconcile };

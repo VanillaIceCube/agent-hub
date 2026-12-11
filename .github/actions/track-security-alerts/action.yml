@@ -31,6 +31,10 @@ inputs:
   max-output-tokens:
     description: Validated output-token limit; empty values use the accepted default.
     required: false
+outputs:
+  sister-repositories:
+    description: Repositories to check after publishing active JudeVerse tickets.
+    value: ${{ steps.reconcile.outputs.sister-repositories }}
 runs:
   using: composite
   steps:
@@ -70,6 +74,7 @@ runs:
         diff_path: ${{ runner.temp }}/security-alerts.json
 
     - name: Reconcile grouped issues
+      id: reconcile
       uses: actions/github-script@3a2844b7e9c422d3c10d287c895573f7108da1b3 # v9.0.0
       env:
         ROBOCOP_PARENT_ISSUE: ${{ inputs.parent-issue }}

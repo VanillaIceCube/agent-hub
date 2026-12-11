@@ -573,6 +573,7 @@ module.exports = {
   markerFor,
   normalizeAlertRefs,
   planReconciliation,
+  relateIssues,
   synchronizeSecurityAlerts,
   withLifecycleNote,
 };

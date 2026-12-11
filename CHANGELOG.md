@@ -4,6 +4,10 @@ All notable changes to this project are documented in this file.
 
 ## 2026-12-10
 
+### Added
+
+- RoboCop links open JudeVerse tickets for the same verified security fix under **Related to**. Rerunning a feed picks up later tickets and repairs missing links. [Matching and recovery](docs/MAINTENANCE.md#alert-tickets-and-recovery)
+
 ### Fixed
 
 - RoboCop checks the latest full CodeQL scan before treating a PR workflow’s missing `on.push` warning as informational. Missing, stale or mismatched coverage blocks approval. [CodeQL evidence](docs/MAINTENANCE.md#codeql-evidence)

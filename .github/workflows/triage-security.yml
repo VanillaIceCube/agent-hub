@@ -8,7 +8,7 @@ on:
         type: string
         required: true
       publish:
-        description: Allow this agent to publish to the calling repository.
+        description: Reconcile caller issues and link verified JudeVerse sister tickets.
         type: boolean
         default: false
     secrets:
@@ -83,6 +83,7 @@ jobs:
           permission-issues: write
 
       - name: Reconcile alerts with existing tickets
+        id: triage
         uses: ./.github/actions/track-security-alerts
         with:
           publish: ${{ inputs.publish }}
@@ -95,3 +96,49 @@ jobs:
           publisher-token: ${{ steps.publisher-token.outputs.token }}
           openai-api-key: ${{ secrets.ROBOCOP_OPENAI_API_KEY }}
           openai-project-id: ${{ vars.OPENAI_REVIEWERS_PROJECT_ID }}
+
+      - name: Read JudeVerse issues and evidence for this feed
+        if: inputs.publish && steps.triage.outputs.sister-repositories != ''
+        id: sister-reader
+        uses: actions/create-github-app-token@f418cff399f7aef4c2f0ad47e25ca7a6abbdd6fc # v3.4.0
+        with:
+          app-id: ${{ vars.ROBOCOP_APP_ID }}
+          private-key: ${{ secrets.ROBOCOP_PRIVATE_KEY }}
+          owner: ${{ github.repository_owner }}
+          repositories: ${{ steps.triage.outputs.sister-repositories }}
+          permission-issues: read
+          permission-contents: ${{ inputs.feed == 'codeql' && 'read' || '' }}
+          permission-security-events: ${{ inputs.feed == 'codeql' && 'read' || '' }}
+          permission-vulnerability-alerts: ${{ inputs.feed != 'codeql' && 'read' || '' }}
+
+      - name: Find missing sister links
+        if: steps.sister-reader.outputs.token != ''
+        id: sisters
+        uses: actions/github-script@3a2844b7e9c422d3c10d287c895573f7108da1b3 # v9.0.0
+        env:
+          FEED: ${{ inputs.feed }}
+        with:
+          github-token: ${{ steps.sister-reader.outputs.token }}
+          script: |
+            await require(`${process.env.GITHUB_WORKSPACE}/.github/actions/track-security-alerts/link-security-sisters.js`).findSisters({ github, context, core, feed: process.env.FEED });
+
+      - name: Limit sister issue writes to repositories with missing links
+        if: inputs.publish && steps.sisters.outputs.repositories != ''
+        id: sister-writer
+        uses: actions/create-github-app-token@f418cff399f7aef4c2f0ad47e25ca7a6abbdd6fc # v3.4.0
+        with:
+          app-id: ${{ vars.ROBOCOP_APP_ID }}
+          private-key: ${{ secrets.ROBOCOP_PRIVATE_KEY }}
+          owner: ${{ github.repository_owner }}
+          repositories: ${{ steps.sisters.outputs.repositories }}
+          permission-issues: write
+
+      - name: Add and verify native sister links
+        if: steps.sister-writer.outputs.token != ''
+        uses: actions/github-script@3a2844b7e9c422d3c10d287c895573f7108da1b3 # v9.0.0
+        env:
+          SISTER_PAIRS: ${{ steps.sisters.outputs.pairs }}
+        with:
+          github-token: ${{ steps.sister-writer.outputs.token }}
+          script: |
+            await require(`${process.env.GITHUB_WORKSPACE}/.github/actions/track-security-alerts/link-security-sisters.js`).linkSisters({ github, core, pairs: JSON.parse(process.env.SISTER_PAIRS) });
