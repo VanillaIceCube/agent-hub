@@ -13,6 +13,9 @@ inputs:
   persona_name:
     description: Human-readable reviewer persona name.
     required: true
+  codeql_approval_eligible:
+    description: RoboCop requires verified CodeQL evidence to publish an approval.
+    required: false
   require_major_upgrade_brief:
     description: Require a complete major-upgrade brief rather than publishing a partial one.
     required: false
@@ -34,6 +37,7 @@ runs:
         REVIEW_BODY: ${{ inputs.review_json }}
         APP_SLUG: ${{ inputs.app_slug }}
         PERSONA_NAME: ${{ inputs.persona_name }}
+        CODEQL_APPROVAL_ELIGIBLE: ${{ inputs.codeql_approval_eligible }}
         REQUIRE_MAJOR_UPGRADE_BRIEF: ${{ inputs.require_major_upgrade_brief }}
       with:
         github-token: ${{ inputs.github_token }}
@@ -53,6 +57,7 @@ runs:
             raw: process.env.REVIEW_BODY,
             publish: process.env.PUBLISH === "true",
             personaName: process.env.PERSONA_NAME,
+            codeqlApprovalEligible: process.env.CODEQL_APPROVAL_ELIGIBLE === "true",
             appSlug: process.env.APP_SLUG,
             requireMajorUpgradeBrief: process.env.REQUIRE_MAJOR_UPGRADE_BRIEF === "true",
           });

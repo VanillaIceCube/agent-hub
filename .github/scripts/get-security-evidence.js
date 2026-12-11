@@ -5,6 +5,40 @@ const fs = require('node:fs');
 const path = require('node:path');
 const { evaluateCodeqlResults, LANGUAGE_DEFINITIONS } = require('./evaluate-codeql-results');
 
+async function readDefaultBranchScan(github, repository, branch) {
+  if (!branch) throw new Error('Missing default branch.');
+  const workflow = { ...repository, workflow_id: 'alert-codeql.yml' };
+  const { actions, codeScanning } = github.rest;
+  const { data: caller } = await actions.getWorkflow(workflow);
+  if (caller.state !== 'active') throw new Error('The CodeQL baseline workflow is inactive.');
+
+  // Look past verified reconciliation-only dispatches, never past a failed or pending scan.
+  const { data: { workflow_runs: runs } } = await actions.listWorkflowRuns({
+    ...workflow, branch, per_page: 5,
+  });
+  for (const run of runs) {
+    if (run.head_branch !== branch || run.path !== '.github/workflows/alert-codeql.yml' ||
+        !['schedule', 'workflow_dispatch', 'push'].includes(run.event)) {
+      throw new Error('Unexpected default-branch CodeQL workflow run.');
+    }
+    if (run.status !== 'completed' || run.conclusion !== 'success') {
+      throw new Error(`CodeQL baseline run ${run.id} is ${run.conclusion || run.status}.`);
+    }
+    const { data: { jobs } } = await actions.listJobsForWorkflowRun({
+      ...repository, run_id: run.id, per_page: 100,
+    });
+    if (run.event === 'workflow_dispatch' &&
+        jobs.some(job => /^aggregate( \/ aggregate)?$/.test(job.name) && job.conclusion === 'success') &&
+        jobs.every(job => job.name.startsWith('aggregate') || job.conclusion === 'skipped')) continue;
+
+    const { data: analyses } = await codeScanning.listRecentAnalyses({
+      ...repository, ref: `refs/heads/${branch}`, tool_name: 'CodeQL', per_page: 100,
+    });
+    return { run, jobs, analyses };
+  }
+  throw new Error('No recent default-branch CodeQL scan found.');
+}
+
 function readLanguagePresence(workspace, pull, defaultBranch) {
   const base = pull.base?.sha;
   const head = pull.head?.sha;
@@ -67,37 +101,13 @@ module.exports = async function getSecurityEvidence({ github, context }) {
     }));
 
   const defaultBranch = context.payload.repository.default_branch;
-  let defaultBranchAnalyses = [];
+  let defaultBranchScan;
   let baselineQueryError = '';
   try {
-    defaultBranchAnalyses = await github.paginate(
-      github.rest.codeScanning.listRecentAnalyses,
-      {
-        owner,
-        repo,
-        ref: `refs/heads/${defaultBranch}`,
-        tool_name: 'CodeQL',
-        per_page: 100,
-      },
-    );
+    defaultBranchScan = await readDefaultBranchScan(github, { owner, repo }, defaultBranch);
   } catch (error) {
     baselineQueryError = error.message;
   }
-
-  const codeqlInterpretation = evaluateCodeqlResults({
-    upstreamResult: process.env.CODEQL_RESULT,
-    scopeStatus: process.env.CODEQL_SCOPE_STATUS,
-    scope: {
-      python: process.env.CODEQL_SCOPE_PYTHON,
-      javascript: process.env.CODEQL_SCOPE_JAVASCRIPT,
-      actions: process.env.CODEQL_SCOPE_ACTIONS,
-    },
-    languagePresence: readLanguagePresence(process.env.GITHUB_WORKSPACE, pull, defaultBranch),
-    checkRuns,
-    defaultBranch,
-    defaultBranchAnalyses,
-    baselineQueryError,
-  });
 
   const securityAnnotations = [];
   for (const check of securityChecks) {
@@ -110,6 +120,7 @@ module.exports = async function getSecurityEvidence({ github, context }) {
       });
       securityAnnotations.push(...annotations.map((annotation) => ({
         check: check.name,
+        check_run_id: check.id,
         path: annotation.path,
         start_line: annotation.start_line,
         end_line: annotation.end_line,
@@ -121,10 +132,29 @@ module.exports = async function getSecurityEvidence({ github, context }) {
     } catch (error) {
       securityAnnotations.push({
         check: check.name,
+        check_run_id: check.id,
         collection_error: error.message,
       });
     }
   }
+
+  const codeqlInterpretation = evaluateCodeqlResults({
+    upstreamResult: process.env.CODEQL_RESULT,
+    scopeStatus: process.env.CODEQL_SCOPE_STATUS,
+    scope: {
+      python: process.env.CODEQL_SCOPE_PYTHON,
+      javascript: process.env.CODEQL_SCOPE_JAVASCRIPT,
+      actions: process.env.CODEQL_SCOPE_ACTIONS,
+    },
+    languagePresence: readLanguagePresence(process.env.GITHUB_WORKSPACE, pull, defaultBranch),
+    checkRuns,
+    securityAnnotations,
+    headSha: pull.head.sha,
+    runId: context.runId,
+    defaultBranch,
+    defaultBranchScan,
+    baselineQueryError,
+  });
 
   const malwareResult = process.env.DEPENDENCY_MALWARE_RESULT;
   const malwareReport = process.env.DEPENDENCY_MALWARE_REPORT || '';
@@ -158,4 +188,5 @@ module.exports = async function getSecurityEvidence({ github, context }) {
   };
 
   fs.writeFileSync(`${process.env.RUNNER_TEMP}/security-evidence.json`, JSON.stringify(evidence, null, 2));
+  return codeqlInterpretation.approval_eligible;
 };

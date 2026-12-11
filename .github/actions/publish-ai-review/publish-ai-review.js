@@ -342,6 +342,7 @@ async function publishAiReview({
   core,
   raw,
   personaName = "AI reviewer",
+  codeqlApprovalEligible,
   requireMajorUpgradeBrief = false,
   appSlug,
   readGithub,
@@ -380,6 +381,10 @@ async function publishAiReview({
   const summary = compactText(parsed.summary);
   if (!summary) {
     return unavailable(`${personaName} returned a review without a summary.`);
+  }
+  if (personaName === "RoboCop" && event === "APPROVE" && codeqlApprovalEligible !== true) {
+    core.setFailed("RoboCop cannot approve without verified CodeQL evidence.");
+    return;
   }
   const findings = cleanFindings(parsed.findings);
   const evidence = cleanList(parsed.evidence);
