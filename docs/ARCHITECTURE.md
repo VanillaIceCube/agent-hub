@@ -42,7 +42,7 @@ Create a lowercase, hyphenated folder in [.github/actions/](../.github/actions/)
 | [.github/actions/get-pr-diff/](../.github/actions/get-pr-diff/) | Read the base and head in Git, number added lines and report whether the diff fits the review budget. Put changes to line numbering or diff limits here. |
 | [.github/actions/get-prior-ai-reviews/](../.github/actions/get-prior-ai-reviews/) | Verify the bot identity and collect bounded discussion and previous feedback for that reviewer. |
 | [.github/actions/request-ai-response/](../.github/actions/request-ai-response/) | Validate the model, effort and budget, read a permitted runner-temporary context file, call the Responses API and report usage. A new context filename must be accepted by this action as well as written by its caller. |
-| [.github/actions/publish-ai-review/](../.github/actions/publish-ai-review/) | Parse and render the verdict and place inline comments in `publish-ai-review.js`. Change how the reviewer follows up or resolves its own threads in `reconcile-ai-review.js`. |
+| [.github/actions/publish-ai-review/](../.github/actions/publish-ai-review/) | Parse and render the verdict and place inline comments in `publish-ai-review.js`. RoboCop approvals require the [CodeQL eligibility decision](MAINTENANCE.md#codeql-evidence) passed directly from the evidence collector. Change how the reviewer follows up or resolves its own threads in `reconcile-ai-review.js`. |
 | [.github/actions/track-security-alerts/](../.github/actions/track-security-alerts/) | Read and normalize one alert feed in `track-security-alerts.js`. Change ticket grouping instructions in `action.yml` and issue matching, fields, relationships or closure in `sync-security-alerts.js`. |
 
 <a id="workflow-scripts-and-tests"></a>

@@ -2,6 +2,12 @@
 
 All notable changes to this project are documented in this file.
 
+## 2026-12-10
+
+### Fixed
+
+- RoboCop checks the latest full CodeQL scan before treating a PR workflow’s missing `on.push` warning as informational. Missing, stale or mismatched coverage blocks approval. [CodeQL evidence](docs/MAINTENANCE.md#codeql-evidence)
+
 ## 2026-12-09
 
 ### Changed

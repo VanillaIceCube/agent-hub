@@ -470,12 +470,37 @@ test("keeps approval and comment verdict checks successful", async () => {
       context: context(),
       core,
       personaName: "RoboCop",
+      codeqlApprovalEligible: true,
       raw: JSON.stringify(review({ event })),
     });
 
     assert.deepEqual(failures, []);
     assert.equal(createdReviews.length, 1);
     assert.equal(createdReviews[0].event, event);
+  }
+});
+
+test("a CodeQL evidence gap blocks only RoboCop approvals and preserves real findings", async () => {
+  for (const event of ["APPROVE", "COMMENT", "REQUEST_CHANGES"]) {
+    for (const codeqlApprovalEligible of [false, undefined]) {
+      const { createdReviews, github } = createGitHubMock();
+      const { core, failures } = createCore();
+      await publishAiReview({
+        publish: true, github, context: context(), core, personaName: "RoboCop", codeqlApprovalEligible,
+        raw: JSON.stringify(review({
+          event, summary: "Security verdict",
+          findings: event === "REQUEST_CHANGES" ? [{ body: "Unvalidated redirect target" }] : [],
+        })),
+      });
+      if (event === "APPROVE") {
+        assert.deepEqual(createdReviews, []);
+        assert.match(failures[0], /cannot approve without verified CodeQL evidence/);
+      } else {
+        assert.equal(createdReviews[0].event, event);
+        assert.equal(failures.length, event === "REQUEST_CHANGES" ? 1 : 0);
+        if (event === "REQUEST_CHANGES") assert.match(createdReviews[0].body, /Unvalidated redirect target/);
+      }
+    }
   }
 });
 
@@ -566,6 +591,7 @@ test("logs malformed comments internally instead of adding automation notes", as
     context: context(),
     core,
     personaName: "RoboCop",
+    codeqlApprovalEligible: true,
     raw: JSON.stringify(
       review({
         comments: [{ path: "src/example.js", line: 1, body: "" }],
@@ -811,6 +837,23 @@ test('publisher wrapper separates the existing read-only evidence token from the
   assert.equal(captured.github, github);
   assert.equal(captured.readGithub, readClient);
   assert.doesNotMatch(JSON.stringify(captured), /synthetic-evidence/);
+});
+
+test("RoboCop passes the collector decision to the publisher independently of model output", async () => {
+  const steps = yaml(path.join(root, ".github/workflows/review-security.yml")).jobs.review.steps;
+  const collector = steps.find(step => step.id === "security-evidence");
+  assert.match(collector.with.script, /return await require\(.*get-security-evidence\.js/);
+  const publish = steps.find(step => step.name === "Publish RoboCop native review");
+  assert.equal(publish.with.codeql_approval_eligible, "${{ steps.security-evidence.outputs.result }}");
+  const step = actionSteps[0];
+  assert.equal(step.env.CODEQL_APPROVAL_ELIGIBLE, "${{ inputs.codeql_approval_eligible }}");
+  for (const value of ["true", "false", "", undefined]) {
+    let captured;
+    await executeGitHubScript(step.with.script, {
+      PERSONA_NAME: "RoboCop", GITHUB_WORKSPACE: root, CODEQL_APPROVAL_ELIGIBLE: value,
+    }, {}, () => ({ publishAiReview: async args => { captured = args; } }));
+    assert.equal(captured.codeqlApprovalEligible, value === "true");
+  }
 });
 
 test('workflow publisher steps use separate App write and workflow evidence tokens', () => {

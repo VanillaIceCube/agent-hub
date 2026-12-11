@@ -4,17 +4,66 @@ const assert = require("node:assert/strict");
 const test = require("node:test");
 const { evaluateCodeqlResults } = require("../../scripts/evaluate-codeql-results");
 
+const scanSha = "a".repeat(40);
+const createdAt = "2026-12-07T21:25:46Z";
+const now = Date.parse("2026-12-08T00:12:21Z");
+const baseline = (category, language, overrides = {}) => ({
+  id: 123,
+  tool: { name: "CodeQL" },
+  ref: "refs/heads/main",
+  environment: "{}",
+  category,
+  language,
+  analysis_key: `.github/workflows/alert-codeql.yml:analyze-${language.split("-")[0]}`,
+  commit_sha: scanSha,
+  created_at: createdAt,
+  rules_count: 172,
+  results_count: 0,
+  error: "",
+  ...overrides,
+});
+
+function scanEvidence(...analyses) {
+  return {
+    now,
+    defaultBranch: "main",
+    defaultBranchScan: {
+      run: { id: 45, head_sha: scanSha, event: "schedule", status: "completed", conclusion: "success" },
+      jobs: ["Analyze Python", "Analyze JavaScript/TypeScript", "Analyze GitHub Actions"].map(name => ({
+        name, status: "completed", conclusion: "success", head_sha: scanSha, run_id: 45,
+        started_at: "2026-12-07T21:25:02Z", completed_at: "2026-12-07T21:26:18Z",
+      })),
+      analyses,
+    },
+  };
+}
+
 test('docs-only PRs require all three completed default-branch baselines', () => {
+  const analyses = [baseline('/language:python', 'python'), baseline('/language:javascript-typescript', 'javascript'), baseline('/language:actions', 'actions')];
   const input = {
     upstreamResult: 'success', scopeStatus: 'success',
     scope: { python: false, javascript: false, actions: false },
-    defaultBranchAnalyses: [baseline('/language:python', 'python'), baseline('/language:javascript-typescript', 'javascript'), baseline('/language:actions', 'actions')],
+    ...scanEvidence(...analyses),
   };
   assert.equal(evaluateCodeqlResults(input).approval_eligible, true);
   for (let index = 0; index < 3; index++) {
-    const partial = input.defaultBranchAnalyses.filter((_, candidate) => candidate !== index);
-    assert.equal(evaluateCodeqlResults({ ...input, defaultBranchAnalyses: partial }).approval_eligible, false);
+    const partial = analyses.filter((_, candidate) => candidate !== index);
+    assert.equal(evaluateCodeqlResults({ ...input, ...scanEvidence(...partial) }).approval_eligible, false);
   }
+});
+
+test("a daily baseline expires after 48 hours even when the branch has not moved", () => {
+  const input = {
+    upstreamResult: "success", scopeStatus: "success",
+    scope: { python: false, javascript: true, actions: true },
+    checkRuns: [successfulCheck("Analyze JavaScript/TypeScript"), successfulCheck("Analyze GitHub Actions")],
+    ...scanEvidence(baseline("/language:python", "python")),
+    now: Date.parse(createdAt) + 48 * 60 * 60 * 1000,
+  };
+  assert.equal(evaluateCodeqlResults(input).approval_eligible, true);
+  const expired = evaluateCodeqlResults({ ...input, now: input.now + 1 });
+  assert.equal(expired.approval_eligible, false);
+  assert.equal(expired.languages.python.baseline.status, "stale");
 });
 
 test("only a verified absence and an omitted analyzer waive a baseline", () => {
@@ -54,7 +103,7 @@ test("language introduction requires a successful PR analyzer even with a baseli
     scopeStatus: "success",
     scope: { python: false, javascript: true, actions: true },
     languagePresence: { python: { base: false, head: true } },
-    defaultBranchAnalyses: [baseline("/language:python", "python")],
+    ...scanEvidence(baseline("/language:python", "python")),
     checkRuns: [successfulCheck("Analyze JavaScript/TypeScript"), successfulCheck("Analyze GitHub Actions")],
   };
   const analyzer = successfulCheck("Analyze Python");
@@ -74,7 +123,7 @@ test("language introduction requires a successful PR analyzer even with a baseli
 
 test('failed out-of-scope analyses stay gaps and successful reruns use the newest check', () => {
   const input = { upstreamResult: 'success', scopeStatus: 'success', scope: { python: false, javascript: true, actions: true },
-    defaultBranchAnalyses: [baseline('/language:python', 'python')],
+    ...scanEvidence(baseline('/language:python', 'python')),
     checkRuns: [successfulCheck('Analyze JavaScript/TypeScript'), successfulCheck('Analyze GitHub Actions'), { ...successfulCheck('Analyze Python'), id: 10, conclusion: 'cancelled' }],
   };
   assert.equal(evaluateCodeqlResults(input).approval_eligible, false);
@@ -88,15 +137,6 @@ const successfulCheck = (name) => ({
   status: "completed",
   conclusion: "success",
   output: { summary: "" },
-});
-
-const baseline = (category, language, overrides = {}) => ({
-  category,
-  language,
-  commit_sha: "abc123",
-  created_at: "2026-08-14T00:00:00Z",
-  error: "",
-  ...overrides,
 });
 
 test("accepts a frontend-only pull request with an expected Python skip", () => {
@@ -118,8 +158,7 @@ test("accepts a frontend-only pull request with an expected Python skip", () => 
         },
       },
     ],
-    defaultBranch: "main",
-    defaultBranchAnalyses: [baseline("/language:python", "python")],
+    ...scanEvidence(baseline("/language:python", "python")),
   });
 
   assert.equal(evidence.approval_eligible, true);
@@ -141,10 +180,7 @@ test("accepts a backend-only pull request with an expected JavaScript skip", () 
       successfulCheck("Analyze Python"),
       successfulCheck("Analyze GitHub Actions"),
     ],
-    defaultBranch: "main",
-    defaultBranchAnalyses: [
-      baseline("/language:javascript-typescript", "javascript-typescript"),
-    ],
+    ...scanEvidence(baseline("/language:javascript-typescript", "javascript-typescript")),
   });
 
   assert.equal(evidence.approval_eligible, true);
@@ -214,8 +250,7 @@ test("preserves an evidence gap for a genuinely missing default-branch baseline"
       successfulCheck("Analyze JavaScript/TypeScript"),
       successfulCheck("Analyze GitHub Actions"),
     ],
-    defaultBranch: "main",
-    defaultBranchAnalyses: [],
+    ...scanEvidence(),
   });
 
   assert.equal(evidence.approval_eligible, false);
@@ -233,6 +268,16 @@ test("rejects failed or incomplete default-branch analyses as baselines", () => 
     baseline("/language:python", "python", { created_at: "" }),
     baseline("/language:python", "python", { status: "in_progress" }),
     baseline("/language:python", "python", { conclusion: "failure" }),
+    baseline("/language:python", "python", { warning: "partial results" }),
+    baseline("/language:python", "python", { rules_count: 0 }),
+    baseline("/language:python", "python", { ref: "refs/pull/1220/merge" }),
+    baseline("/language:python", "python", { tool: { name: "Other" } }),
+    baseline("/language:python", "python", { environment: '{"language":"actions"}' }),
+    baseline("/language:python", "python", { analysis_key: ".github/workflows/ci-orchestrator.yml:analyze-python" }),
+    baseline("/language:python", "python", { category: "/language:actions" }),
+    baseline("/language:python", "python", { language: "actions" }),
+    baseline("/language:python", "python", { created_at: "2026-12-07T21:24:59Z" }),
+    baseline("/language:python", "python", { created_at: "2026-12-08T02:00:00Z" }),
   ]) {
     const evidence = evaluateCodeqlResults({
       upstreamResult: "success",
@@ -242,8 +287,7 @@ test("rejects failed or incomplete default-branch analyses as baselines", () => 
         successfulCheck("Analyze JavaScript/TypeScript"),
         successfulCheck("Analyze GitHub Actions"),
       ],
-      defaultBranch: "main",
-      defaultBranchAnalyses: [invalidBaseline],
+      ...scanEvidence(invalidBaseline, baseline("/language:python", "python")),
     });
 
     assert.equal(evidence.approval_eligible, false);
@@ -281,8 +325,7 @@ test("does not reinterpret an unknown scope output as an intentional skip", () =
       successfulCheck("Analyze JavaScript/TypeScript"),
       successfulCheck("Analyze GitHub Actions"),
     ],
-    defaultBranch: "main",
-    defaultBranchAnalyses: [baseline("/language:python", "python")],
+    ...scanEvidence(baseline("/language:python", "python")),
   });
 
   assert.equal(evidence.approval_eligible, false);

@@ -32,30 +32,59 @@ function findAnalyzerCheck(checkRuns, analyzerName) {
   ).sort((left, right) => Number(right.id) - Number(left.id))[0];
 }
 
-function hasDefaultBranchBaseline(analyses, definition) {
-  return analyses.some((analysis) => {
-    const category = String(analysis.category || "").toLowerCase();
-    const language = String(analysis.language || "").toLowerCase();
-    const categoryMatches =
-      category === definition.category ||
-      definition.baselineLanguages.includes(language);
-    // GitHub's analyses endpoint currently exposes completed SARIF records via
-    // commit/created/error fields, not status/conclusion. Honor lifecycle fields
-    // defensively if GitHub or another compatible provider supplies them.
-    const statusCompleted =
-      analysis.status === undefined || analysis.status === "completed";
-    const conclusionSuccessful =
-      analysis.conclusion === undefined || analysis.conclusion === "success";
-    const analysisCompleted = Boolean(
-      analysis.commit_sha &&
-      analysis.created_at &&
-      Object.hasOwn(analysis, "error") &&
-      analysis.error === "" &&
-      statusCompleted &&
-      conclusionSuccessful,
-    );
-    return categoryMatches && analysisCompleted;
-  });
+// The full scan runs daily. Allow one delayed cycle without requiring a push scan.
+const MAX_BASELINE_AGE_MS = 48 * 60 * 60 * 1000;
+const PUSH_HOOK_WARNING =
+  "1 issue was detected with this workflow: Please specify an on.push hook to analyze and see code scanning alerts from the default branch on the Security tab.";
+
+function languageBaseline(scan, branch, language, now) {
+  if (!scan) return { status: "missing" };
+  const { run, jobs, analyses } = scan;
+  const definition = LANGUAGE_DEFINITIONS[language];
+  const job = jobs.find(({ name }) => name === definition.analyzerName ||
+    name === `Full CodeQL scan / ${definition.analyzerName}`);
+  if (!job) return { status: "missing_analyzer" };
+  if (job.status !== "completed" || job.conclusion !== "success") {
+    return { status: "unsuccessful_analyzer", conclusion: job.conclusion || job.status };
+  }
+
+  // GitHub returns newest first. A broken upload must not fall back to an older success.
+  const key = `.github/workflows/alert-codeql.yml:analyze-${language}`;
+  const analysis = analyses.find(record =>
+    record.category === definition.category || record.analysis_key === key);
+  if (!analysis) return { status: "missing" };
+  const created = Date.parse(analysis.created_at);
+  if (!Number.isFinite(created) || created > now) return { status: "invalid_timestamp" };
+  if (now - created > MAX_BASELINE_AGE_MS) return { status: "stale", created_at: analysis.created_at };
+
+  const matchesConfiguration =
+    analysis.tool?.name === "CodeQL" && analysis.ref === `refs/heads/${branch}` &&
+    analysis.category === definition.category && analysis.analysis_key === key &&
+    analysis.environment === "{}" &&
+    (analysis.language === undefined || definition.baselineLanguages.includes(analysis.language));
+  // SARIF records have no run ID. The job window distinguishes repeated scans of the same SHA.
+  const matchesJob =
+    /^[a-f0-9]{40}$/.test(run.head_sha) && analysis.commit_sha === run.head_sha &&
+    job.head_sha === run.head_sha && job.run_id === run.id &&
+    Date.parse(job.started_at) <= created && created <= Date.parse(job.completed_at);
+  if (!matchesConfiguration || !matchesJob) return { status: "misassociated" };
+
+  // The analyses API normally reports processing errors without lifecycle fields.
+  const rulesRan = Number.isInteger(analysis.rules_count) && analysis.rules_count > 0;
+  if (analysis.error !== "" || analysis.warning || !rulesRan ||
+      (analysis.status !== undefined && analysis.status !== "completed") ||
+      (analysis.conclusion !== undefined && analysis.conclusion !== "success")) {
+    return { status: "unsuccessful_analysis" };
+  }
+  return {
+    status: "verified", analysis_id: analysis.id, created_at: analysis.created_at,
+    results_count: analysis.results_count,
+  };
+}
+
+function isPushHookWarning(annotation) {
+  return annotation.path === ".github" && annotation.annotation_level === "warning" &&
+    !annotation.title && !annotation.raw_details && annotation.message === PUSH_HOOK_WARNING;
 }
 
 function isSyntheticCodeqlSummary(check) {
@@ -73,14 +102,43 @@ function evaluateCodeqlResults({
   scope = {},
   languagePresence = {},
   checkRuns = [],
+  securityAnnotations = [],
+  headSha,
+  runId,
   defaultBranch,
-  defaultBranchAnalyses = [],
+  defaultBranchScan,
   baselineQueryError = "",
+  now = Date.now(),
 }) {
   const normalizedUpstreamResult = String(upstreamResult || "unknown");
   const normalizedScopeStatus = String(scopeStatus || "unknown");
   const blockingReasons = [];
   const languages = {};
+  const callerWarnings = [];
+  const analyzers = {};
+  const codeqlAnnotations = securityAnnotations.filter(annotation => /^CodeQL(?: \/|$)/.test(annotation.check));
+  if (codeqlAnnotations.some(annotation => annotation.collection_error)) {
+    blockingReasons.push("Could not verify CodeQL annotations.");
+  }
+  const failedResults = checkRuns.some(check => check.name === "CodeQL" && check.conclusion === "failure");
+  if (failedResults || codeqlAnnotations.some(annotation => annotation.annotation_level === "failure")) {
+    blockingReasons.push("The PR CodeQL results report a failure. Review the findings before approval.");
+  }
+  const warningChecks = new Set(codeqlAnnotations.filter(isPushHookWarning).map(annotation => annotation.check_run_id));
+  for (const [language, { analyzerName }] of Object.entries(LANGUAGE_DEFINITIONS)) {
+    const check = findAnalyzerCheck(checkRuns, analyzerName);
+    analyzers[language] = check;
+    if (!check || !warningChecks.has(check.id)) continue;
+    const currentAnalyzer =
+      check.name === `CodeQL / ${analyzerName}` && check.app?.slug === "github-actions" &&
+      check.head_sha === headSha && check.status === "completed" && check.conclusion === "success" &&
+      check.details_url?.endsWith(`/actions/runs/${runId}/job/${check.id}`);
+    if (currentAnalyzer) {
+      callerWarnings.push({ language, check_run_id: check.id });
+    } else {
+      blockingReasons.push(`${analyzerName}: Could not associate the push-hook warning with this PR run.`);
+    }
+  }
 
   if (normalizedUpstreamResult !== "success") {
     blockingReasons.push(
@@ -103,11 +161,7 @@ function evaluateCodeqlResults({
     const introduced = presence.base === false && presence.head === true;
     const absent = presence.base === false && presence.head === false;
     const requiredForPullRequest = isTrue(rawScopeValue) || introduced;
-    const analyzerCheck = findAnalyzerCheck(checkRuns, definition.analyzerName);
-    const baselinePresent = hasDefaultBranchBaseline(
-      defaultBranchAnalyses,
-      definition,
-    );
+    const analyzerCheck = analyzers[language];
     let status;
     let reason;
 
@@ -119,7 +173,7 @@ function evaluateCodeqlResults({
       reason =
         "The scope detector did not report a true or false result for this analyzer.";
     } else if (requiredForPullRequest) {
-      if (analyzerCheck?.conclusion === "success") {
+      if (analyzerCheck?.status === "completed" && analyzerCheck.conclusion === "success") {
         status = "analyzed";
         reason = introduced
           ? "The pull request introduces this language and its analyzer succeeded."
@@ -136,17 +190,24 @@ function evaluateCodeqlResults({
     } else if (absent && analyzerCheck?.conclusion !== "success") {
       status = "out_of_scope";
       reason = "Scope detection omitted this analyzer and Git confirms there are no matching source files at the pull request base or head.";
-    } else if (baselineQueryError) {
-      status = "evidence_gap";
-      reason = `The analyzer was intentionally omitted, but the default-branch baseline could not be verified: ${String(baselineQueryError).slice(0, 500)}`;
-    } else if (baselinePresent) {
+    } else {
       status = "expected_skip";
       reason =
         "The path-aware scope detector omitted this analyzer because no matching files changed, and its default-branch baseline exists.";
-    } else {
+    }
+
+    let baseline;
+    if (status === "out_of_scope") baseline = { status: "not_required" };
+    else if (baselineQueryError) baseline = { status: "unavailable" };
+    else baseline = languageBaseline(defaultBranchScan, defaultBranch, language, now);
+
+    const baselinePresent = baseline.status === "verified";
+    const needsBaseline = status === "expected_skip" || (status === "analyzed" && callerWarnings.length > 0);
+    if (needsBaseline && !baselinePresent) {
       status = "evidence_gap";
-      reason =
-        "The analyzer was omitted from this pull request and no matching default-branch baseline analysis was found.";
+      reason = baselineQueryError
+        ? `The default-branch baseline could not be verified: ${String(baselineQueryError).slice(0, 500)}`
+        : `There is no matching default-branch baseline for this analyzer (${baseline.status}).`;
     }
 
     if (status === "evidence_gap") {
@@ -159,6 +220,7 @@ function evaluateCodeqlResults({
       scope_value_known: scopeValueKnown,
       analyzer_conclusion: analyzerCheck?.conclusion || null,
       default_branch_baseline_present: baselinePresent,
+      baseline,
       base_has_source: presence.base ?? null,
       head_has_source: presence.head ?? null,
       status,
@@ -186,6 +248,15 @@ function evaluateCodeqlResults({
     scope_detector_result: normalizedScopeStatus,
     default_branch: defaultBranch || "unknown",
     baseline_query: baselineQueryError ? "failed" : "succeeded",
+    baseline_run: defaultBranchScan && {
+      id: defaultBranchScan.run.id,
+      event: defaultBranchScan.run.event,
+      commit_sha: defaultBranchScan.run.head_sha,
+    },
+    push_hook_warnings: callerWarnings.map(warning => ({
+      ...warning,
+      interpretation: blockingReasons.length ? "unverified" : "informational_pr_caller",
+    })),
     approval_eligible: blockingReasons.length === 0,
     interpretation: blockingReasons.length === 0 ? "complete" : "evidence_gap",
     languages,
@@ -200,6 +271,5 @@ module.exports = {
   LANGUAGE_DEFINITIONS,
   evaluateCodeqlResults,
   findAnalyzerCheck,
-  hasDefaultBranchBaseline,
   isSyntheticCodeqlSummary,
 };

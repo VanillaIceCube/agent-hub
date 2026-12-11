@@ -83,6 +83,7 @@ jobs:
           omit_frontend_npm_lockfile: ${{ github.event.repository.name != 'infrastructure' }}
 
       - name: Get security evidence
+        id: security-evidence
         uses: actions/github-script@3a2844b7e9c422d3c10d287c895573f7108da1b3 # v9.0.0
         env:
           CODEQL_RESULT: ${{ inputs.codeql_result || 'unknown' }}
@@ -97,7 +98,7 @@ jobs:
           SECRET_SCAN_RESULT: ${{ inputs.secret_scan_result || 'unknown' }}
         with:
           script: |
-            await require(process.env.GITHUB_WORKSPACE + '/.github/scripts/get-security-evidence.js')({ github, context });
+            return await require(process.env.GITHUB_WORKSPACE + '/.github/scripts/get-security-evidence.js')({ github, context });
 
       - name: Create RoboCop GitHub App token
         id: app-token
@@ -195,8 +196,13 @@ jobs:
             - An expected_skip has verified default-branch coverage. An out_of_scope result has verified
               absence of the language at the PR base and head. Do not withhold approval solely because a
               neutral synthetic summary describes either omission when approval_eligible is true.
-            - If codeql_interpretation.approval_eligible is false, return COMMENT or REQUEST_CHANGES as
-              otherwise required and report its blocking evidence gap.
+            - An informational_pr_caller entry in codeql_interpretation.push_hook_warnings explains only
+              the standalone missing on.push warning on that check run. A separate default-branch scan
+              verified all applicable languages. Do not repeat a prior directive to add a trigger or
+              withhold approval for that warning alone. Review every other annotation and finding.
+              Baseline result counts describe existing alerts and do not establish a new PR finding.
+            - If codeql_interpretation.approval_eligible is false, return REQUEST_CHANGES for an
+              actionable finding. Otherwise return COMMENT and explain the blocking evidence gap.
             - Malware scope out_of_scope means the successful PR gate found no added or version-changed
               registry packages to review. A failed gate or missing report remains separate evidence.
             - Label any reasoning beyond tool output as an AI security conclusion.
@@ -280,6 +286,7 @@ jobs:
           evidence_token: ${{ github.token }}
           app_slug: ${{ steps.app-token.outputs.app-slug }}
           review_json: ${{ steps.openai.outputs.content }}
+          codeql_approval_eligible: ${{ steps.security-evidence.outputs.result }}
           persona_name: "RoboCop"
 
       - name: Publish incomplete RoboCop review
