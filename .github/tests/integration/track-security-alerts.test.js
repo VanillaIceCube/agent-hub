@@ -46,10 +46,10 @@ test('native schema validation fails before reading any alert feed', async () =>
   }
 });
 
-async function runFeed(t, feed, { empty = false, settings = {}, severity = "medium" } = {}) {
+async function runFeed(t, feed, { empty = false, settings = {}, severity = "medium", publish = true } = {}) {
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), "security-alert-contract-"));
   t.after(() => fs.rmSync(dir, { recursive: true, force: true }));
-  const env = { ...reader, ...settings, FEED: feed, RUNNER_TEMP: dir, PUBLISH: "true" };
+  const env = { ...reader, ...settings, FEED: feed, RUNNER_TEMP: dir, PUBLISH: String(publish) };
   const messages = [];
   const outputs = {};
   const issues = [];
@@ -101,7 +101,7 @@ async function runFeed(t, feed, { empty = false, settings = {}, severity = "medi
       return { data: [] };
     },
   };
-  const action = { github, context: { repo: { owner: "fixture", repo: "fixture" } }, core };
+  const action = { github, context: { repo: { owner: "VanillaIceCube", repo: "agent-hub" } }, core };
   await writeSource(action, env);
   if (outputs.has_alerts === "true") {
     const ref = feed === "codeql" ? "code-scanning:1" : "dependabot:1";
@@ -139,14 +139,19 @@ async function runFeed(t, feed, { empty = false, settings = {}, severity = "medi
   await reconcile(action, env);
   assert.equal(fetches, 1);
   assert.equal(providerCalls, empty ? 0 : 1);
-  assert.equal(issues.length, empty ? 0 : 1);
-  assert.equal(fieldWrites.length, empty ? 0 : 3);
-  if (!empty) {
+  const published = !empty && publish;
+  assert.equal(issues.length, published ? 1 : 0);
+  assert.equal(fieldWrites.length, published ? 3 : 0);
+  if (published) {
+    assert.equal(outputs["sister-repositories"], "agent-hub,fullstack-template,infrastructure,macromapper,mera-mera-no-mi-chest,notoli");
     assert.equal(fieldWrites.find(field => field.field_id === 1).value, feed === "codeql" ? "Backend" : "Frontend");
     assert.equal(issues[0].type, "Bug");
     assert.equal(issues[0].status, "Backlog");
+  } else {
+    assert.equal(outputs["sister-repositories"], undefined);
   }
-  assert.match(messages.join("\n"), empty ? /No open .* alerts or managed issues to reconcile/ : /Created issue #1/);
+  const expected = publish ? /Created issue #1/ : /Preview .*1 issue\(s\) to create/;
+  assert.match(messages.join("\n"), empty ? /No open .* alerts or managed issues to reconcile/ : expected);
 }
 
 test("repository variables resolve in the ticket workflow and validated settings reach the model", () => {
@@ -192,6 +197,7 @@ test("invalid credentials, feed, or model settings fail before any GitHub reques
 
 for (const feed of feeds) {
   test(`${feed}: an empty feed requires no provider or issue writes`, t => runFeed(t, feed, { empty: true }));
+  test(`${feed}: a preview never requests sister credentials`, t => runFeed(t, feed, { publish: false }));
   test(`${feed}: an alert becomes a Backlog issue with native fields`, t => runFeed(t, feed));
   test(`${feed}: the model receives the repository's configured budget`, t =>
     runFeed(t, feed, { settings: { REASONING_EFFORT: "low", MAX_OUTPUT_TOKENS: "1000" } }));
@@ -269,10 +275,12 @@ test("ticket previews and publication use separate repository-scoped tokens", ()
     "(github.event_name == 'schedule' || github.event_name == 'workflow_dispatch')");
 
   const tokens = job.steps.filter(step => step.uses?.startsWith("actions/create-github-app-token@"));
-  assert.equal(tokens.length, 3);
+  assert.equal(tokens.length, 5);
   for (const token of tokens) {
     assert.equal(token.with.owner, "${{ github.repository_owner }}");
-    assert.equal(token.with.repositories, "${{ github.event.repository.name }}");
+    if (!token.id.startsWith("sister-")) {
+      assert.equal(token.with.repositories, "${{ github.event.repository.name }}");
+    }
     assert.equal(token.with["app-id"], "${{ vars.ROBOCOP_APP_ID }}");
     assert.equal(token.with["private-key"], "${{ secrets.ROBOCOP_PRIVATE_KEY }}");
   }
@@ -288,6 +296,27 @@ test("ticket previews and publication use separate repository-scoped tokens", ()
   const writer = tokens.find(step => step.id === "publisher-token");
   assert.equal(writer.if, "inputs.publish");
   assert.deepEqual(scopes(writer), { "permission-issues": "write" });
+
+  const reader = tokens.find(step => step.id === "sister-reader");
+  assert.equal(reader.if, "inputs.publish && steps.triage.outputs.sister-repositories != ''");
+  assert.equal(reader.with.repositories, "${{ steps.triage.outputs.sister-repositories }}");
+  assert.deepEqual(scopes(reader), {
+    "permission-issues": "read",
+    "permission-contents": "${{ inputs.feed == 'codeql' && 'read' || '' }}",
+    "permission-security-events": "${{ inputs.feed == 'codeql' && 'read' || '' }}",
+    "permission-vulnerability-alerts": "${{ inputs.feed != 'codeql' && 'read' || '' }}",
+  });
+  const linker = tokens.find(step => step.id === "sister-writer");
+  assert.equal(linker.if, "inputs.publish && steps.sisters.outputs.repositories != ''");
+  assert.equal(linker.with.repositories, "${{ steps.sisters.outputs.repositories }}");
+  assert.deepEqual(scopes(linker), { "permission-issues": "write" });
+  assert.equal(manifest.outputs["sister-repositories"].value, "${{ steps.reconcile.outputs.sister-repositories }}");
+  const discovery = job.steps.find(step => step.id === "sisters");
+  assert.equal(discovery.with["github-token"], "${{ steps.sister-reader.outputs.token }}");
+  assert.equal(discovery.env.FEED, "${{ inputs.feed }}");
+  const publish = job.steps.find(step => step.env?.SISTER_PAIRS);
+  assert.equal(publish.with["github-token"], "${{ steps.sister-writer.outputs.token }}");
+  assert.equal(publish.env.SISTER_PAIRS, "${{ steps.sisters.outputs.pairs }}");
 
   const track = job.steps.find(step => step.uses === "./.github/actions/track-security-alerts");
   assert.equal(track.with.publish, "${{ inputs.publish }}");

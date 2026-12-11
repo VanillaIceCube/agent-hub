@@ -22,7 +22,12 @@ RoboCop matches the feed marker and source alert references in the ticket body. 
 
 For an unset Domain, recognized file paths take precedence. Ties use alert severity, then dependency hints. Applications prefer Backend, Frontend, then Cloud when evidence is equal. Infrastructure prefers Cloud, Backend, then Frontend. Source URLs stay on the issue. RoboCop links overlapping tickets across feeds and replacements before closing a superseded issue. Native CodeQL alert-to-issue links use GitHub’s Tracking control.
 
-After a partial failure, rerun the same feed. The action reads the saved issue metadata and records the lifecycle note before closing. [Triage workflow](../.github/workflows/triage-security.yml) · [Ticket fields](TICKETS.md)
+After local publication, RoboCop checks open tickets across the [six JudeVerse repositories](../.github/actions/track-security-alerts/link-security-sisters.js). It verifies the bot author, repository marker and source links against GitHub’s open alerts. A single shared remediation qualifies two tickets for **Related to**. Titles and generated summaries play no part in matching.
+
+- **Dependabot** requires the same GitHub advisory, package and ecosystem. Vulnerability and malware tickets can share a fix.
+- **CodeQL** requires the same rule, file path, line and column range, and Git blob at the scanned commit. An owner-filed counterpart such as [Mera #12](https://github.com/VanillaIceCube/mera-mera-no-mi-chest/issues/12) can receive a link when it cites one local CodeQL alert and names its affected path. Its description, fields and lifecycle stay under manual control.
+
+After a partial failure, rerun the same feed. Local reconciliation saves the lifecycle note before closing a ticket. Sister discovery runs even when coverage is unchanged, so it finds late counterparts and skips links already confirmed on both issues. The writer checks both sides again before and after adding a link. Existing links and parents stay in place. [Triage workflow](../.github/workflows/triage-security.yml) · [Ticket fields](TICKETS.md)
 
 <a id="-preview-and-cutover"></a>
 

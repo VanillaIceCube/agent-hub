@@ -70,4 +70,6 @@ flowchart TD
     vuln --> deps["Read Dependabot vulnerabilities"]
     malware --> advisory["Classify malware advisories"]
     feed & deps & advisory --> triage["RoboCop reconciles each feed<br/>with issues in the calling repo"]
+    triage -->|Published active tickets| match["Compare source alerts and fixes<br/>across JudeVerse"]
+    match -->|Missing pairs| link["Add Related to links<br/>and verify both issues"]
 ```
