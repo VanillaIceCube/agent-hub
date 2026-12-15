@@ -1,0 +1,60 @@
+name: Clerk Kent issue intake
+
+on:
+  workflow_call:
+    secrets:
+      JUDEVERSE_PROJECT_TOKEN:
+        required: true
+      CLERK_KENT_PRIVATE_KEY:
+        required: true
+      CLERK_KENT_OPENAI_API_KEY:
+        required: true
+
+permissions:
+  contents: read
+
+concurrency:
+  group: clerk-kent-${{ github.repository }}-${{ github.event.issue.number || github.event.inputs.number }}
+  cancel-in-progress: false
+
+jobs:
+  intake:
+    if: >-
+      vars.AGENT_HUB_ISSUE_TRIAGE_ENABLED == 'true' &&
+      github.repository_owner == 'VanillaIceCube' && github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          repository: ${{ job.workflow_repository }}
+          ref: ${{ job.workflow_sha }}
+          persist-credentials: false
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          repository: VanillaIceCube/infrastructure
+          ref: main
+          path: policy
+          persist-credentials: false
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7
+        with:
+          node-version-file: .github/package.json
+      - name: Check the new issue before granting Clerk Kent access
+        id: route
+        if: github.event_name == 'issues'
+        uses: ./.github/actions/triage-issues
+        with:
+          operation: route
+          project_token: ${{ secrets.JUDEVERSE_PROJECT_TOKEN }}
+      - name: Triage one issue
+        if: github.event_name == 'workflow_dispatch' || steps.route.outputs.triage == 'true'
+        uses: ./.github/actions/triage-issues
+        with:
+          operation: triage
+          project_token: ${{ secrets.JUDEVERSE_PROJECT_TOKEN }}
+          issue_number: ${{ github.event.issue.number || github.event.inputs.number }}
+          app_id: ${{ vars.CLERK_KENT_APP_ID }}
+          private_key: ${{ secrets.CLERK_KENT_PRIVATE_KEY }}
+          openai_api_key: ${{ secrets.CLERK_KENT_OPENAI_API_KEY }}
+          openai_project_id: ${{ vars.OPENAI_REVIEWERS_PROJECT_ID }}
+          model: ${{ vars.CLERK_KENT_MODEL }}

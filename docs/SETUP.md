@@ -4,7 +4,7 @@
 
 ## 💻 Local development
 
-Use Node.js 24. From the repository root, install the locked dependencies for the reviewer and alert actions.
+Use Node.js 24. From the repository root, install the locked test dependencies.
 
 ```sh
 npm ci --prefix .github --ignore-scripts --no-audit --no-fund
@@ -12,7 +12,7 @@ npm ci --prefix .github --ignore-scripts --no-audit --no-fund
 
 ## 🧪 Verify locally
 
-Run `npm test --prefix .github` from the repository root to run both suites. [Test coverage and fixtures](MAINTENANCE.md#-local-checks)
+Run `npm test --prefix .github` to test all four agents and their shared actions. The tests simulate GitHub and OpenAI. [Test coverage and fixtures](MAINTENANCE.md#-local-checks)
 
 ### Playwright MCP
 
@@ -37,36 +37,52 @@ Restart Codex and type `/mcp` to confirm `playwright` is connected. Start the af
 
 > Use Playwright MCP to open the local consumer app at the URL I provide. Verify the browser behavior described in the ticket and report the steps and result.
 
+<a id="repository-settings"></a>
+
 ## ⚙️ Repository settings
 
 - **CI.** Pull requests to `main` run workflow linting, reviewer and triage tests, and shared security checks. The aggregate check is `Required CI`. Dependabot checks GitHub Actions and the npm packages under `.github/`. [Pipelines](WORKFLOWS.md) · [Dependabot configuration](../.github/dependabot.yml)
 - **Branch protection.** Require the common, reviewer, and AgentHub check profiles from GitHub Actions on `main`. Preserve the existing PR-only bypass and verify the exact check names on fresh PRs before changing the ruleset. [Required check profiles](https://github.com/VanillaIceCube/infrastructure/blob/main/.github/config/required-checks.json) · [Rollout and verification](https://github.com/VanillaIceCube/infrastructure/blob/main/docs/MAINTENANCE.md#main-branch-required-checks)
 - **AgentHub's own alerts.** Configure `ROBOCOP_APP_ID` and `OPENAI_REVIEWERS_PROJECT_ID` as repository variables. The alert callers supply the `ROBOCOP_PRIVATE_KEY` and `ROBOCOP_OPENAI_API_KEY` secrets to triage issues here. [Alert caller](../.github/workflows/alert-vulnerability.yml) · [Triage workflow](../.github/workflows/triage-security.yml)
-- **RoboCop sister links.** Give the RoboCop installation access to all [six JudeVerse repositories](../.github/actions/track-security-alerts/link-security-sisters.js). After local publication, a read token covers Issues and either Dependabot alerts or Code scanning alerts and Contents. A separate Issues write token covers only repositories with missing links. Previews and empty feeds skip both tokens. [Matching and recovery](MAINTENANCE.md#alert-tickets-and-recovery)
+- **RoboCop sister links.** Give the RoboCop installation access to all [six JudeVerse repositories](../agents/shared/core/scripts/judeverse.js). After local publication, a read token covers Issues and either Dependabot alerts or Code scanning alerts and Contents. A separate Issues write token covers only repositories with missing links. Previews and empty feeds skip both tokens. [Matching and recovery](MAINTENANCE.md#alert-tickets-and-recovery)
 - **Connecting a caller.** The calling repo supplies the selected workflow's named inputs and credentials. Preview a review on the same PR head before enabling publication in that caller. [Workflow interfaces](MAINTENANCE.md#-reviewers-and-alert-triage) · [Preview and cutover](MAINTENANCE.md#-preview-and-cutover)
 
-## Clerk Kent feedback
+### Agent switches
 
-Each app’s Django backend posts feedback as `clerk-kent-bookkeeper[bot]` and returns the public issue URL immediately. The app’s Django worker then triages the report. Configure Clerk Kent in each app repository that accepts public feedback.
+Set these repository variables in **Settings → Secrets and variables → Actions → Variables**. The shared workflows use the calling repository’s values. Set a switch to `true` to enable it. An unset or `false` switch has the effects below.
 
-### GitHub access
+| Variable | When off |
+| --- | --- |
+| `AGENT_HUB_REVIEW_PUBLISHING_ENABLED` | PR reviews run in preview and can incur model charges. Reviewers do not post verdicts. |
+| `AGENT_HUB_ISSUE_TRIAGE_ENABLED` | Clerk Kent skips automatic and manual triage, including model calls. Board intake and public issue submission continue. |
+| `AGENT_HUB_SECURITY_TRIAGE_ENABLED` | RoboCop skips alert grouping and ticket updates for all three feeds. Security scans and PR reviews continue. |
 
-The `clerk-kent-bookkeeper` GitHub App is installed on **All repositories** with **Issues** read and write and **Metadata** read. The backend limits each installation token to the operation it performs.
+## Clerk Kent issue intake
 
-- **Publishing** uses an Issues write token for the submitting app’s public repository. Create the `user-feedback` label there before enabling submissions.
-- **Search** uses a read-only token for Notoli, MacroMapper, Mera Mera no Mi Chest, FullStack Template, Infrastructure and Agent Hub. Only eligible open issues qualify as parents.
-- **Triage** uses a write token for each issue’s repository or the two repositories involved in a native link. Clerk Kent verifies peer, dependency and Development links. [Feedback triage](https://github.com/VanillaIceCube/fullstack-template/blob/main/docs/FEEDBACK.md#automatic-triage)
-- **Parent creation** requires Issues write access in the owning repository. Clerk Kent checks recent issues before posting. If two apps create parents at the same time, consolidate them during daily triage.
+Django publishes app and MCP feedback as `clerk-kent-bookkeeper[bot]` and returns the original GitHub URL. The [issue intake workflow](../.github/workflows/triage-issues.yml) runs in the source repository using Agent Hub’s shared code. GitHub supplies the repository identity. It reads the public issue from GitHub and checks the author, state and routing labels.
 
-[Infrastructure’s project intake workflow](https://github.com/VanillaIceCube/infrastructure/blob/main/docs/SETUP.md#judeverse-project-intake) adds issues to the JudeVerse board and verifies Backlog for new Clerk Kent parents with `JUDEVERSE_PROJECT_TOKEN`.
+### GitHub issue intake
+
+1. Check that Infrastructure’s [validator on `main`](https://github.com/VanillaIceCube/infrastructure/blob/main/.github/scripts/validate-workflows.js) accepts the [test layout](ARCHITECTURE.md#workflow-scripts-and-tests). Publish this reusable workflow before [Infrastructure’s caller](https://github.com/VanillaIceCube/infrastructure/blob/main/.github/workflows/triage-project.yml), then connect the per-repo callers. Install Clerk Kent with Issues read/write and Metadata read in the six public [repositories](../agents/shared/core/scripts/judeverse.js). Search uses a read token. Writes are scoped to the issue repository or the pair being linked.
+2. In each repository, set the Actions variable `CLERK_KENT_APP_ID=6069569` and the multiline PEM secret `CLERK_KENT_PRIVATE_KEY`. Keep `JUDEVERSE_PROJECT_TOKEN` for the board. Set `CLERK_KENT_MODEL` only to override the [default](../agents/clerk-kent/triage/scripts/classify-issue.js).
+3. Create a separate restricted Responses API key named **Clerk Kent** in each repo’s existing OpenAI reviewer project. Store it as the repository Actions secret `CLERK_KENT_OPENAI_API_KEY`. Confirm `OPENAI_REVIEWERS_PROJECT_ID` matches that project. The originating repository pays for the full run, including cross-repo comparisons. Check project spending and filter [API usage](https://platform.openai.com/usage) by the dedicated key to distinguish Clerk Kent from code, build and security reviews.
+4. Once the credentials are ready and any previous Django feedback worker is retired, set `AGENT_HUB_ISSUE_TRIAGE_ENABLED=true` in that repository.
+5. Open a ticket and follow **Triage Project** and its **Clerk Kent issue intake** job in the source repository. Verify the card and lane, missing Type, Priority, Domain, Size and assignment. Replay the same issue and confirm that existing choices, links and original text survive. Verify that RoboCop reports and newly generated parents skip the model step. Check both the native and board status on a generated parent. RoboCop handles its own metadata and remains eligible for relationships.
+
+### Recovery and integrations
+
+GitHub [suppresses the issue workflow](https://docs.github.com/en/actions/how-tos/write-workflows/choose-when-workflows-run/trigger-a-workflow) for issues opened using a workflow’s default `GITHUB_TOKEN`. Use a GitHub App token to create the issue or send the same dispatch explicitly after publication. For a missed event or a failed run, check that [issue triage is enabled](#agent-switches), then use **Actions → Triage Project → Run workflow** on `main` in the original repository with only the issue number. A credential with the dispatch permission can also run the following command.
+
+```sh
+gh workflow run triage-project.yml --repo VanillaIceCube/notoli --ref main -f number=123
+```
+
+The job retries after 15 and 60 seconds. Ordinary tickets keep a single Clerk Kent comment with a pending plan or completion marker. App and MCP feedback carries a hidden marker and the saved decision in the GitHub issue body. Retrying reconciles missing writes. Generated parents are marked separately and never initiate another classification. Simultaneous reports in separate issues can still race when creating a shared parent. Check for duplicates during daily triage.
 
 ### App repository settings
 
-Set these under **Settings → Secrets and variables → Actions** in the app repository. Both switches default to off.
+Enable posting in Actions with `DJANGO_PUBLIC_FEEDBACK_ENABLED=true`, `CLERK_KENT_APP_ID`, and `CLERK_KENT_PRIVATE_KEY`. Create the `user-feedback` label first. Django returns the link directly. Submitting the same report again creates another issue.
 
-| Feature | Variables | Secrets |
-| --- | --- | --- |
-| Public posting | `DJANGO_FEEDBACK_PUBLIC_ENABLED=1`, `CLERK_KENT_APP_ID=6069569` | `CLERK_KENT_PRIVATE_KEY` containing the multiline PEM |
-| Background triage | `FEEDBACK_TRIAGE_ENABLED=1`, same app ID | Same private key and a separate `CLERK_KENT_OPENAI_API_KEY` for each app |
+For cutover, [retire the old feedback service](https://github.com/VanillaIceCube/infrastructure/blob/main/deploy/README.md#retire-the-feedback-service) and record any unfinished issue numbers. Coordinate each app release with its caller update to avoid running both classifiers. Retry any issues opened during the switch by number. Once verified, remove the obsolete deployment settings `FEEDBACK_TRIAGE_ENABLED`, `FEEDBACK_TRIAGE_MODEL` and `FEEDBACK_SEARCH_REPOS`. Keep the GitHub App credentials in the app for posting. Store the Clerk Kent model key only in Actions.
 
-When onboarding an application, check that a product-only report keeps its original issue and receives all four planning fields. Submit shared feedback from one app, wait for triage to finish, then submit matching feedback from a sister app. Verify a single eligible parent in the owning repo, the original report URLs, native sub-issues and peer links in both directions, and Backlog on a newly created parent and its project item. If triage stalls, [check the worker and retry the existing issue](https://github.com/VanillaIceCube/fullstack-template/blob/main/docs/FEEDBACK.md#run-and-recover-the-worker). To pause new submissions while the worker drains the queue, disable public posting, leave triage enabled and redeploy.
+Verify product and shared reports from the app and MCP. Confirm the returned URLs still resolve, the original submission is preserved, matching reports share one eligible parent and reciprocal peer links, and new parents have Backlog on both the issue and its project card.

@@ -1,5 +1,5 @@
 name: Request AI Response
-description: Call OpenAI Responses API with a prompt prefix and diff content.
+description: Call OpenAI Responses API with the agent's instructions and review context.
 inputs:
   api_key:
     description: OpenAI API key.
@@ -7,16 +7,9 @@ inputs:
   project_id:
     description: OpenAI project ID.
     required: true
-  prompt_prefix:
-    description: Prompt text that will be prepended to the diff.
-    required: true
   diff_path:
     description: Path to the diff file to append to the prompt.
     required: true
-  system_prompt:
-    description: System message to send with the request.
-    required: false
-    default: "You are an experienced, pragmatic PR assistant."
   model:
     description: OpenAI model name.
     required: false
@@ -42,8 +35,6 @@ runs:
       env:
         OPENAI_API_KEY: ${{ inputs.api_key }}
         OPENAI_PROJECT_ID: ${{ inputs.project_id }}
-        PROMPT_PREFIX: ${{ inputs.prompt_prefix }}
-        SYSTEM_PROMPT: ${{ inputs.system_prompt }}
         REASONING_EFFORT: ${{ inputs.reasoning_effort }}
         MODEL: ${{ inputs.model }}
         MAX_OUTPUT_TOKENS: ${{ inputs.max_output_tokens }}

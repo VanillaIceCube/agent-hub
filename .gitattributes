@@ -13,3 +13,6 @@
 
 # Use LF endings for configuration files such as the deployed Nginx configuration.
 *.conf text eol=lf
+
+# Keep reviewer prompts identical across checkouts.
+agents/**/*.md text eol=lf

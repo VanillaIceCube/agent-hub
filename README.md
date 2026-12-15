@@ -1,14 +1,14 @@
 # 🧙 AgentHub
 
-**Shared AI reviewers and security alert triage for JudeVerse repositories**
+**Pull request reviews and issue triage for JudeVerse repositories**
 
-AgentHub maintains the agents, prompts, and GitHub Actions that review pull requests
-and track security alerts. Each participating repository controls when the workflows
+AgentHub’s [four agents](docs/AGENT_ROSTER.md) review pull requests, track security alerts and triage new issues. Each participating repository controls when the workflows
 run, supplies its credentials, and owns the resulting issues. The JudeVerse
 applications using these workflows include [Notoli](https://github.com/VanillaIceCube/notoli), [MacroMapper](https://github.com/VanillaIceCube/macromapper), and [Mera Mera no Mi Chest](https://github.com/VanillaIceCube/mera-mera-no-mi-chest).
 
 ## ✨ Features
 
+- [Clerk Kent](docs/SETUP.md#github-issue-intake) fills missing fields and connects related work when an issue opens.
 - Code reviews covering diffs, prior feedback, and major dependency upgrades.
 - Build reviews with lint and test results for the current commit.
 - Security reviews of scan coverage, dependency changes, malware findings, and secret scan results.
@@ -17,7 +17,7 @@ applications using these workflows include [Notoli](https://github.com/VanillaIc
 
 ## 🚀 Tech stack
 
-- **Runtime and testing:** JavaScript, Node.js 24, and the Node.js test runner.
+- All four agents and their tests use Node.js 24.
 - **AI reviews:** OpenAI Responses API.
 - **Automation:** GitHub Actions reusable workflows and GitHub Apps.
 
@@ -25,7 +25,7 @@ applications using these workflows include [Notoli](https://github.com/VanillaIc
 
 - **[Architecture](docs/ARCHITECTURE.md):** See how the components fit together.
 - **[Agent guide](AGENTS.md):** Follow the working agreements.
-- **[Agent roster](docs/AGENT_ROSTER.md):** See who reviews pull requests and tracks security alerts.
+- [Agent roster](docs/AGENT_ROSTER.md) links each agent to its guide and workflows.
 - **[Tickets](docs/TICKETS.md):** Write and update tickets.
 - **[Setup](docs/SETUP.md):** Configure the repository.
 - **[Workflows](docs/WORKFLOWS.md):** Follow the pipelines.

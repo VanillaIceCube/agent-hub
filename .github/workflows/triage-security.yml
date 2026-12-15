@@ -27,6 +27,7 @@ concurrency:
 jobs:
   aggregate:
     if: >-
+      vars.AGENT_HUB_SECURITY_TRIAGE_ENABLED == 'true' &&
       github.ref == format('refs/heads/{0}', github.event.repository.default_branch) &&
       (github.event_name == 'schedule' || github.event_name == 'workflow_dispatch')
     permissions:
@@ -120,7 +121,13 @@ jobs:
         with:
           github-token: ${{ steps.sister-reader.outputs.token }}
           script: |
-            await require(`${process.env.GITHUB_WORKSPACE}/.github/actions/track-security-alerts/link-security-sisters.js`).findSisters({ github, context, core, feed: process.env.FEED });
+            const { findSisters } = require(`${process.env.GITHUB_WORKSPACE}/agents/robo-cop/triage/scripts/link-security-sisters.js`);
+            const plan = await findSisters({ github, context, feed: process.env.FEED });
+            core.info(`Found ${plan?.pairs.length ?? 0} missing security sister link(s).`);
+            if (plan) {
+              core.setOutput("repositories", plan.repositories.join(","));
+              core.setOutput("pairs", plan.pairs);
+            }
 
       - name: Limit sister issue writes to repositories with missing links
         if: inputs.publish && steps.sisters.outputs.repositories != ''
@@ -141,4 +148,4 @@ jobs:
         with:
           github-token: ${{ steps.sister-writer.outputs.token }}
           script: |
-            await require(`${process.env.GITHUB_WORKSPACE}/.github/actions/track-security-alerts/link-security-sisters.js`).linkSisters({ github, core, pairs: JSON.parse(process.env.SISTER_PAIRS) });
+            await require(`${process.env.GITHUB_WORKSPACE}/agents/robo-cop/triage/scripts/link-security-sisters.js`).linkSisters({ github, core, pairs: JSON.parse(process.env.SISTER_PAIRS) });

@@ -2,6 +2,18 @@
 
 <a id="agenthub-workflows"></a>
 
+See [agent switches](SETUP.md#agent-switches) to enable issue triage, alert triage or PR review publication for a repository.
+
+## New GitHub issues
+
+| Workflow | When it runs | What it does |
+| --- | --- | --- |
+| [`triage-project.yml`](../.github/workflows/triage-project.yml) | Issue opened or reopened, or manual run by number | [Infrastructure](https://github.com/VanillaIceCube/infrastructure/blob/main/.github/workflows/triage-project.yml) adds opened and reopened issues to the JudeVerse board. It calls Clerk Kent for opened issues and manual runs. |
+| [`triage-issues.yml`](../.github/workflows/triage-issues.yml) | Called by Triage Project | Clerk Kent classifies one eligible issue, fills missing fields and links related work. All model calls use the source repository’s reviewer project, including app and MCP feedback. |
+| [`triage-security.yml`](../.github/workflows/triage-security.yml) | Called by scheduled or manual alert workflows | RoboCop groups CodeQL and Dependabot alerts, updates remediation tickets, links related fixes and closes resolved tickets. |
+
+RoboCop tickets still reach the board. Clerk Kent skips their field updates but can link them to other issues. A generated parent gets a project status check. Neither path needs a model call. [Setup and manual retries](SETUP.md#github-issue-intake)
+
 <a id="on-pull-requests"></a>
 
 ## 🔍 On pull requests

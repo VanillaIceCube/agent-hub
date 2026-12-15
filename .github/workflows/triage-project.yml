@@ -1,6 +1,12 @@
 name: Triage Project
 
 on:
+  workflow_dispatch:
+    inputs:
+      number:
+        description: Existing issue number to triage in this repository
+        type: string
+        required: true
   issues:
     types: [opened, reopened]
 
@@ -13,3 +19,5 @@ jobs:
     uses: VanillaIceCube/infrastructure/.github/workflows/triage-project.yml@main
     secrets:
       JUDEVERSE_PROJECT_TOKEN: ${{ secrets.JUDEVERSE_PROJECT_TOKEN }}
+      CLERK_KENT_PRIVATE_KEY: ${{ secrets.CLERK_KENT_PRIVATE_KEY }}
+      CLERK_KENT_OPENAI_API_KEY: ${{ secrets.CLERK_KENT_OPENAI_API_KEY }}

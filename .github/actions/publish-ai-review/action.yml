@@ -8,8 +8,14 @@ inputs:
     description: GitHub App installation token for the reviewer persona.
     required: true
   review_json:
-    description: Strict JSON returned by the AI reviewer.
-    required: true
+    description: Strict JSON returned by the AI reviewer for a complete diff.
+    required: false
+  diff_bytes:
+    description: Actual diff size for an incomplete review.
+    required: false
+  max_bytes:
+    description: Review budget exceeded by an incomplete diff.
+    required: false
   persona_name:
     description: Human-readable reviewer persona name.
     required: true
@@ -35,6 +41,8 @@ runs:
         EVIDENCE_TOKEN: ${{ inputs.evidence_token }}
         PUBLISH: ${{ inputs.publish }}
         REVIEW_BODY: ${{ inputs.review_json }}
+        DIFF_BYTES: ${{ inputs.diff_bytes }}
+        MAX_BYTES: ${{ inputs.max_bytes }}
         APP_SLUG: ${{ inputs.app_slug }}
         PERSONA_NAME: ${{ inputs.persona_name }}
         CODEQL_APPROVAL_ELIGIBLE: ${{ inputs.codeql_approval_eligible }}
@@ -55,6 +63,8 @@ runs:
             context,
             core,
             raw: process.env.REVIEW_BODY,
+            diffBytes: process.env.DIFF_BYTES,
+            maxBytes: process.env.MAX_BYTES,
             publish: process.env.PUBLISH === "true",
             personaName: process.env.PERSONA_NAME,
             codeqlApprovalEligible: process.env.CODEQL_APPROVAL_ELIGIBLE === "true",
