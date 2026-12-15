@@ -2,6 +2,8 @@
 
 <a id="agenthub-workflows"></a>
 
+See [agent switches](SETUP.md#agent-switches) to enable issue triage, alert triage or PR review publication for a repository.
+
 ## New GitHub issues
 
 | Workflow | When it runs | What it does |

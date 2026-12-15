@@ -19,7 +19,9 @@ concurrency:
 
 jobs:
   intake:
-    if: github.repository_owner == 'VanillaIceCube' && github.ref == 'refs/heads/main'
+    if: >-
+      vars.AGENT_HUB_ISSUE_TRIAGE_ENABLED == 'true' &&
+      github.repository_owner == 'VanillaIceCube' && github.ref == 'refs/heads/main'
     runs-on: ubuntu-latest
     timeout-minutes: 15
     steps:

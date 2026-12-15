@@ -61,7 +61,8 @@ test("ticket previews and publication use separate repository-scoped tokens", ()
   assert.deepEqual(worker.permissions, {});
   const job = worker.jobs.aggregate;
   assert.deepEqual(job.permissions, { contents: "read" });
-  assert.equal(job.if, "github.ref == format('refs/heads/{0}', github.event.repository.default_branch) && " +
+  assert.equal(job.if, "vars.AGENT_HUB_SECURITY_TRIAGE_ENABLED == 'true' && " +
+    "github.ref == format('refs/heads/{0}', github.event.repository.default_branch) && " +
     "(github.event_name == 'schedule' || github.event_name == 'workflow_dispatch')");
 
   const tokens = job.steps.filter(step => step.uses?.startsWith("actions/create-github-app-token@"));

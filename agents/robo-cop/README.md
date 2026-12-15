@@ -8,7 +8,7 @@ The [review workflow](../../.github/workflows/review-security.yml) collects [sca
 
 ## Alert triage
 
-The [triage workflow](../../.github/workflows/triage-security.yml) processes one CodeQL, vulnerability or malware feed. The [triage prompts](triage/prompts/) group alerts by fix. [Ticket synchronization](triage/scripts/sync-security-alerts.js) updates matching issues and closes resolved or superseded ones. [Sister matching](triage/scripts/link-security-sisters.js) checks the source evidence across repositories.
+The source repository [controls alert triage](../../docs/SETUP.md#agent-switches) independently of PR reviews. The [triage workflow](../../.github/workflows/triage-security.yml) processes one CodeQL, vulnerability or malware feed. The [triage prompts](triage/prompts/) group alerts by fix. [Ticket synchronization](triage/scripts/sync-security-alerts.js) updates matching issues and closes resolved or superseded ones. [Sister matching](triage/scripts/link-security-sisters.js) checks the source evidence across repositories.
 
 RoboCop maintains its own planning fields. [Clerk Kent](../clerk-kent/README.md) can link these tickets to other work.
 

@@ -10,6 +10,7 @@ All notable changes to this project are documented in this file.
 
 ### Changed
 
+- [Three repository switches](docs/SETUP.md#agent-switches) control PR review publishing, Clerk Kent issue triage and RoboCop alert triage independently.
 - Clerk Kent and RoboCop now share [issue updates and verification](agents/shared/triage/scripts/). RoboCop checks for existing links before connecting alerts across feeds, to CodeQL tracking issues or to replacement tickets on a rerun.
 - All three reviewers share actions to select the trusted commit and assemble review inputs. Issue intake now uses Octokit for GitHub App authentication. Only the triage step installs the locked dependencies.
 - Agent directories now use lowercase, hyphenated names. Each agent script, GitHub script, action and workflow has a matching test file. [Test layout](docs/ARCHITECTURE.md#workflow-scripts-and-tests)

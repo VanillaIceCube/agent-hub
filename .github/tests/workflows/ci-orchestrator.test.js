@@ -19,7 +19,7 @@ test("Required CI waits for all gates and restricts reviewer credentials to same
   for (const id of reviewers) {
     const job = jobs[id];
     assert.ok(job.if.includes("github.event.pull_request.head.repo.full_name == github.repository"));
-    assert.equal(job.with.publish, "${{ vars.AGENT_HUB_PUBLISH_REVIEWS == 'true' }}");
+    assert.equal(job.with.publish, "${{ vars.AGENT_HUB_REVIEW_PUBLISHING_ENABLED == 'true' }}");
     assert.equal(Object.keys(job.secrets).filter(key => key.endsWith("_OPENAI_API_KEY")).length, 1);
   }
 });

@@ -23,7 +23,8 @@ test("intake uses the calling repository and serializes retries of its issue", (
 
 test("intake runs trusted code on main and limits model credentials to the intake step", () => {
   const { intake } = workflow.jobs;
-  assert.match(intake.if, /github\.ref == 'refs\/heads\/main'/);
+  assert.equal(intake.if, "vars.AGENT_HUB_ISSUE_TRIAGE_ENABLED == 'true' && " +
+    "github.repository_owner == 'VanillaIceCube' && github.ref == 'refs/heads/main'");
   const checkouts = intake.steps.filter(step => step.uses?.startsWith("actions/checkout@"));
   assert.deepEqual(checkouts.map(step => step.with.repository), ["${{ job.workflow_repository }}", "VanillaIceCube/infrastructure"]);
   assert.equal(checkouts[0].with.ref, "${{ job.workflow_sha }}");

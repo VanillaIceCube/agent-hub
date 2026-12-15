@@ -35,9 +35,9 @@ After a partial failure, rerun the same feed. Local reconciliation saves the lif
 
 Call the workflow on `main` with the existing reviewer inputs and named secrets. The optional boolean `publish` defaults to `false`. A review preview uses the read-only App token, writes its proposed verdict and inline comments to the run summary, and fails on a blocking or unusable result. Alert previews validate the configured parent issue when a ticket needs one and report how many issues they would create, update or close. An online preview still uses the caller’s inference budget.
 
-Compare previews on the same PR head. All JudeVerse repositories use the repository Actions variable `AGENT_HUB_PUBLISH_REVIEWS`. Set it to `true` to publish native PR reviews after verifying the preview. Clear it to return that repository to preview. Keep the caller’s job names, dependencies and fork exclusions. Publication uses a separate token for each repository and persona. A retry can finish reconciliation after a successful review write. Revert a shared behavior change in AgentHub to roll it back for all callers. [Migration and rollback criteria](https://github.com/VanillaIceCube/agent-hub/issues/8)
+Compare previews on the same PR head. All JudeVerse repositories use the repository Actions variable `AGENT_HUB_REVIEW_PUBLISHING_ENABLED`. Set it to `true` to publish native PR reviews after verifying the preview. Clear it to return that repository to preview. Keep the caller’s job names, dependencies and fork exclusions. Publication uses a separate token for each repository and persona. A retry can finish reconciliation after a successful review write. Revert a shared behavior change in AgentHub to roll it back for all callers. [Migration and rollback criteria](https://github.com/VanillaIceCube/agent-hub/issues/8)
 
-AgentHub’s three alert callers pass the feed name to the same triage workflow and use its RoboCop identity. [Scheduled runs](WORKFLOWS.md#-scheduled-runs) · [Caller credentials](SETUP.md#repository-settings)
+Set `AGENT_HUB_SECURITY_TRIAGE_ENABLED=true` in each caller that should process alerts. AgentHub’s three alert callers pass the feed name to the same triage workflow and use its RoboCop identity. [Scheduled runs](WORKFLOWS.md#-scheduled-runs) · [Caller credentials](SETUP.md#repository-settings)
 
 ## 🧪 Local checks
 

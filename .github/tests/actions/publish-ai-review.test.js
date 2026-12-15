@@ -901,7 +901,7 @@ test('AgentHub calls each trusted reviewer in preview with its own read-only inp
     const reviewer = yaml(path.join(workflows, filename));
     assert.equal(call.uses, `VanillaIceCube/agent-hub/.github/workflows/${filename}@main`);
     assert.match(call.if, /github\.event\.pull_request\.head\.repo\.full_name == github\.repository/);
-    assert.equal(call.with.publish, "${{ vars.AGENT_HUB_PUBLISH_REVIEWS == 'true' }}");
+    assert.equal(call.with.publish, "${{ vars.AGENT_HUB_REVIEW_PUBLISHING_ENABLED == 'true' }}");
     assert.deepEqual(call.permissions, reviewer.permissions);
     assert.ok(Object.values(call.permissions).every(permission => permission === 'read'));
     assert.deepEqual(Object.keys(call.secrets).sort(), Object.keys(reviewer.on.workflow_call.secrets).sort());

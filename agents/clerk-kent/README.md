@@ -1,6 +1,6 @@
 # 👓 Clerk Kent
 
-Clerk Kent fills missing planning fields and links related work when a GitHub issue opens. For public app and MCP feedback, Django creates the issue and returns its URL. Triage runs separately.
+Clerk Kent fills missing planning fields and links related work when a GitHub issue opens. For public app and MCP feedback, Django creates the issue and returns its URL. Triage runs separately when the source repository [enables issue triage](../../docs/SETUP.md#agent-switches).
 
 ## Issue triage
 
