@@ -6,13 +6,13 @@
 
 ## 🧭 Scope and ownership
 
-AgentHub owns the AI reviewers, their prompts and publishing actions, and security alert triage. Each caller controls its triggers, credentials and decision to publish. Infrastructure owns the independent scans and the Dependabot merge policy. [Shared CI contracts](https://github.com/VanillaIceCube/infrastructure/blob/main/docs/MAINTENANCE.md#shared-ci-for-applications)
+AgentHub owns PR reviews, issue intake and security alert triage. Each caller controls its triggers, credentials and decision to publish. Infrastructure owns the independent scans and the Dependabot merge policy. [Shared CI contracts](https://github.com/VanillaIceCube/infrastructure/blob/main/docs/MAINTENANCE.md#shared-ci-for-applications)
 
 Flag shared changes in the owning repository and identify affected callers before expanding the rollout. [Setup and permissions](SETUP.md) · [File placement](ARCHITECTURE.md)
 
 ## 🔎 Reviewers and alert triage
 
-The three PR review workflows and the alert triage workflow accept `workflow_call`. [Agent roster and workflow files](AGENT_ROSTER.md)
+The three PR review workflows and both triage workflows accept `workflow_call`. [Agent roster and workflow files](AGENT_ROSTER.md)
 
 A PR reviewer uses the caller’s repository, PR number and exact head SHA. Callers follow AgentHub’s `main`. Each run loads its code and prompts from the commit GitHub selected for the workflow. The reviewer reads PR source from Git objects in the bare repository at `subject/`. Keep each persona’s GitHub App and OpenAI credentials in the caller, together with its model, reasoning and token settings.
 
@@ -37,7 +37,7 @@ Call the workflow on `main` with the existing reviewer inputs and named secrets.
 
 Compare previews on the same PR head. All JudeVerse repositories use the repository Actions variable `AGENT_HUB_PUBLISH_REVIEWS`. Set it to `true` to publish native PR reviews after verifying the preview. Clear it to return that repository to preview. Keep the caller’s job names, dependencies and fork exclusions. Publication uses a separate token for each repository and persona. A retry can finish reconciliation after a successful review write. Revert a shared behavior change in AgentHub to roll it back for all callers. [Migration and rollback criteria](https://github.com/VanillaIceCube/agent-hub/issues/8)
 
-AgentHub’s three alert callers pass the feed name to the same triage workflow and use its RoboCop identity. [Scheduled runs](WORKFLOWS.md#-scheduled-runs) · [Caller credentials](SETUP.md#-repository-settings)
+AgentHub’s three alert callers pass the feed name to the same triage workflow and use its RoboCop identity. [Scheduled runs](WORKFLOWS.md#-scheduled-runs) · [Caller credentials](SETUP.md#repository-settings)
 
 ## 🧪 Local checks
 

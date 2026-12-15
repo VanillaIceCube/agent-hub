@@ -37,6 +37,8 @@ Restart Codex and type `/mcp` to confirm `playwright` is connected. Start the af
 
 > Use Playwright MCP to open the local consumer app at the URL I provide. Verify the browser behavior described in the ticket and report the steps and result.
 
+<a id="repository-settings"></a>
+
 ## ⚙️ Repository settings
 
 - **CI.** Pull requests to `main` run workflow linting, reviewer and triage tests, and shared security checks. The aggregate check is `Required CI`. Dependabot checks GitHub Actions and the npm packages under `.github/`. [Pipelines](WORKFLOWS.md) · [Dependabot configuration](../.github/dependabot.yml)

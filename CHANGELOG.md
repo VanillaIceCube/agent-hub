@@ -4,6 +4,10 @@ All notable changes to this project are documented in this file.
 
 ## 2026-12-14
 
+### Added
+
+- The [agent roster](docs/AGENT_ROSTER.md) now links to a guide for each agent and the [shared code](agents/shared/README.md). Each guide points to the relevant implementation and tests.
+
 ### Changed
 
 - Clerk Kent and RoboCop now share [issue updates and verification](agents/shared/triage/scripts/). RoboCop checks for existing links before connecting alerts across feeds, to CodeQL tracking issues or to replacement tickets on a rerun.

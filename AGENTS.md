@@ -5,8 +5,8 @@
 Mera Mera no Mi Chest, Notoli, and MacroMapper are JudeVerse applications built on FullStackTemplate. Notoli owns boards, lists, and collaboration. MacroMapper owns food, meal estimates, and the nutrition diary. Each app owns its product data, credentials, authorization, and app-specific MCP tools.
 
 - **FullStackTemplate** owns the reusable React/Django foundation and the canonical Python MCP framework.
-- **Infrastructure** owns shared hosting, ingress, release tooling, CI gates, and scanners.
-- **AgentHub** (`agent-hub`) owns shared AI reviewers, prompts, review actions, issue intake, and security alert triage.
+- **Infrastructure** owns shared hosting, ingress, release tooling, CI gates, scanners and JudeVerse project membership.
+- **AgentHub** (`agent-hub`) owns the AI reviewers, prompts, review actions, issue classification and security alert triage.
 
 This repository defines how reviewers gather evidence and publish verdicts, how RoboCop handles alerts, and how Clerk Kent triages new issues. Each caller controls its triggers, credentials, and merge policy.
 
@@ -65,12 +65,13 @@ Check the active session's system-provided agent identity before adding Codex at
 
 ## 📁 Where to work
 
-- Give each responsibility a directory under `agents/<name>/`. Use `review/` for pull requests and `triage/` for issues and security alerts. Inside each, keep Markdown in `prompts/` and JavaScript in `scripts/`. Give each script a matching `agents/<agent>/tests/<responsibility>/<script>.test.js`. Keep reusable fixtures in `agents/<name>/tests/fixtures/`.
-- Follow the same layout in `agents/shared/`. Use `review/` for common review logic, `triage/` for issue operations and `core/` for code both use. Add `prompts/` only when the domain has shared Markdown. Keep decisions local to each agent. For example, only RoboCop can raise the priority of an urgent alert.
+- Give each agent a short `agents/<name>/README.md` for maintainers. Explain its decisions and link its workflows, prompts and tests. Link the guide from the [agent roster](docs/AGENT_ROSTER.md).
+- Use `review/` for pull requests and `triage/` for issues and security alerts. Keep model instructions in `prompts/` and JavaScript in `scripts/`. Give each script a matching `agents/<name>/tests/<responsibility>/<script>.test.js`. Keep reusable fixtures in `agents/<name>/tests/fixtures/`.
+- Follow the same layout in [shared agent code](agents/shared/README.md). Use `review/` for common review logic, `triage/` for issue operations and `core/` for code both use. Add `prompts/` only when the domain has shared Markdown. Keep decisions local to each agent. For example, only RoboCop can raise the priority of an urgent alert.
 - Keep triggers, permissions, credentials and job order in workflows. Give each reusable operation an action with its private helpers. Reserve `.github/scripts/` for shared utilities and standalone commands. The hidden `.agents/` directory holds Codex skills.
 - Pair each GitHub script, action and workflow with a matching `<name>.test.js` in `.github/tests/scripts/`, `actions/` or `workflows/`. Keep `fixtures/` alongside those groups.
 - An agent can import its own modules and `agents/shared/`. Keep shared code independent of individual agents and GitHub Actions. Infrastructure owns the project board, required checks, merge gates and releases.
-- Find reviewer responsibilities in the [agent roster](docs/AGENT_ROSTER.md), triggers and schedules in the [pipeline diagrams](docs/WORKFLOWS.md), and caller requirements in the [maintenance guide](docs/MAINTENANCE.md#-reviewers-and-alert-triage).
+- Find triggers and schedules in the [workflow guide](docs/WORKFLOWS.md) and caller requirements in the [maintenance guide](docs/MAINTENANCE.md#-reviewers-and-alert-triage).
 - Changing evidence collection, a model request, or publication? Read the [action contracts](docs/MAINTENANCE.md#reviewer-actions).
 - Changing credentials or CI? Read the [GitHub setup guide](docs/SETUP.md).
 
