@@ -123,7 +123,7 @@ async function recordBranch(report, issue) {
   const footer = `*Verified [published working branch](${url}). Native Development link unavailable via API.*`;
   if (issue.body?.split("\n").includes(footer)) return;
   if (!report.feedback) {
-    report.development.push(`${issueKey(target)} ${footer}`);
+    console.info(`Verified branch for ${issueKey(target)} at ${url}`);
     return;
   }
   const github = await report.access([target.repo], "write");

@@ -80,7 +80,8 @@ async function run(env, { access, laneFor = ensureLane, send = requestResponse }
   const apiKey = env.TRIAGE_OPENAI_API_KEY;
   const projectId = env.OPENAI_PROJECT_ID;
   const requestModel = apiKey && projectId ? body => send(body, { apiKey, projectId, timeout: 30_000 }) : null;
-  const attempt = () => intake(source, { access: access ?? issueAccess(env), laneFor, send: requestModel });
+  const retry = {};
+  const attempt = () => intake(source, { access: access ?? issueAccess(env), laneFor, send: requestModel }, retry);
 
   for (const delay of [15_000, 60_000]) {
     try {

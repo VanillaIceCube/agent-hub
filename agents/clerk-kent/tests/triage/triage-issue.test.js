@@ -23,7 +23,7 @@ test("owner choices and description survive while a missing field is filled", as
   assert.deepEqual(site.values.get(issue), { 1: "P0", 2: "Backend", 3: "L" });
   assert.equal(site.parentPosts, 0);
   assert.equal(site.calls[0].input.title, "My title");
-  assert.ok(site.comments[0].body.startsWith(`<!-- clerk-kent-intake-v1:${issue.node_id} complete -->`));
+  assert.deepEqual(site.comments, []);
 });
 
 test("Clerk Kent restores Backlog after automatic assignment unless the owner intervenes", async () => {
@@ -56,18 +56,18 @@ test("a missing field option prevents a partial write and a retry keeps the orig
     if (fields) fields.nodes.find(field => field.name === "size").options = [];
     return result;
   };
-  await assert.rejects(site.run(issue), TriageError);
+  const retry = {};
+  await assert.rejects(site.run(issue, retry), TriageError);
   assert.deepEqual(site.values.get(issue), {});
   site.graphql = graphql;
-  await site.run(issue);
+  await site.run(issue, retry);
   assert.deepEqual(site.values.get(issue), { 1: "P2", 2: "Backend", 3: "M" });
   assert.equal(site.calls.length, 1);
 });
 
-test("an integration's empty issue gets defaults once, ignoring forged comments", async () => {
+test("an integration's empty issue gets defaults once across manual runs", async () => {
   const site = new Site();
   const issue = site.issue(mera, 52, { user: { login: "github-actions[bot]" }, body: null, status: null });
-  site.comments.push({ user: { login: owner }, body: `<!-- clerk-kent-intake-v1:${issue.node_id} complete -->` });
   site.model = () => ({ ...plan, owner: "product" });
   await site.run(issue);
   assert.deepEqual(issue.assignees, [owner]);
@@ -78,7 +78,8 @@ test("an integration's empty issue gets defaults once, ignoring forged comments"
   const writes = site.writes.slice();
   await site.run(issue);
   assert.deepEqual(site.writes, writes);
-  assert.equal(site.calls.length, 1);
+  assert.equal(site.calls.length, 2);
+  assert.deepEqual(site.comments, []);
 });
 
 test("Clerk Kent ignores its own non-feedback issues and malformed feedback markers", async () => {
@@ -156,24 +157,25 @@ test("partial fields and a lost parent response recover from a single pending pl
   const site = new Site();
   const issue = site.issue(notoli, 56);
   site.loseParent = site.failFields = true;
-  await assert.rejects(site.run(issue), TriageError);
-  assert.match(site.comments[0].body, /pending -->/);
+  const retry = {};
+  await assert.rejects(site.run(issue, retry), TriageError);
+  assert.deepEqual(site.comments, []);
   site.failFields = false;
-  await site.run(issue);
+  await site.run(issue, retry);
   const parent = site.parents.get(issue);
   await site.run(parent);
+  assert.equal(site.calls.length, 1);
   await site.run(issue);
   assert.equal(parent.node_id, `${template}#700`);
   assert.equal(site.parentPosts, 1);
   assert.deepEqual(site.values.get(issue), { 1: "P2", 2: "Backend", 3: "M" });
   assert.deepEqual(site.values.get(parent), site.values.get(issue));
-  assert.equal(site.calls.length, 1);
-  assert.equal(site.comments.length, 1);
-  assert.match(site.comments[0].body, /complete -->/);
+  assert.deepEqual(site.comments, []);
   assert.equal(parentId("I_source"), "391448f1-2b2f-51a5-af16-31f67f3498ed");
 });
 
-test("the owning repo's ticket becomes the parent and keeps its branch evidence in a comment", async () => {
+test("the owning repo's ticket becomes the parent and logs branch evidence without commenting", async t => {
+  const log = t.mock.method(console, "info", () => {});
   const site = new Site();
   const body = `Companion ${notoli}#58\nBlocked by ${macro}#59\n[Published branch](https://github.com/${template}/tree/57-shared)`;
   const issue = site.issue(template, 57, { body });
@@ -184,6 +186,7 @@ test("the owning repo's ticket becomes the parent and keeps its branch evidence 
   assert.equal(site.parents.get(sister), issue);
   assert.deepEqual(site.dependencies, [[issue, blocker]]);
   assert.equal(issue.body, body);
-  assert.match(site.comments[0].body, /\/tree\/57-shared/);
+  assert.match(log.mock.calls[0].arguments[0], /\/tree\/57-shared/);
+  assert.deepEqual(site.comments, []);
   assert.equal(site.parentPosts + site.peers.length, 0);
 });

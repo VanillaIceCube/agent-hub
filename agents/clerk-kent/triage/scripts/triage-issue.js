@@ -75,29 +75,22 @@ async function triageFeedback(report) {
   });
 }
 
-async function triageIssue(report, laneFor) {
-  const { source, issue, ticket } = report;
-  const marker = `<!-- clerk-kent-intake-v1:${issue.node_id} `;
-  const complete = `${marker}complete -->`;
-  let comment = await findComment(ticket, marker);
-  if (comment?.body.startsWith(complete)) return;
-  const lane = await laneFor(issue.node_id);
+async function triageIssue(report, laneFor, retry) {
+  const lane = await laneFor(report.issue.node_id);
   report.reader = await report.access(allowed);
-  const saved = comment ? decode(comment.body.split("\n")[1]) : await propose(report);
-  if (!comment) {
-    const body = `${marker}pending -->\n${encode(saved)}\nApplying the issue plan.`;
-    comment = await ticket.github.rest(`${ticket.path}/comments`, { body });
+  // The action retries one issue in this process. Keep the plan off the reporter's ticket.
+  if (retry.nodeId !== report.issue.node_id) {
+    retry.saved = await propose(report);
+    retry.nodeId = report.issue.node_id;
   }
 
   // Re-read after classification so edits made while the model ran take precedence.
   const current = await readSource(report);
   if (!current) return;
-  await applyPlan(report, saved, () => applyDefaults(report, current, lane));
-  const body = [complete, "Triage complete.", ...report.development].join("\n\n");
-  await ticket.github.rest(`repos/${source.repo}/issues/comments/${comment.id}`, { body }, "PATCH");
+  await applyPlan(report, retry.saved, () => applyDefaults(report, current, lane));
 }
 
-async function intake({ repo, number, model }, { access, laneFor, send }) {
+async function intake({ repo, number, model }, { access, laneFor, send }, retry = {}) {
   if (!allowed.includes(repo) || !/^[1-9]\d{0,9}$/.test(number)) throw new Error("Invalid intake source.");
   const source = { repo, number: Number(number) };
   const writer = await access([repo], "write");
@@ -111,14 +104,14 @@ async function intake({ repo, number, model }, { access, laneFor, send }) {
   const reference = feedback ? feedbackId(issue) : parentId(issue.node_id);
   if (!reference) return; // Generated parents must never trigger another classification.
   const report = {
-    source, issue, feedback, reference, owner: account, sharedRepos, development: [],
+    source, issue, feedback, reference, owner: account, sharedRepos,
     access, ticket, send, model,
   };
   if (feedback) {
     await laneFor(issue.node_id);
     return triageFeedback(report);
   }
-  return triageIssue(report, laneFor);
+  return triageIssue(report, laneFor, retry);
 }
 
 module.exports = { routeOpenedIssue, intake };

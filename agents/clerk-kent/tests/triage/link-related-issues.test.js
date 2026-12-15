@@ -107,11 +107,12 @@ test("intake waits for a missing reverse link before completing the saved plan",
     if (query.includes("addRelatesTo")) site.peers.pop();
     return result;
   };
-  await assert.rejects(site.run(issue), /need to be retried/);
-  assert.match(site.comments[0].body, /pending -->/);
+  const retry = {};
+  await assert.rejects(site.run(issue, retry), /need to be retried/);
+  assert.deepEqual(site.comments, []);
   site.peers.push([sister, issue]);
-  await site.run(issue);
-  assert.match(site.comments[0].body, /complete -->/);
+  await site.run(issue, retry);
+  assert.deepEqual(site.comments, []);
   assert.equal(site.calls.length, 1);
   assert.equal(site.peers.length, 2);
 });
