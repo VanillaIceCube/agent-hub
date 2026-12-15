@@ -12,8 +12,7 @@ async function applyDefaults(report, current, lane) {
   const changes = issueDefaults(defaults, current);
   if (!Object.keys(changes).length) return;
   const updated = await ticket.update(changes);
-  const backlog = lane === "Backlog" && (!current.status?.name || current.status.name === "Backlog");
-  if (changes.assignees && backlog) {
+  if (changes.assignees && changes.status === "Backlog") {
     await restoreBacklog(updated, ticket, openIssue);
   }
   const confirmed = await ticket.read();

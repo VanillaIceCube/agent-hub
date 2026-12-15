@@ -34,6 +34,10 @@ test("issue references normalize repository casing and keep the ticket number", 
 test("only authorized defaults fill blanks on an existing issue", () => {
   const defaults = { type: "Bug", owner: "owner", lane: "Backlog" };
   assert.deepEqual(issueDefaults(defaults), { type: "Bug", assignees: ["owner"], status: "Backlog" });
+  const backlog = { type: { name: "Bug" }, status: { name: "Backlog" }, assignees: [] };
+  assert.deepEqual(issueDefaults(defaults, backlog), { assignees: ["owner"], status: "Backlog" });
+  assert.deepEqual(issueDefaults(defaults, { ...backlog, assignees: [{ login: "owner" }] }), {});
+  assert.deepEqual(issueDefaults({ ...defaults, lane: "Todo" }, backlog), { assignees: ["owner"] });
   const manual = { type: { name: "Chore" }, assignees: [{ login: "other" }], status: { name: "Todo" } };
   assert.deepEqual(issueDefaults(defaults, manual), {});
   assert.deepEqual(issueDefaults({ type: "Bug" }, { assignees: [] }), { type: "Bug" });

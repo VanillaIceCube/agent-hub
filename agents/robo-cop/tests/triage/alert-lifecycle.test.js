@@ -70,6 +70,22 @@ test("unrelated or malformed close failures propagate without a recovery read", 
   }
 });
 
+test("a failed alert assignment retry cannot silently succeed or reopen a closed issue", async () => {
+  const created = {
+    number: 9, node_id: "issue", updated_at: "first", state: "open", assignees: [], status: { name: "Backlog" },
+  };
+  const issues = {
+    create: async () => ({ data: created }),
+    get: async () => ({ data: { ...created, state: "closed" } }),
+    update: assert.fail,
+  };
+  const save = () => saveAlertIssue({ rest: { issues } }, { owner: "owner", repo: "app" }, null, { title: "Fix", body: "Details" });
+  await assert.rejects(save(), /Could not verify the new alert/);
+  issues.get = async () => ({ data: created });
+  issues.update = async () => ({ data: created });
+  await assert.rejects(save(), /Could not assign the new alert/);
+});
+
 test("updating an existing alert adds the owner without replacing its assignee, type or lane", async () => {
   const repository = { owner: "owner", repo: "app" };
   const existing = { number: 9, type: "Chore", status: "Todo", assignees: [{ login: "other" }] };
