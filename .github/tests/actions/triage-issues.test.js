@@ -117,6 +117,20 @@ test("Clerk Kent retries MCP feedback after 15 and 60 seconds without duplicatin
   assert.equal(site.issues.size, 1);
 });
 
+test("ordinary issue retries reuse classification without posting a comment", async () => {
+  const site = new Site();
+  const issue = site.issue(notoli, 77);
+  site.model = () => ({ ...plan, owner: "product" });
+  site.failFields = true;
+  await run(workflowEnv(issue), site.services, delay => {
+    assert.equal(delay, 15_000);
+    site.failFields = false;
+  });
+  assert.equal(site.calls.length, 1);
+  assert.deepEqual(site.comments, []);
+  assert.deepEqual(site.values.get(issue), { 1: "P2", 2: "Backend", 3: "M" });
+});
+
 test("invalid dispatch input stops before requesting tokens or touching the board", async () => {
   const site = new Site();
   for (const [repo, number] of [["other/notoli", "77"], [notoli, "-1"], [macro, "1/../../2"], [mera, "0"]]) {

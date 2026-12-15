@@ -85,11 +85,11 @@ class Site {
     },
   };
 
-  run(issue) {
+  run(issue, retry) {
     return intake({
       repo: repoOf(issue), number: issue.number,
       model: "fixture-model",
-    }, this.services);
+    }, this.services, retry);
   }
 
   issue(repo, number, changes = {}) {
@@ -230,16 +230,11 @@ class Site {
       }
       return parent;
     }
-    if (number === "comments") {
-      assert.equal(method, "PATCH");
-      return Object.assign(this.comments.find(comment => comment.id === Number(suffix)), data);
-    }
+    assert.notEqual(number, "comments", "triage must not edit comments");
     const item = this.issues.get(`${repo}#${number}`);
     if (suffix === "comments") {
-      if (!data) return this.comments;
-      const comment = { id: this.comments.length + 1, user: { login: bot }, ...data };
-      this.comments.push(comment);
-      return comment;
+      assert.equal(data, undefined, "triage must not post comments");
+      return this.comments;
     }
     if (suffix === "issue-field-values") {
       if (this.failFields) throw new TriageError("Fields unavailable.");
