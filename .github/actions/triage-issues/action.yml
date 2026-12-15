@@ -1,0 +1,45 @@
+name: Triage issues
+description: Route a new issue or triage a single issue in the calling repository.
+inputs:
+  operation:
+    description: Use route to check an opened event or triage to process the issue.
+    required: true
+  project_token:
+    description: JudeVerse project access for lane verification.
+    required: true
+  issue_number:
+    description: Issue to triage in the calling repository.
+  app_id:
+    description: GitHub App ID for issue triage.
+  private_key:
+    description: GitHub App private key for issue triage.
+  openai_api_key:
+    description: Calling repository's triage API key.
+  openai_project_id:
+    description: Calling repository's reviewer project.
+  model:
+    description: Optional triage model override.
+outputs:
+  triage:
+    description: Whether the opened issue should receive automatic triage.
+    value: ${{ steps.intake.outputs.triage }}
+runs:
+  using: composite
+  steps:
+    - name: Install issue authentication dependencies
+      if: inputs.operation == 'triage'
+      shell: bash
+      run: npm ci --prefix .github --omit=dev --ignore-scripts --no-audit --no-fund
+    - id: intake
+      shell: bash
+      env:
+        OPERATION: ${{ inputs.operation }}
+        GH_TOKEN: ${{ inputs.project_token }}
+        ISSUE_REPOSITORY: ${{ github.repository }}
+        ISSUE_NUMBER: ${{ inputs.issue_number }}
+        ISSUE_APP_ID: ${{ inputs.app_id }}
+        ISSUE_PRIVATE_KEY: ${{ inputs.private_key }}
+        TRIAGE_OPENAI_API_KEY: ${{ inputs.openai_api_key }}
+        OPENAI_PROJECT_ID: ${{ inputs.openai_project_id }}
+        TRIAGE_MODEL: ${{ inputs.model }}
+      run: node "$GITHUB_ACTION_PATH/triage-issues.js"

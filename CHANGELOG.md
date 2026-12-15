@@ -2,6 +2,48 @@
 
 All notable changes to this project are documented in this file.
 
+## 2026-12-14
+
+### Changed
+
+- Clerk Kent and RoboCop now share [issue updates and verification](agents/shared/triage/scripts/). RoboCop checks for existing links before connecting alerts across feeds, to CodeQL tracking issues or to replacement tickets on a rerun.
+- All three reviewers share actions to select the trusted commit and assemble review inputs. Issue intake now uses Octokit for GitHub App authentication. Only the triage step installs the locked dependencies.
+- Agent directories now use lowercase, hyphenated names. Each agent script, GitHub script, action and workflow has a matching test file. [Test layout](docs/ARCHITECTURE.md#workflow-scripts-and-tests)
+- [Contributor guidance](AGENTS.md#simplify-the-change) now calls for updating callers together and letting outdated callers fail clearly.
+
+### Removed
+
+- Removed the standalone review revision script. If an older run fails because it still calls that script, start a fresh review with the updated workflow.
+
+## 2026-12-13
+
+### Fixed
+
+- Clerk Kent now finds existing sister links and dependencies beyond the first 100 results. RoboCop rechecks a newly assigned ticket before restoring Backlog so a later owner edit takes precedence.
+- RoboCop includes Agent Hub’s `agents/` files in its security review alongside the GitHub Actions files.
+- Reviewers now agree on line numbers for inline findings and thread resolution, including lines starting with `++` and patches without a final newline.
+
+### Changed
+
+- Each reviewer now owns its evidence rules and incomplete-review message. The workflow selects the reviewer, handles credentials and publishes the result. Clerk Kent checks new issues before the workflow supplies the model key.
+- Clerk Kent and the reviewers use the same checks for protected labels and read model text only from OpenAI message items.
+- Each review or triage task has `prompts/` for Markdown and `scripts/` for JavaScript. The three reviewers share the same thread instructions. Obi-Wan and RoboCop also share gateway instructions.
+- Find common code in [shared/core/scripts/](agents/shared/core/scripts/), [shared/review/scripts/](agents/shared/review/scripts/) and [shared/triage/scripts/](agents/shared/triage/scripts/). Shared review instructions live in [review/prompts/](agents/shared/review/prompts/). GitHub Actions still controls scheduling, credentials and publication. [Where to make changes](docs/ARCHITECTURE.md)
+
+## 2026-12-12
+
+### Added
+
+- [Clerk Kent intake](docs/SETUP.md#github-issue-intake) can now fill missing fields and connect related work on new GitHub issues across all six JudeVerse repositories, including issues created by integrations. Clerk Kent can link RoboCop tickets while leaving their fields to RoboCop. Each repository tracks triage separately within its existing OpenAI reviewer project.
+
+### Changed
+
+- Each [agent](docs/AGENT_ROSTER.md) now has a folder under `agents/` for its code and tests. Run `npm test --prefix .github` on Node.js 24 to check all four agents and shared actions.
+
+### Removed
+
+- Clerk Kent no longer requires Python, uv or a separate dependency installation in the issue workflow.
+
 ## 2026-12-10
 
 ### Added

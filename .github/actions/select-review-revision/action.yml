@@ -1,0 +1,13 @@
+name: Select review revision
+description: Switch the trusted Agent Hub checkout to the commit that scheduled this review.
+inputs:
+  revision:
+    description: Full commit SHA of the reusable workflow.
+    required: true
+runs:
+  using: composite
+  steps:
+    - shell: bash
+      env:
+        WORKFLOW_REVISION: ${{ inputs.revision }}
+      run: node "$GITHUB_ACTION_PATH/select-review-revision.js"

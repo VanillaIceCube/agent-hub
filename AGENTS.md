@@ -6,9 +6,9 @@ Mera Mera no Mi Chest, Notoli, and MacroMapper are JudeVerse applications built 
 
 - **FullStackTemplate** owns the reusable React/Django foundation and the canonical Python MCP framework.
 - **Infrastructure** owns shared hosting, ingress, release tooling, CI gates, and scanners.
-- **AgentHub** (`agent-hub`) owns shared AI reviewers, prompts, review actions, and security alert triage.
+- **AgentHub** (`agent-hub`) owns shared AI reviewers, prompts, review actions, issue intake, and security alert triage.
 
-In this repository, change how reviewers gather evidence, reach a verdict, publish it, or reconcile alerts. Each caller controls its triggers, credentials, and merge policy.
+This repository defines how reviewers gather evidence and publish verdicts, how RoboCop handles alerts, and how Clerk Kent triages new issues. Each caller controls its triggers, credentials, and merge policy.
 
 ## 🤝 Working agreements
 
@@ -23,6 +23,7 @@ Write code that a human maintainer can read, debug, and own. A reviewer should b
 ### Simplify the change
 
 - Solve the requested problem at its source. Build for the inputs and callers the project supports today. Leave speculative options, extension points, and unrelated cleanup out of the diff.
+- When you change a path, interface, or configuration, update its callers, tests, and documentation together. Let outdated callers fail clearly. Do not keep old entry points, aliases, or fallback behavior to make them work.
 - Keep one implementation of each business rule. Before consolidating paths, trace their callers, permissions, side effects, and failure behavior. Preserve meaningful differences between the sister apps.
 - Trace environment variables from their documented inputs through workflows and actions to the code that reads them. Define the default where the decision is made and pass overrides through callers. Verify behavior with the variable unset and with an explicit value.
 - Remove dead code, unused imports, stale configuration, and obsolete fallbacks that the change exposes. Check references, including registrations and configuration-driven callers, before deleting. Flag uncertain deletions for human review.
@@ -64,6 +65,11 @@ Check the active session's system-provided agent identity before adding Codex at
 
 ## 📁 Where to work
 
+- Give each responsibility a directory under `agents/<name>/`. Use `review/` for pull requests and `triage/` for issues and security alerts. Inside each, keep Markdown in `prompts/` and JavaScript in `scripts/`. Give each script a matching `agents/<agent>/tests/<responsibility>/<script>.test.js`. Keep reusable fixtures in `agents/<name>/tests/fixtures/`.
+- Follow the same layout in `agents/shared/`. Use `review/` for common review logic, `triage/` for issue operations and `core/` for code both use. Add `prompts/` only when the domain has shared Markdown. Keep decisions local to each agent. For example, only RoboCop can raise the priority of an urgent alert.
+- Keep triggers, permissions, credentials and job order in workflows. Give each reusable operation an action with its private helpers. Reserve `.github/scripts/` for shared utilities and standalone commands. The hidden `.agents/` directory holds Codex skills.
+- Pair each GitHub script, action and workflow with a matching `<name>.test.js` in `.github/tests/scripts/`, `actions/` or `workflows/`. Keep `fixtures/` alongside those groups.
+- An agent can import its own modules and `agents/shared/`. Keep shared code independent of individual agents and GitHub Actions. Infrastructure owns the project board, required checks, merge gates and releases.
 - Find reviewer responsibilities in the [agent roster](docs/AGENT_ROSTER.md), triggers and schedules in the [pipeline diagrams](docs/WORKFLOWS.md), and caller requirements in the [maintenance guide](docs/MAINTENANCE.md#-reviewers-and-alert-triage).
 - Changing evidence collection, a model request, or publication? Read the [action contracts](docs/MAINTENANCE.md#reviewer-actions).
 - Changing credentials or CI? Read the [GitHub setup guide](docs/SETUP.md).
