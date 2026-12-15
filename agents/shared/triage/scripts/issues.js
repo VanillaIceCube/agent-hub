@@ -44,7 +44,11 @@ function issueDefaults({ type, owner, lane }, current = {}) {
   const changes = {};
   if (!current.type) changes.type = type;
   if (owner && !current.assignees?.length) changes.assignees = [owner];
-  if (lane === "Backlog" && !current.status?.name) changes.status = "Backlog";
+  // Assigning a person without an explicit status can advance Backlog to Todo.
+  const status = current.status?.name;
+  if (lane === "Backlog" && (!status || (changes.assignees && status === "Backlog"))) {
+    changes.status = "Backlog";
+  }
   return changes;
 }
 

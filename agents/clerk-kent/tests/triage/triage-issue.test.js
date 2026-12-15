@@ -26,6 +26,33 @@ test("owner choices and description survive while a missing field is filled", as
   assert.deepEqual(site.comments, []);
 });
 
+test("assignment includes Backlog in the same request and respects owner changes during classification", async () => {
+  for (const edited of [false, true]) {
+    const site = new Site();
+    const issue = site.issue(macro, 52);
+    site.model = () => {
+      if (edited) issue.status = { name: "Todo", category: "planned" };
+      return { ...plan, owner: "product" };
+    };
+    const rest = site.rest.bind(site);
+    const updates = [];
+    site.rest = async (path, data, method, ...args) => {
+      if (method === "PATCH") updates.push(data);
+      return rest(path, data, method, ...args);
+    };
+    await site.run(issue);
+    assert.equal(updates.length, 1);
+    assert.deepEqual(updates[0].assignees, [owner]);
+    assert.equal(updates[0].status, edited ? undefined : "Backlog");
+    issue.status = { name: "Todo", category: "planned" };
+    issue.body = "Owner's later edit";
+    await site.run(issue);
+    assert.equal(updates.length, 1);
+    assert.equal(issue.status.name, "Todo");
+    assert.equal(issue.body, "Owner's later edit");
+  }
+});
+
 test("Clerk Kent restores Backlog after automatic assignment unless the owner intervenes", async () => {
   for (const edited of [false, true]) {
     const site = new Site();

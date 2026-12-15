@@ -19,12 +19,25 @@ async function saveAlertIssue(github, repository, existing, { title, body }) {
     issue = (await issues.create({ ...request, ...defaults })).data;
   }
 
-  // Add the owner without replacing anyone already assigned to the alert.
   const params = { ...repository, issue_number: issue.number };
-  if (!issue.assignees?.some(user => (user.login ?? user) === owner)) {
+  const ticket = octokitIssue(github, params);
+  const isOwner = user => (user.login ?? user) === owner;
+  if (!existing && !issue.assignees?.length) {
+    // GitHub can omit the requested assignee. A PATCH replaces assignees, so check for edits first.
+    const current = await ticket.read();
+    if (!issue.node_id || current.node_id !== issue.node_id || current.state !== "open" || current.pull_request) {
+      throw new Error("Could not verify the new alert issue before retrying assignment.");
+    }
+    if (!issue.updated_at || current.updated_at !== issue.updated_at || current.assignees?.length ||
+        current.status?.name !== "Backlog") {
+      return { issue: current, ticket };
+    }
+    issue = await ticket.update({ assignees: [owner], status: "Backlog" });
+    if (!issue.assignees?.some(isOwner)) throw new Error("Could not assign the new alert issue.");
+  } else if (existing && !issue.assignees?.some(isOwner)) {
+    // Keep existing assignees on managed alerts.
     issue = (await issues.addAssignees({ ...params, assignees: [owner], headers: apiHeaders })).data;
   }
-  const ticket = octokitIssue(github, params);
   if (!existing) await restoreBacklog(issue, ticket);
   return { issue, ticket };
 }

@@ -8,6 +8,10 @@ All notable changes to this project are documented in this file.
 
 - The [agent roster](docs/AGENT_ROSTER.md) now links to a guide for each agent and the [shared code](agents/shared/README.md). Each guide points to the relevant implementation and tests.
 
+### Fixed
+
+- Clerk Kent now requests Backlog when assigning a new Backlog issue so the board skips the brief move to Todo. RoboCop does the same when retrying a missing assignment on a new alert.
+
 ### Changed
 
 - Clerk Kent now triages ordinary GitHub issues without posting progress or completion comments. Automatic retries reuse the same plan within the run.

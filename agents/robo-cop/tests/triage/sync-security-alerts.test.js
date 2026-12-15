@@ -21,7 +21,7 @@ test("omitted-alert draft recovery accounts for each source exactly once before 
   assert.throws(() => validateGroups({ alerts: [...source.alerts, source.alerts[0]] }, []), /duplicate source/);
 });
 
-function nativeFixture(initialIssues = [], { assignOnCreate = true, onRead } = {}) {
+function nativeFixture(initialIssues = [], { assignOnCreate = true, promote = false, onRead } = {}) {
   const fields = {
     Domain: { id: 1, options: ["Frontend", "Backend", "Cloud"] },
     Priority: { id: 2, options: ["P0", "P1", "P2", "P3"] },
@@ -66,10 +66,10 @@ function nativeFixture(initialIssues = [], { assignOnCreate = true, onRead } = {
           state: "open",
           updated_at: "2026-12-01T00:00:00Z",
           assignees: assignOnCreate ? input.assignees : [],
-          status: { category: assignOnCreate ? "planned" : "backlog" },
+          status: promote ? { name: "Todo", category: "planned" } : { name: input.status, category: "backlog" },
         };
         issues.set(created.number, created);
-        events.push({ create: created.number });
+        events.push({ create: created.number, assignees: input.assignees, status: input.status });
         return { data: structuredClone(created) };
       },
       update: async ({ issue_number, ...input }) => {
@@ -156,7 +156,7 @@ test("a failed native field write leaves one discoverable issue and reruns fill 
   assert.equal(fixture.issues.size, 1);
   const saved = fixture.issues.get(100);
   assert.equal(saved.type, "Bug");
-  assert.equal(saved.status, "Backlog");
+  assert.equal(saved.status.name, "Backlog");
   assert.equal(Object.hasOwn(saved, "labels"), false);
   assert.deepEqual(saved.assignees, ["repo-owner"]);
   assert.equal(fixture.values.get(100).get(fixture.fields.Domain.id), "Backend");
@@ -164,8 +164,40 @@ test("a failed native field write leaves one discoverable issue and reruns fill 
   assert.equal(fixture.values.get(100).get(fixture.fields.Size.id), "M");
 });
 
-test("a new issue returns to Backlog when adding its owner moves it to Todo", async () => {
-  const { issues, run } = nativeFixture([], { assignOnCreate: false });
+test("new alerts request the owner and Backlog together, including an assignment retry", async () => {
+  const alert = { ref: "dependabot:1", severity: "medium" };
+  for (const assignOnCreate of [true, false]) {
+    const { events, run } = nativeFixture([], { assignOnCreate });
+    await run([alert], [group([alert.ref])]);
+    const writes = events.filter(event => event.create || event.issue);
+    assert.equal(writes.length, assignOnCreate ? 1 : 2);
+    for (const write of writes) {
+      assert.deepEqual(write.assignees, ["repo-owner"]);
+      assert.equal(write.status, "Backlog");
+    }
+  }
+});
+
+test("an owner edit before an assignment retry survives alert intake", async () => {
+  const { events, issues, run } = nativeFixture([], {
+    assignOnCreate: false,
+    onRead(issue) {
+      issue.updated_at = "2026-12-01T00:00:05Z";
+      issue.status = { name: "Todo", category: "planned" };
+      issue.assignees = [{ login: "maintainer" }];
+      issue.title = "Owner's edit";
+    },
+  });
+  const alert = { ref: "dependabot:1", severity: "medium" };
+  await run([alert], [group([alert.ref])]);
+  assert.equal(events.some(event => event.issue), false);
+  assert.deepEqual(issues.get(100).assignees, [{ login: "maintainer" }]);
+  assert.equal(issues.get(100).status.name, "Todo");
+  assert.equal(issues.get(100).title, "Owner's edit");
+});
+
+test("a new issue returns to Backlog if GitHub promotes it despite the explicit status", async () => {
+  const { issues, run } = nativeFixture([], { promote: true });
   const alert = { ref: "dependabot:1", severity: "medium" };
   await run([alert], [group([alert.ref])]);
   assert.deepEqual(issues.get(100).assignees, ["repo-owner"]);
@@ -174,6 +206,7 @@ test("a new issue returns to Backlog when adding its owner moves it to Todo", as
 
 test("an owner edit after assignment keeps the new alert in Todo", async () => {
   const { issues, run, events } = nativeFixture([], {
+    promote: true,
     onRead(issue) {
       issue.updated_at = "2026-12-01T00:00:05Z";
       issue.status = { category: "planned", name: "Todo" };
@@ -182,7 +215,7 @@ test("an owner edit after assignment keeps the new alert in Todo", async () => {
   const alert = { ref: "dependabot:1", severity: "medium" };
   await run([alert], [group([alert.ref])]);
   assert.equal(issues.get(100).status.name, "Todo");
-  assert.equal(events.some(event => event.status === "Backlog"), false);
+  assert.equal(events.some(event => event.issue && event.status === "Backlog"), false);
 });
 
 test("a fully planned alert with no priority change makes no field write", async () => {
