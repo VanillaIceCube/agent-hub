@@ -21,3 +21,4 @@ Open Codex in the Agent Hub checkout to discover the skills under `.agents/skill
 
 - [create-ui-mockups](create-ui-mockups/SKILL.md) creates interactive mockups for comparing proposed layouts.
 - [preview-live-ui](preview-live-ui/SKILL.md) opens the running app at desktop and phone sizes and mirrors interactions between the two views.
+- [preview-ui-states](preview-ui-states/SKILL.md) builds a searchable Playwright gallery of desktop and phone screenshots for each app state using simulated data.
