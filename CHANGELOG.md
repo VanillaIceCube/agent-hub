@@ -2,6 +2,12 @@
 
 All notable changes to this project are documented in this file.
 
+## 2026-12-15
+
+### Added
+
+- Use [preview-ui-states](.agents/skills/preview-ui-states/SKILL.md) to compare desktop and phone screenshots of app screens, including loading, error and confirmation states.
+
 ## 2026-12-14
 
 ### Added
