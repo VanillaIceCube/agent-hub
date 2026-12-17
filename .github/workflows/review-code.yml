@@ -7,6 +7,10 @@ on:
         description: Allow this agent to publish to the calling repository.
         type: boolean
         default: false
+      dependency_vulnerability_result:
+        type: string
+      dependency_malware_result:
+        type: string
     secrets:
       OBI_WAN_OPENAI_API_KEY:
         required: true
@@ -98,6 +102,11 @@ jobs:
           BASE_SHA: ${{ github.event.pull_request.base.sha }}
           HEAD_SHA: ${{ github.event.pull_request.head.sha }}
           EXCLUDED_FILES: ${{ steps.pr-diff.outputs.excluded_files }}
+          SOURCE_DIFF_BYTES: ${{ steps.pr-diff.outputs.diff_bytes }}
+          DEPENDABOT_PR: ${{ github.event.pull_request.user.login == 'dependabot[bot]' }}
+          UPDATED_DEPENDENCIES_JSON: ${{ steps.dependabot-metadata.outputs.updated-dependencies-json }}
+          DEPENDENCY_VULNERABILITY_RESULT: ${{ inputs.dependency_vulnerability_result }}
+          DEPENDENCY_MALWARE_RESULT: ${{ inputs.dependency_malware_result }}
           DEPENDABOT_UPDATE_TYPE: ${{ steps.dependabot-metadata.outputs.update-type }}
           DEPENDABOT_DEPENDENCY_NAMES: ${{ steps.dependabot-metadata.outputs.dependency-names }}
           PR_BODY: ${{ github.event.pull_request.body }}

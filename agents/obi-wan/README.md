@@ -6,6 +6,10 @@ Obi-Wan reviews pull requests for defects, design problems and missing tests. Th
 
 [Context](review/scripts/context.js) collects the file map and the current contents of changed text files from Git. The [shared review code](../shared/README.md#pull-requests) adds prior discussion and a numbered diff. The [review prompts](review/prompts/) tell Obi-Wan how to weigh that evidence.
 
+For a Dependabot change confined to `frontend/package-lock.json`, the [lockfile collector](review/scripts/get-lockfile-evidence.js) compares the two Git blobs against Dependabot’s declared package versions. It accepts version, registry tarball and integrity changes together, including npm v2’s mirrored dependency records. The model sees the changed package locations and versions. Mixed source changes follow the usual code review.
+
+The app workflow passes the vulnerability and malware results from the same PR run. A missing or unsuccessful scan or an unexplained lockfile edit stops lockfile-only review with a diagnostic. Required CI still checks all gates. Dependabot Policy still requires explicit approval from each reviewer on the current head.
+
 For a major Dependabot upgrade, Obi-Wan compares [upstream release evidence](review/scripts/get-major-upgrade-evidence.js) with how the repository uses the dependency. The [reviewer](review/scripts/reviewer.js) requires a recommendation, repository impact and sources. An incomplete brief makes the review unavailable.
 
 ## Verification

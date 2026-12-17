@@ -8,6 +8,18 @@ const YAML = require("yaml");
 const { temporaryDirectory } = require("../../../agents/shared/tests/fixtures/temporary-directory");
 const { writeUpstreamMajorUpgradeEvidence } = require("../../../agents/obi-wan/review/scripts/get-major-upgrade-evidence");
 
+test("code review uses the existing diff scope, Dependabot metadata and caller scan results", () => {
+  const workflow = YAML.parse(fs.readFileSync(path.join(__dirname, "../../workflows/review-code.yml"), "utf8"));
+  const { steps } = workflow.jobs.review;
+  const { env } = steps.find(step => step.name === "Write code review context");
+  assert.equal(env.DEPENDABOT_PR, "${{ github.event.pull_request.user.login == 'dependabot[bot]' }}");
+  assert.equal(env.SOURCE_DIFF_BYTES, "${{ steps.pr-diff.outputs.diff_bytes }}");
+  assert.equal(env.EXCLUDED_FILES, "${{ steps.pr-diff.outputs.excluded_files }}");
+  assert.equal(env.UPDATED_DEPENDENCIES_JSON, "${{ steps.dependabot-metadata.outputs.updated-dependencies-json }}");
+  assert.equal(env.DEPENDENCY_VULNERABILITY_RESULT, "${{ inputs.dependency_vulnerability_result }}");
+  assert.equal(env.DEPENDENCY_MALWARE_RESULT, "${{ inputs.dependency_malware_result }}");
+});
+
 test("passes evaluated per-dependency metadata intact through the workflow collector", async (t) => {
   const root = temporaryDirectory(t);
   const workflow = YAML.parse(fs.readFileSync(path.join(__dirname, "../../workflows/review-code.yml"), "utf8"));
