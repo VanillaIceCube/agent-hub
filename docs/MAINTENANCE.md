@@ -49,7 +49,6 @@ Run [RoboCop’s triage tests](../agents/robo-cop/tests/triage/) for alert group
 
 | Action | What it does |
 | --- | --- |
-| [select-review-revision](../.github/actions/select-review-revision/action.yml) | Verifies and selects the trusted commit before reading evidence or creating reviewer tokens. |
 | [get-pr-diff](../.github/actions/get-pr-diff/action.yml) | Fetches the exact PR base and head without creating a worktree, numbers added lines for review and reports whether the complete source diff fits the budget. |
 | [get-prior-ai-reviews](../.github/actions/get-prior-ai-reviews/action.yml) | Verifies the reviewer's bot identity and collects bounded, attributed PR discussion for that reviewer. |
 | [write-review-context](../.github/actions/write-review-context/action.yml) | Combines evidence, prior discussion and the numbered diff for one reviewer. |

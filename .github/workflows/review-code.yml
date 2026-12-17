@@ -29,18 +29,12 @@ jobs:
     name: Obi-Wan Code-nobi code review
     runs-on: ubuntu-latest
     steps:
-      - name: Check out AgentHub main
+      - name: Check out the workflow implementation
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
         with:
-          repository: VanillaIceCube/agent-hub
-          ref: refs/heads/main
-          fetch-depth: 0
+          repository: ${{ job.workflow_repository }}
+          ref: ${{ job.workflow_sha }}
           persist-credentials: false
-
-      - name: Select the reusable workflow commit from main history
-        uses: ./.github/actions/select-review-revision
-        with:
-          revision: ${{ job.workflow_sha }}
 
       - name: Get pull request diff
         id: pr-diff
