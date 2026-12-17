@@ -2,6 +2,12 @@
 
 All notable changes to this project are documented in this file.
 
+## 2026-12-16
+
+### Changed
+
+- PR reviewers now check out the exact Agent Hub commit selected by GitHub without fetching the full history. Callers continue to use `@main`.
+
 ## 2026-12-15
 
 ### Added

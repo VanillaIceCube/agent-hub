@@ -18,6 +18,23 @@ const script = path.join(actionDir, entry[1]);
 const defaultBudget = Number(action.inputs.max_bytes.default);
 const lockfile = "frontend/package-lock.json";
 
+test("reviewers check out only the workflow implementation before fetching PR objects", () => {
+  for (const persona of ["build", "code", "security"]) {
+    const file = path.join(github, "workflows", `review-${persona}.yml`);
+    const { steps } = YAML.parse(fs.readFileSync(file, "utf8")).jobs.review;
+    const checkouts = steps.filter(step => step.uses?.startsWith("actions/checkout@"));
+    assert.deepEqual(checkouts, [steps[0]]);
+    assert.deepEqual(steps[0].with, {
+      repository: "${{ job.workflow_repository }}",
+      ref: "${{ job.workflow_sha }}",
+      "persist-credentials": false,
+    });
+    assert.equal(steps[1].uses, "./.github/actions/get-pr-diff");
+    assert.equal(steps[1].with.base_sha, "${{ github.event.pull_request.base.sha }}");
+    assert.equal(steps[1].with.head_sha, "${{ github.event.pull_request.head.sha }}");
+  }
+});
+
 function fixture(t) {
   const temp = temporaryDirectory(t);
   const repo = path.join(temp, "repo");
