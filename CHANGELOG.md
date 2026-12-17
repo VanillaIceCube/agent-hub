@@ -4,6 +4,10 @@ All notable changes to this project are documented in this file.
 
 ## 2026-12-16
 
+### Fixed
+
+- Obi-Wan can now review verified Dependabot updates to the frontend npm lockfile even when the source diff is empty.
+
 ### Changed
 
 - PR reviewers now check out the exact Agent Hub commit selected by GitHub without fetching the full history. Callers continue to use `@main`.

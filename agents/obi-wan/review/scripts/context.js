@@ -5,6 +5,7 @@ const { execFileSync, spawn, spawnSync } = require("node:child_process");
 const { once } = require("node:events");
 const fs = require("node:fs");
 const path = require("node:path");
+const getLockfileEvidence = require("./get-lockfile-evidence");
 
 const totalBudget = 180_000;
 const fileBudget = 30_000;
@@ -151,6 +152,11 @@ function appendMajorUpgrade(write, env) {
 
 module.exports = async function writeEvidence(write, env) {
   await appendChangedFiles(write, env);
+  if (env.DEPENDABOT_PR === "true" && env.EXCLUDED_FILES === "frontend/package-lock.json" && env.SOURCE_DIFF_BYTES === "0") {
+    const evidence = getLockfileEvidence(env);
+    write("\n=== VERIFIED DEPENDABOT LOCKFILE UPDATE ===\n");
+    write(JSON.stringify(evidence, null, 2));
+  }
   const apiEvidence = path.join(env.RUNNER_TEMP, "auto-merge-api-evidence.json");
   if (fs.existsSync(apiEvidence)) {
     write("\n=== LIVE GITHUB API CONTRACT EVIDENCE (READ-ONLY WORKFLOW TOKEN) ===\n");

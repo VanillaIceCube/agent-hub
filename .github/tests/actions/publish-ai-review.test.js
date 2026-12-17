@@ -798,6 +798,23 @@ test("requires valid HTTP(S) source strings for an otherwise complete major-upgr
   }
 });
 
+test("a verified lockfile review publishes the chosen verdict on the exact head without promoting comments", async () => {
+  for (const event of ["COMMENT", "APPROVE"]) {
+    const { github, createdReviews } = createGitHubMock({ files: [{ filename: "frontend/package-lock.json" }] });
+    const { core, failures } = createCore();
+    const ctx = context({ number: 505 });
+    ctx.payload.pull_request.user = { login: "dependabot[bot]" };
+    await publishAiReview({
+      publish: true, github, context: ctx, core, personaName: "Obi-Wan Code-nobi",
+      raw: JSON.stringify(review({ event, summary: "The declared semver change matches the lockfile." })),
+    });
+    assert.deepEqual(failures, []);
+    assert.equal(createdReviews.length, 1);
+    assert.equal(createdReviews[0].commit_id, ctx.payload.pull_request.head.sha);
+    assert.equal(createdReviews[0].event, event);
+  }
+});
+
 test("a changed PR head cannot receive an obsolete model verdict", async () => {
   const { github, createdReviews } = createGitHubMock();
   const { core, failures } = createCore();

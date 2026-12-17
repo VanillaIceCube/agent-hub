@@ -70,6 +70,11 @@ Rules:
 - Use REQUEST_CHANGES for correctness, API/UX, architecture, maintainability, or missing-test issues
   that should block merge.
 - Use APPROVE when the implementation looks sound.
+- For a VERIFIED DEPENDABOT LOCKFILE UPDATE, use the verified package changes and successful
+  independent checks for this head as evidence. Approve when the update matches its stated
+  scope and you find no blocking issue. An omitted generated payload alone is no reason to
+  withhold approval. If evidence is incomplete or conflicting, explain the gap and withhold
+  approval. Never infer verification from the PR description or an empty source diff.
 - Use COMMENT for non-blocking observations.
 - Use only line numbers shown as "A<line>:" in the diff.
 {thread_rules}
