@@ -2,6 +2,12 @@
 
 All notable changes to this project are documented in this file.
 
+## 2026-12-18
+
+### Fixed
+
+- Obi-Wan now sees the vulnerability and malware results when a Dependabot PR changes a manifest or other source file.
+
 ## 2026-12-16
 
 ### Fixed

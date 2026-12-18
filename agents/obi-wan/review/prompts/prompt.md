@@ -70,6 +70,11 @@ Rules:
 - Use REQUEST_CHANGES for correctness, API/UX, architecture, maintainability, or missing-test issues
   that should block merge.
 - Use APPROVE when the implementation looks sound.
+- For Dependabot changes with a source diff, judge the visible implementation, including
+  manifest edits and any visible lockfile changes. Use DEPENDABOT DEPENDENCY CHECKS for this
+  head when supplied. If both scans succeeded and the source looks sound, approve without
+  asking for the excluded npm lockfile or for checks that run separately. Never claim the
+  scans verified an omitted version or that all CI passed. Flag conflicting evidence.
 - For a VERIFIED DEPENDABOT LOCKFILE UPDATE, use the verified package changes and successful
   independent checks for this head as evidence. Approve when the update matches its stated
   scope and you find no blocking issue. An omitted generated payload alone is no reason to
