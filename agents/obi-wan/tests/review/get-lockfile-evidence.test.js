@@ -74,10 +74,19 @@ for (const pr of ["fullstack-template #505", "macromapper #624", "mera-mera-no-m
   });
 }
 
-test("mixed changes stay on the normal source review path", async t => {
-  const text = await fixture(t, { source: true }).review({ DEPENDENCY_MALWARE_RESULT: "failure" });
+test("Dependabot source reviews include the current scan results without certifying the lockfile", async t => {
+  const { review, head } = fixture(t, { source: true });
+  const checks = "=== DEPENDABOT DEPENDENCY CHECKS ===\n";
+  const text = await review();
   assert.match(text, /index\.js/);
+  assert.doesNotMatch(text, /sha512-/);
   assert.ok(!text.includes(heading));
+  assert.deepEqual(JSON.parse(text.split(checks)[1]), { head, vulnerability: "success", malware: "success" });
+
+  const failed = await review({ DEPENDENCY_VULNERABILITY_RESULT: "", DEPENDENCY_MALWARE_RESULT: "failure" });
+  assert.deepEqual(JSON.parse(failed.split(checks)[1]), { head, vulnerability: "missing", malware: "failure" });
+  assert.ok(!(await review({ DEPENDABOT_PR: "false" })).includes(checks));
+  assert.ok(!(await review({ DEPENDENCY_VULNERABILITY_RESULT: "", DEPENDENCY_MALWARE_RESULT: "" })).includes(checks));
 });
 
 test("missing evidence and unsuccessful scans block Dependabot lockfile review", async t => {

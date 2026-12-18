@@ -156,6 +156,13 @@ module.exports = async function writeEvidence(write, env) {
     const evidence = getLockfileEvidence(env);
     write("\n=== VERIFIED DEPENDABOT LOCKFILE UPDATE ===\n");
     write(JSON.stringify(evidence, null, 2));
+  } else if (env.DEPENDABOT_PR === "true" && (env.DEPENDENCY_VULNERABILITY_RESULT || env.DEPENDENCY_MALWARE_RESULT)) {
+    write("\n=== DEPENDABOT DEPENDENCY CHECKS ===\n");
+    write(JSON.stringify({
+      head: env.HEAD_SHA,
+      vulnerability: env.DEPENDENCY_VULNERABILITY_RESULT || "missing",
+      malware: env.DEPENDENCY_MALWARE_RESULT || "missing",
+    }, null, 2));
   }
   const apiEvidence = path.join(env.RUNNER_TEMP, "auto-merge-api-evidence.json");
   if (fs.existsSync(apiEvidence)) {
