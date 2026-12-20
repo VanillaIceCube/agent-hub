@@ -14,11 +14,14 @@ All notable changes to this project are documented in this file.
 
 ### Changed
 
+- PR reviews, consultations, issue intake and alert grouping use gh-aw. Rebuild both workflows with `npm run compile:agents --prefix .github`. Infrastructure owns CI validation commands and required result policy.
+- Review the new triage gateway credentials, switches, bot access and OIDC grants before enabling any caller.
 - Obi-Wan, RoboCop and Lint Eastwood share a Codex workflow with separate App identities and a trusted publisher. Callers need new metering credentials and workflow permissions before cutover.
 
 ### Removed
 
-- Retired the PR context writer, prior-review action, direct PR inference client and paired system and task prompts. Alert grouping retains its own client.
+- Issue and alert workflows no longer accept upstream model keys or run direct inference clients.
+- Retired the PR context writer, prior-review action, direct PR inference client and paired system and task prompts.
 
 ## 2026-12-18
 

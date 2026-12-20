@@ -33,12 +33,20 @@ Name a triage entry point for its operation, such as `triage-issue.js` or `sync-
 
 ## 📝 Workflows and prompts
 
-Keep trigger and permission policy in the reusable YAML wrappers. [Codex review](../.github/workflows/codex-review.md) is the single gh-aw source. Its generated [lock](../.github/workflows/codex-review.lock.yml) runs the Codex engine and detector with a metered credential. [Workflow compilation and approval](MAINTENANCE.md#codex-review-operations)
+Agent Hub owns two GitHub Agentic Workflows. [Review](../agents/shared/review/codex-review.md) investigates PRs. [Triage](../agents/shared/triage/codex-triage.md) handles a bounded public issue, an anonymous alert inventory or a specialist consultation. Both use a metered Codex engine with blocking threat detection. The model can submit one candidate. Trusted jobs verify the evidence and identity before using any write token. [Compilation and approval](MAINTENANCE.md#codex-review-operations)
+
+| Owner | Responsibilities |
+| --- | --- |
+| Calling repository | Events, concurrency, required check names, specific inputs, secrets and release decisions |
+| Infrastructure | [Agent Hub checks](https://github.com/VanillaIceCube/infrastructure/blob/main/.github/scripts/check-agent-hub.js), [Required CI policy](https://github.com/VanillaIceCube/infrastructure/blob/main/.github/scripts/require-ci.js), scanners, board intake, Dependabot and deployments |
+| Agent Hub | gh-aw Markdown and executable locks, persona instructions, metering, evidence tools, GitHub comment coordination and trusted App publication |
+
+A reusable workflow runs in its caller’s context. Keep the small caller jobs for stable check names. Only Agent Hub compiles gh-aw. New permissions and secrets must be reviewed through every level of the call chain. [GitHub’s workflow reuse rules](https://docs.github.com/en/actions/reference/workflows-and-actions/reusing-workflow-configurations)
 
 | Change | Where to put it |
 | --- | --- |
 | Reviewer instructions and expected verdict | Edit `review/prompts/codex.md` under each agent and the [common output contract](../agents/shared/review/prompts/codex.md). |
-| Shared review instructions | All reviewers receive the [thread](../agents/shared/review/prompts/thread-rules.md) and [gateway](../agents/shared/review/prompts/gateway-rules.md) rules. The [MCP definitions](../.github/review-tools.md) expose only evidence and draft submission. |
+| Shared review instructions | All reviewers receive the [thread](../agents/shared/review/prompts/thread-rules.md) and [gateway](../agents/shared/review/prompts/gateway-rules.md) rules. The [MCP definitions](../agents/shared/review/review-tools.md) expose only evidence and draft submission. |
 | Alert triage | [RoboCop](../agents/robo-cop/README.md#alert-triage) groups alerts, maintains tickets and matches sisters across repositories. [triage-security.yml](../.github/workflows/triage-security.yml) selects the feed and supplies read and publication tokens. |
 | GitHub issue intake | [Clerk Kent](../agents/clerk-kent/README.md#issue-triage) classifies one eligible issue at a time. The [classifier](../agents/clerk-kent/triage/scripts/classify-issue.js) builds the task from structured JSON and [system instructions](../agents/clerk-kent/triage/prompts/system.md). Infrastructure manages the board and calls the workflow. [Activation and recovery](SETUP.md#github-issue-intake) |
 | When AgentHub runs a feed or its own CI | `alert-codeql.yml`, `alert-malware.yml` and `alert-vulnerability.yml` supply this repo’s schedules and manual entry points. `ci-orchestrator.yml` runs this repo’s checks and collects their results. `ci-auto-merge.yml` calls Infrastructure’s Dependabot policy. Another repository changes its schedule or publication setting in its own caller. |
@@ -56,10 +64,9 @@ Create a lowercase, hyphenated folder in [.github/actions/](../.github/actions/)
 | Action directory | Implementation responsibility |
 | --- | --- |
 | [.github/actions/get-pr-diff/](../.github/actions/get-pr-diff/) | Fetch the exact Git objects and report the diff size and budget. The [diff reader](../agents/shared/review/scripts/diff.js) selects and numbers the lines reviewers see. |
-| [.github/actions/request-ai-response/](../.github/actions/request-ai-response/) | Group security alerts using [RoboCop’s triage client](../agents/robo-cop/triage/scripts/request.js). |
 | [.github/actions/publish-ai-review/](../.github/actions/publish-ai-review/) | Check the current head and reviewer identity, then preview or publish the [verdict](../agents/shared/review/scripts/verdict.js). RoboCop approvals require [verified CodeQL evidence](MAINTENANCE.md#codeql-evidence). [Thread reconciliation](../agents/shared/review/scripts/threads.js) checks the evidence before resolving a finding. |
 | [.github/actions/triage-issues/](../.github/actions/triage-issues/) | Check the event first, then give Clerk Kent scoped access for one issue. Octokit signs requests and reuses tokens within each attempt. |
-| [.github/actions/track-security-alerts/](../.github/actions/track-security-alerts/) | Pass runner inputs and outputs between [RoboCop](../agents/robo-cop/triage/) and the model request. [Matching and recovery](MAINTENANCE.md#alert-tickets-and-recovery) |
+| [.github/actions/track-security-alerts/](../.github/actions/track-security-alerts/) | Pass runner inputs and outputs between [RoboCop](../agents/robo-cop/triage/) and the validated gh-aw decision. [Matching and recovery](MAINTENANCE.md#alert-tickets-and-recovery) |
 
 <a id="workflow-scripts-and-tests"></a>
 
