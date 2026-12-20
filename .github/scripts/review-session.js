@@ -2,11 +2,11 @@
 
 const fs = require("node:fs");
 const { host, digest, gateway } = require("./metering");
-const { writeTask, readDecision } = require("./triage-task");
+const { readDecision } = require("./triage-task");
 const { identity } = require("../../agents/shared/review/scripts/discussion");
 const { validateTarget } = require("./prepare-review");
 const { validate } = require("./submit-review");
-const { handoff, respond, humanQuestion, reply } = require("./review-comments");
+const { respond, humanQuestion, reply } = require("./review-comments");
 
 async function begin(env) {
   const { target, mode, role, question } = JSON.parse(fs.readFileSync("snapshot.json"));
@@ -64,7 +64,7 @@ function restore(context) {
 }
 
 function nativeReview(draft) {
-  const { question, head, missing, findings, ...review } = draft;
+  const { questions, head, missing, findings, ...review } = draft;
   review.comments = findings.map(({ path, line, severity, body, evidence, action }) => ({
     path, line, body: "[" + severity + "] " + body + "\n\n" + evidence + "\n\n" + action,
   }));
@@ -76,7 +76,7 @@ function nativeReview(draft) {
   return review;
 }
 
-async function finalize({ github, context, core }, env) {
+async function loadReview({ github, context, core }, env) {
   const session = JSON.parse(env.SESSION);
   const { mode, head, base, bot, implementation } = session;
   const role = env.ROLE;
@@ -112,21 +112,23 @@ async function finalize({ github, context, core }, env) {
   const meter = (action, value) => gateway(env, action, value);
   const channel = { github, repo: context.repo, role, pull, current, meter, digest, deadline };
   const collaboration = mode === "standard" && publish && env.COLLABORATION === "true";
-  if (env.HANDOFF === "true") {
-    if (!collaboration) throw new Error("Unauthorized handoff");
-    const task = await handoff(channel, draft);
-    if (task) writeTask({ ...env, IMPLEMENTATION: implementation }, task);
-    return;
-  }
+  const answers = collaboration && env.TASK_DIGEST ? readDecision({ ...env, IMPLEMENTATION: implementation }, "answers") : null;
+  return { session, publish, channel, draft, collaboration, answers, reads: result.reads };
+}
+
+async function finalize(runtime, env) {
+  const { core } = runtime;
+  const { session, publish, channel, draft, collaboration, answers, reads } = await loadReview(runtime, env);
+  const { role, meter, current } = channel;
+  const { mode, head } = session;
   if (collaboration) {
-    const answers = env.TASK_DIGEST ? readDecision({ ...env, IMPLEMENTATION: implementation }, "answers") : null;
     await respond(channel, draft, answers);
-  } else if (draft.question?.material) {
-    draft.missing.push(draft.question.text);
+  } else {
+    for (const q of draft.questions || []) if (q.material) draft.missing.push(q.text);
   }
   const usage = await meter("finish");
   if (!Number.isSafeInteger(usage.calls) || usage.calls < 1 || usage.calls > 12) throw new Error("Accounting missing");
-  core.info(JSON.stringify({ role, head, calls: usage.calls, reservedMicroUSD: usage.reservedMicroUSD, reads: result.reads }));
+  core.info(JSON.stringify({ role, head, calls: usage.calls, reservedMicroUSD: usage.reservedMicroUSD, reads }));
   await current();
   if (mode === "reply") {
     if (!publish || env.REPLIES !== "true" || draft.missing.length) throw new Error("Reply unavailable");
@@ -142,4 +144,4 @@ if (require.main === module) begin(process.env).catch(error => {
   process.exitCode = 1;
 });
 
-module.exports = { resolve, restore, begin, finalize, nativeReview };
+module.exports = { resolve, restore, begin, loadReview, finalize, nativeReview };

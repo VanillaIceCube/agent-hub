@@ -34,3 +34,11 @@ test("reader must cover every required page and may save only one draft", t => {
   submit(root, JSON.stringify(clean));
   assert.throws(() => submit(root, JSON.stringify(clean)), /EEXIST/);
 });
+
+test("initial questions require locations and another reviewer", () => {
+  const q = { kind: "ask", to: "code", path: "index.js", line: 10, text: "Where is the guard?", material: true };
+  validate({ ...clean, questions: [q] }, session);
+  for (const questions of [[{ ...q, to: "security" }], [{ ...q, line: 0 }], Array(11).fill(q), null]) {
+    assert.throws(() => validate({ ...clean, questions }, session));
+  }
+});

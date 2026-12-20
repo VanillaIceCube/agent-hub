@@ -15,6 +15,10 @@ test("the compiled triage worker only accepts metered workflow calls and returns
   assert.match(raw, /GH_AW_DETECTION_CONTINUE_ON_ERROR: "false"/);
   assert.match(raw, /node .github\/scripts\/triage-task.js verify/);
   assert.match(raw, /Call read-task first/);
+  assert.equal(lock.on.workflow_call.inputs.suffix.default, "");
+  for (const direction of ["input", "output"]) {
+    assert.ok(raw.includes("triage-" + direction + "-${{ inputs.role }}-${{ github.run_attempt }}${{ inputs.suffix }}"));
+  }
   assert.ok(raw.includes('GH_AW_ALLOWED_BOTS: "dependabot[bot],clerk-kent-bookkeeper[bot]"'));
   assert.doesNotMatch(raw, /PRIVATE_KEY|PROJECT_TOKEN|_OPENAI_API_KEY|#runtime-import/);
   const manifest = JSON.parse(raw.match(/^# gh-aw-manifest: (.+)$/m)[1]);

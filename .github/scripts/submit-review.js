@@ -15,21 +15,26 @@ function location(value) {
     Number.isSafeInteger(value.line) && value.line > 0;
 }
 
+function validQuestion(q, role) {
+  return q && ["ask", "defer"].includes(q.kind) && ["code", "build", "security"].includes(q.to) &&
+    q.to !== role && sentence(q.text) && typeof q.material === "boolean";
+}
+
 function validate(draft, { role, head, approve, major, question }) {
   const { reviewer } = taskFor(role);
   if (!draft || draft.head !== head || !sentence(draft.summary) ||
       Buffer.byteLength(JSON.stringify(draft)) > 32000 ||
       Object.keys(draft).some(key => !["head", "event", "summary", "findings", "evidence", "actions",
-        "missing", "question", "reconciliations", "major_upgrade_brief"].includes(key)) ||
+        "missing", "questions", "reconciliations", "major_upgrade_brief"].includes(key)) ||
       ![draft.actions, draft.evidence, draft.missing].every(a => Array.isArray(a) && a.length <= 20 && a.every(sentence)) ||
       !Array.isArray(draft.findings) || draft.findings.length > 15 ||
       !draft.findings.every(f => f && location(f) && ["high", "medium", "low"].includes(f.severity) &&
         [f.body, f.evidence, f.action].every(sentence))) throw new Error("Malformed review");
-  const q = draft.question;
-  if (q && (!["ask", "defer"].includes(q.kind) || !["code", "build", "security"].includes(q.to) ||
-      q.to === role || !location(q) || !sentence(q.text) || typeof q.material !== "boolean")) throw new Error("Invalid handoff");
+  const { questions = [] } = draft;
+  if (!Array.isArray(questions) || questions.length > 10 ||
+      questions.some(q => !validQuestion(q, role) || !location(q))) throw new Error("Invalid handoff");
   const { event, missing, findings } = draft;
-  if (question && (event !== "COMMENT" || q || findings.length || draft.reconciliations)) throw new Error("Invalid reply");
+  if (question && (event !== "COMMENT" || questions.length || findings.length || draft.reconciliations)) throw new Error("Invalid reply");
   if (event === "APPROVE" && (!approve || findings.length || missing.length)) throw new Error("Approval withheld");
   if ((!draft.evidence.length && !missing.length) || (missing.length && event !== "COMMENT") ||
       (event === "REQUEST_CHANGES" && !findings.length)) throw new Error("Missing evidence or findings");
@@ -72,4 +77,4 @@ if (require.main === module) {
   }
 }
 
-module.exports = { coverage, sentence, submit, validate };
+module.exports = { coverage, sentence, submit, validate, validQuestion };

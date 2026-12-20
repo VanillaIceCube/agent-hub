@@ -76,3 +76,15 @@ test("specialists answer only the bounded set of questions in order", () => {
     assert.throws(() => decision(task, invalid));
   }
 });
+
+test("specialists may clarify or delegate once per answer before the last round", () => {
+  const task = { role: "security", evidence: { turn: 2, questions: Array(10).fill("What is checked?") } };
+  const followup = { kind: "ask", to: "code", material: true, text: "Where is the check?" };
+  const answers = Array(10).fill({ decision: "unknown", text: "No guard visible.", followup });
+  assert.deepEqual(decision(task, answers), answers);
+  for (const invalid of [{ to: "security" }, { kind: "restart" }, { path: "x" }, { text: "<!-- marker -->" }]) {
+    assert.throws(() => decision(task, answers.map(a => ({ ...a, followup: { ...followup, ...invalid } }))));
+  }
+  task.evidence.turn = 3;
+  assert.throws(() => decision(task, answers));
+});

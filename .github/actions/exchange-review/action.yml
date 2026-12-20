@@ -1,0 +1,94 @@
+name: Exchange review comments
+description: Publish verified replies and prepare one targeted specialist batch.
+inputs:
+  role:
+    description: Reviewer role
+    required: true
+  session:
+    description: Trusted review session
+    required: true
+  app:
+    description: Reviewer App ID
+    required: true
+  implementation:
+    description: Agent Hub workflow revision
+    required: true
+  gateway:
+    description: Metering host
+    required: true
+  private_key:
+    description: Reviewer App private key
+    required: true
+  review_key:
+    description: Reviewer gateway key
+    required: true
+  round:
+    description: Current discussion round
+    required: true
+  previous:
+    description: Previous round number
+    required: false
+  digest:
+    description: Previous task digest
+    required: false
+outputs:
+  digest:
+    description: Reserved batch digest
+    value: ${{ steps.exchange.outputs.digest }}
+  active:
+    description: Another round is needed
+    value: ${{ steps.exchange.outputs.active }}
+runs:
+  using: composite
+  steps:
+    - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+      with:
+        name: review-output-${{ inputs.role }}-${{ github.run_attempt }}
+        path: candidate
+    - name: Load previous questions
+      if: inputs.digest != ''
+      uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+      with:
+        name: triage-input-${{ inputs.role }}-${{ github.run_attempt }}-r${{ inputs.previous }}
+        path: evidence
+    - name: Load previous answers
+      if: inputs.digest != ''
+      uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+      with:
+        name: triage-output-${{ inputs.role }}-${{ github.run_attempt }}-r${{ inputs.previous }}
+        path: answers
+    - id: writer
+      uses: actions/create-github-app-token@f418cff399f7aef4c2f0ad47e25ca7a6abbdd6fc # v3.4.0
+      with:
+        app-id: ${{ inputs.app }}
+        private-key: ${{ inputs.private_key }}
+        owner: ${{ github.repository_owner }}
+        repositories: ${{ github.event.repository.name }}
+        permission-contents: read
+        permission-pull-requests: write
+    - name: Verify draft, publish replies and collect this round's questions
+      id: exchange
+      uses: actions/github-script@3a2844b7e9c422d3c10d287c895573f7108da1b3 # v9.0.0
+      env:
+        ROLE: ${{ inputs.role }}
+        WORKFLOW_SHA: ${{ inputs.implementation }}
+        SESSION: ${{ inputs.session }}
+        REVIEW_GATEWAY_HOST: ${{ inputs.gateway }}
+        REVIEW_KEY: ${{ inputs.review_key }}
+        PUBLISH: "true"
+        COLLABORATION: "true"
+        ROUND: ${{ inputs.round }}
+        TASK_DIGEST: ${{ inputs.digest }}
+        APP_SLUG: ${{ steps.writer.outputs.app-slug }}
+      with:
+        github-token: ${{ steps.writer.outputs.token }}
+        script: |
+          const { exchange } = require(process.env.GITHUB_WORKSPACE + "/.github/actions/exchange-review/exchange-review.js");
+          await exchange({ github, context, core }, process.env)
+    - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+      if: steps.exchange.outputs.digest != ''
+      with:
+        name: triage-input-${{ inputs.role }}-${{ github.run_attempt }}-r${{ inputs.round }}
+        path: task.json
+        retention-days: 1
+        if-no-files-found: error

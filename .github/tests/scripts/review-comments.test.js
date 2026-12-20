@@ -8,19 +8,19 @@ const pull = { number: 15, issue_url: "issue", head: { sha: "c".repeat(40) } };
 
 test("an early specialist picks up a late question once and verifies its GitHub identity", async () => {
   const body = "ask " + pull.head.sha + " — Is access checked?";
-  const slot = { kind: "ask", key: "key", role: "code", target: "security", comment: 11, digest: digest(body) };
+  const slot = { turn: 3, kind: "ask", key: "key", role: "code", target: "security", comment: 11, digest: digest(body) };
   let polls = 0, consultations = 0, posted = 0;
   const comment = { id: 11, user: { type: "Bot" }, performed_via_github_app: { id: 4276219 },
     issue_url: "issue", created_at: "then", updated_at: "then", html_url: "question", body };
   const channel = {
-    pull, role: "security", deadline: Date.now() + 180000, current: async () => pull,
+    pull, turn: 3, role: "security", deadline: Date.now() + 180000, current: async () => pull,
     github: { rest: { issues: { getComment: async () => ({ data: comment }), createComment: async input => {
       posted++;
       assert.match(input.body, /auth.js/);
       return { data: { id: 12, body: input.body, performed_via_github_app: { id: 4271112 } } };
     } } } }, digest,
     meter: async action => {
-      if (action === "ready") return ++polls === 1 ? { ready: 1, slots: [] } : { ready: 3, slots: [slot] };
+      if (action === "ready" || action === "discussion") return ++polls === 1 ? { ready: 1, slots: [] } : { ready: 3, slots: [slot] };
       if (action === "consultation") {
         consultations++;
         return { granted: true };
@@ -28,11 +28,11 @@ test("an early specialist picks up a late question once and verifies its GitHub 
     },
   };
   const draft = { evidence: ["auth.js L42"], missing: [], findings: [] };
-  const evidence = await handoff(channel, draft, async () => {});
+  const { task: evidence } = await handoff(channel, draft, async () => {});
   assert.deepEqual(evidence.questions, [body]);
   assert.equal(posted, 0);
   const plan = [{ decision: "clear", text: "auth.js L42 checks it" }];
-  await respond(channel, draft, { evidence, plan });
+  await respond({ ...channel, deadline: 0 }, draft, { evidence, plan });
   assert.equal(consultations, 1);
   assert.equal(posted, 1);
   assert.ok(polls >= 3);
@@ -60,8 +60,8 @@ test("explicit human questions require live permission, original text and target
 });
 
 test("missing specialist withholds a material decision and never starts a fresh review", async () => {
-  const draft = { missing: [], question: { material: true, text: "Is this guarded?", to: "security" } };
-  const channel = { digest, pull, current: async () => pull, role: "code", deadline: 100,
+  const draft = { missing: [], questions: [{ material: true, text: "Is this guarded?", to: "security" }] };
+  const channel = { digest, pull, turn: 1, current: async () => pull, role: "code", deadline: 100,
     github: { rest: { issues: { createComment: async ({ body }) => ({ data: { id: 3, body, performed_via_github_app: { id: 4276219 } } }) } } },
     meter: async () => ({ ready: 1, slots: [] }) };
   await handoff(channel, draft, assert.fail);
@@ -69,16 +69,76 @@ test("missing specialist withholds a material decision and never starts a fresh 
   assert.equal(draft.missing.length, 1);
 });
 
-test("readiness and answer polling share at most two minutes of wait time", async () => {
+test("readiness and final answer polling respect the remaining review deadline", async () => {
   let clock = 0;
-  const channel = { digest, role: "code", deadline: 600000, pull, current: async () => pull,
-    meter: async () => ({ ready: 1, slots: [] }) };
+  const channel = { digest, turn: 1, role: "code", deadline: 170000, pull, current: async () => pull,
+    meter: async () => ({ ready: 1, slots: [{ kind: "ask", role: "build", target: "security", turn: 1 }] }) };
   const sleep = async ms => { clock += ms; };
   const now = () => clock;
   await handoff(channel, { missing: [] }, sleep, now);
-  assert.equal(clock, 45000);
-  const draft = { question: { text: "Is access checked?", to: "security", material: true }, missing: [] };
-  await respond(channel, draft, null, sleep, now);
   assert.equal(clock, 120000);
+  const draft = { questions: [{ text: "Is access checked?", to: "security", material: true }], missing: [] };
+  channel.meter = async () => ({ slots: clock < 155000 ? [{ kind: "ask", key: "pending" }] : [] });
+  await respond(channel, draft, null, sleep, now);
+  assert.equal(clock, 155000);
   assert.equal(draft.missing.length, 1);
+});
+
+test("three concurrent reviewers follow a question through GitHub and stop after round three", async t => {
+  const { control, openLedger } = require("../../scripts/review-gateway");
+  const { taskFor } = require("../../scripts/reviewers");
+  const db = openLedger(":memory:");
+  t.after(() => db.close());
+  const target = { repository: "VanillaIceCube/agent-hub", id: 1474964210, base: "a".repeat(40),
+    head: pull.head.sha, pr: pull.number, run: 82, attempt: 1 };
+  const deadline = Date.now() + 600000;
+  const policy = { enabled: true, expires: deadline, repositories: [target.repository], modes: ["standard"], standard: {} };
+  const comments = [];
+  const roles = ["code", "security", "build"];
+  const drafts = roles.map(() => ({ missing: [], findings: [], event: "APPROVE", evidence: ["file.js L10"] }));
+  drafts[0].questions = [{ kind: "defer", to: "security", material: true, path: "file.js", line: 10,
+    text: "Is access checked?" }];
+  const channels = roles.map(role => {
+    const meter = (action, data = {}) => control(db, policy, role + ".82.1", role, action, data);
+    meter("begin", { mode: "standard", role, started: Date.now(), target, run: 82, attempt: 1 });
+    const github = { rest: { issues: {
+      getComment: async ({ comment_id }) => ({ data: comments[comment_id - 1] }),
+      createComment: async ({ body }) => {
+        const id = comments.length + 1;
+        const data = { body, id, html_url: "url/" + id, user: { type: "Bot" },
+          issue_url: pull.issue_url, performed_via_github_app: { id: taskFor(role).app },
+          created_at: "now", updated_at: "now" };
+        comments.push(data);
+        return { data };
+      },
+    } } };
+    return { role, meter, github, pull, current: async () => pull, deadline, digest };
+  });
+  let ticks = 0;
+  const sleep = async () => {
+    assert.ok(++ticks < 100, "discussion did not converge");
+    await new Promise(resolve => setImmediate(resolve));
+  };
+  const answers = [];
+  for (const turn of [1, 2, 3]) {
+    const results = await Promise.all(channels.map((channel, i) =>
+      handoff({ ...channel, turn, answers: answers[i] }, drafts[i], sleep)));
+    assert.ok(results.every(r => r.active === (turn < 3)));
+    const index = turn % 3;
+    assert.equal(results.filter(r => r.task).length, 1);
+    const evidence = results[index].task;
+    assert.equal(evidence.history[0].length, (turn - 1) * 2);
+    const plan = [{ decision: "clear", text: "Checked file.js at line 10." }];
+    if (turn < 3) plan[0].followup = { kind: turn === 1 ? "defer" : "ask", to: roles[(index + 1) % 3],
+      text: turn === 1 ? "Is the guard built?" : "Which entrypoint uses it?", material: true };
+    answers.fill(null);
+    answers[index] = { evidence, plan };
+  }
+  await Promise.all(channels.map((channel, i) => respond(channel, drafts[i], answers[i], sleep)));
+  assert.equal(comments.length, 6);
+  assert.equal(db.prepare("SELECT COUNT(*) AS n FROM slots WHERE kind='consult'").get().n, 3);
+  for (const draft of drafts) {
+    assert.deepEqual(draft.missing, []);
+    assert.equal(draft.evidence.length, 2);
+  }
 });

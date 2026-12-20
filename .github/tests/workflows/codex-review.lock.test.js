@@ -46,6 +46,10 @@ test("one publisher per reviewer behind evidence and draft success", () => {
     assert.match(jobs.handoff.if, /inputs.publish && vars.CODEX_COLLABORATION_ENABLED/);
     assert.equal(jobs.handoff.with.role, role);
     assert.equal(jobs.handoff.secrets.REVIEW_KEY, jobs.draft.secrets.REVIEW_KEY);
+    for (const direction of ["input", "output"]) {
+      assert.ok(jobs.review.steps.some(step => step.with?.name ===
+        "triage-" + direction + "-" + role + "-${{ github.run_attempt }}-r3"));
+    }
     const publishers = jobs.review.steps.filter(step => step.uses === "./.github/actions/publish-ai-review");
     assert.equal(publishers.length, 1);
     assert.equal(publishers[0].with.evidence_token, "${{ github.token }}");

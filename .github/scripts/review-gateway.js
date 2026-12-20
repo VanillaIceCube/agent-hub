@@ -20,6 +20,7 @@ function openLedger(path) {
   db.exec('CREATE TABLE IF NOT EXISTS sessions (id TEXT PRIMARY KEY, role TEXT, scope TEXT, mode TEXT, start INTEGER, closed INTEGER DEFAULT 0, ready INTEGER DEFAULT 0)');
   db.exec('CREATE TABLE IF NOT EXISTS calls (session TEXT, stamp INTEGER, cost INTEGER, usage TEXT, fingerprint TEXT, UNIQUE(session, fingerprint))');
   db.exec('CREATE TABLE IF NOT EXISTS slots (scope TEXT, kind TEXT, key TEXT, role TEXT, target TEXT, comment INTEGER, digest TEXT, PRIMARY KEY(scope,kind,key))');
+  db.exec('CREATE TABLE IF NOT EXISTS threads (scope TEXT, key TEXT, batch TEXT, turn INTEGER, parent TEXT, transfer INTEGER, material INTEGER, location TEXT, PRIMARY KEY(scope,key), UNIQUE(scope,parent))');
   return db;
 }
 
@@ -88,22 +89,49 @@ function control(db, policy, id, role, action, data, now = Date.now()) {
       return { calls: usage.count, reservedMicroUSD: usage.total, elapsedMs: now - session.start };
     }
     check(mode === "standard" || mode === "reply");
+    // Readiness and delivery belong to this attempt. Reservations survive reruns on the same head.
+    const batch = id.slice(role.length);
+    const count = kind => one("SELECT COUNT(*) AS n FROM slots WHERE scope=? AND kind=?", scope, kind).n;
+    const messages = () => db.prepare(`SELECT s.*, t.turn, t.parent, t.transfer, t.material, t.location
+      FROM slots s JOIN threads t USING(scope,key)
+      WHERE s.scope=? AND t.batch=? AND s.kind IN ('ask','answer') AND s.comment IS NOT NULL`).all(scope, batch);
+    const consultation = role + batch + "." + session.ready;
     if (action === "consultation") {
-      check(mode === "standard" && session.ready &&
-        one("SELECT 1 FROM slots WHERE scope=? AND kind='ask' AND target=? AND comment IS NOT NULL", scope, role));
-      const result = run("INSERT OR IGNORE INTO slots(scope,kind,key,role) VALUES(?,'consult','round',?)", scope, role);
+      check(mode === "standard" && session.ready && messages().some(s =>
+        s.kind === "ask" && s.target === role && s.turn === session.ready));
+      if (count("consult") >= 6) return { granted: false };
+      const result = run("INSERT OR IGNORE INTO slots(scope,kind,key,role) VALUES(?,'consult',?,?)", scope, consultation, role);
       return { granted: result.changes === 1 };
     }
     if (action === "claim") {
       const { kind, key, to } = data;
       check(["ask", "answer", "reply"].includes(kind) && /^[a-f0-9]{64}$/.test(key));
       check((mode === "reply") === (kind === "reply"));
-      check(one("SELECT COUNT(*) AS n FROM slots WHERE scope=? AND kind=?", scope, kind).n < 2);
+      check(count(kind) < (kind === "reply" ? 2 : 10));
       if (kind === "ask") {
-        check(!session.ready && reviewers.includes(to) && to !== role);
-        check(!one("SELECT 1 FROM slots WHERE scope=? AND kind='ask' AND (role=? OR target=? OR role=?)", scope, role, role, to));
+        const { turn, parent, transfer, material, location } = data;
+        check(turn === session.ready + 1 && turn <= 3 && reviewers.includes(to) && to !== role &&
+          typeof transfer === "boolean" && typeof material === "boolean" && /^[a-f0-9]{64}$/.test(location));
+        // Only rounds with a question consume the shared allowance, including on a new attempt.
+        check(one("SELECT 1 FROM threads WHERE scope=? AND batch=? AND turn=?", scope, batch, turn) ||
+          one("SELECT COUNT(*) AS n FROM (SELECT DISTINCT batch,turn FROM threads WHERE scope=?)", scope).n < 3);
+        if (turn === 1) check(parent === null);
+        else check(messages().some(s => s.kind === "answer" && s.key === parent && s.role === role &&
+          s.turn === turn - 1 && s.location === location));
+        if (transfer) {
+          // A clarification may go back to its author. Ownership cannot circle back.
+          check(!one(`WITH RECURSIVE chain(person) AS (
+            SELECT ? UNION SELECT s.target FROM slots s JOIN threads t USING(scope,key)
+            JOIN chain c ON s.role=c.person WHERE s.scope=? AND s.kind='ask' AND t.transfer=1
+          ) SELECT 1 FROM chain WHERE person=?`, to, scope, role));
+        }
+        run("INSERT INTO threads(scope,key,batch,turn,parent,transfer,material,location) VALUES(?,?,?,?,?,?,?,?)",
+          scope, key, batch, turn, parent, Number(transfer), Number(material), location);
       }
-      if (kind === "answer") check(one("SELECT 1 FROM slots WHERE scope=? AND kind='ask' AND key=? AND target=? AND comment IS NOT NULL", scope, key, role));
+      if (kind === "answer") {
+        check(one("SELECT 1 FROM slots WHERE scope=? AND kind='consult' AND key=?", scope, consultation) &&
+          messages().some(s => s.kind === "ask" && s.key === key && s.target === role && s.turn === session.ready));
+      }
       run("INSERT INTO slots(scope,kind,key,role,target) VALUES(?,?,?,?,?)", scope, kind, key, role, to || null);
       return { granted: true };
     }
@@ -113,11 +141,15 @@ function control(db, policy, id, role, action, data, now = Date.now()) {
         data.comment, data.digest, scope, data.kind, data.key, role).changes === 1);
       return {};
     }
-    check(action === "ready" && mode === "standard");
-    run("UPDATE sessions SET ready=1 WHERE id=?", id);
+    check(mode === "standard");
+    if (action === "discussion") return { slots: messages() };
+    const { turn } = data;
+    check(action === "ready" && positive(turn) && turn <= 3 && (turn === session.ready || turn === session.ready + 1));
+    run("UPDATE sessions SET ready=? WHERE id=?", turn, id);
     return {
-      ready: one("SELECT COUNT(DISTINCT role) AS n FROM sessions WHERE scope=? AND ready=1 AND start>?", scope, now - 600000).n,
-      slots: db.prepare("SELECT * FROM slots WHERE scope=? AND kind IN ('ask','answer') AND comment IS NOT NULL").all(scope),
+      ready: one("SELECT COUNT(*) AS n FROM sessions WHERE scope=? AND mode='standard' AND id=role || ? AND ready>=? AND start>?",
+        scope, batch, turn, now - 600000).n,
+      slots: messages(),
     };
   });
 }
@@ -182,7 +214,7 @@ function gateway(db, policy) {
       }
       const data = JSON.parse(Buffer.concat(parts).toString("utf8"));
       const action = req.url.slice(1);
-      if (["begin", "claim", "record", "ready", "consultation", "finish"].includes(action)) {
+      if (["begin", "claim", "record", "ready", "discussion", "consultation", "finish"].includes(action)) {
         const result = control(db, policy, id, role, action, data);
         res.writeHead(200, { "content-type": "application/json" }).end(JSON.stringify(result));
         return;
