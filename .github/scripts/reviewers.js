@@ -1,25 +1,27 @@
 "use strict";
 
 const tasks = new Map([
-  ["code-review-context.txt", {
+  ["code", {
+    app: 4276219,
     directory: "obi-wan/review",
     workflow: "AI Code Review",
     job: "Obi-Wan Code-nobi code review",
     reviewer: require("../../agents/obi-wan/review/scripts/reviewer"),
   }],
-  ["build-review-context.txt", {
+  ["build", {
+    app: 4271110,
     directory: "lint-eastwood/review",
     workflow: "AI Build Sheriff Review",
     job: "Lint Eastwood build sheriff review",
     reviewer: require("../../agents/lint-eastwood/review/scripts/reviewer"),
   }],
-  ["security-review-context.txt", {
+  ["security", {
+    app: 4271112,
     directory: "robo-cop/review",
     workflow: "AI Security Review",
     job: "RoboCop security review",
     reviewer: require("../../agents/robo-cop/review/scripts/reviewer"),
   }],
-  ["security-alerts.json", { directory: "robo-cop/triage" }],
 ]);
 
 // GitHub can report a standalone job or a reusable workflow's full check name.
@@ -28,9 +30,9 @@ for (const { reviewer, workflow, job } of tasks.values()) {
   if (reviewer) reviewChecks[reviewer.name] = [job, `${workflow} / ${job}`];
 }
 
-function taskFor(filename) {
-  const task = tasks.get(filename);
-  if (!task) throw new Error("Unexpected reviewer context path");
+function taskFor(role) {
+  const task = tasks.get(role);
+  if (!task) throw new Error("Expected a PR reviewer");
   return task;
 }
 

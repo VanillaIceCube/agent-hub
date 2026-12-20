@@ -3,9 +3,8 @@
 const fs = require("node:fs");
 const path = require("node:path");
 const { randomUUID } = require("node:crypto");
-const { taskFor } = require("../../scripts/reviewers");
 const { requestResponse } = require("../../../agents/shared/core/scripts/openai");
-const { readPrompts, payload, decodeResponse, metrics } = require("../../../agents/shared/review/scripts/request");
+const { readPrompts, payload, decodeResponse, metrics } = require("../../../agents/robo-cop/triage/scripts/request");
 
 function writeContent(content, env, unavailable) {
   const delimiter = `OPENAI_CONTENT_${randomUUID()}`;
@@ -17,10 +16,10 @@ function writeContent(content, env, unavailable) {
   }
 }
 
-async function readReviewContext(env) {
+async function readAlerts(env) {
   const name = path.basename(env.DIFF_PATH);
-  if (env.DIFF_PATH !== path.join(env.RUNNER_TEMP, name)) throw new Error("Unexpected reviewer context path");
-  const { instructions, prefix } = readPrompts(taskFor(name).directory, env.GITHUB_REPOSITORY);
+  if (name !== "security-alerts.json" || env.DIFF_PATH !== path.join(env.RUNNER_TEMP, name)) throw new Error("Unexpected alert evidence path");
+  const { instructions, prefix } = readPrompts();
   const { O_RDONLY, O_NOFOLLOW, O_NONBLOCK } = fs.constants;
   const file = await fs.promises.open(env.DIFF_PATH, O_RDONLY | O_NOFOLLOW | O_NONBLOCK);
   try {
@@ -38,7 +37,7 @@ async function run(env, send = requestResponse) {
     writeContent(`Missing secret(s): ${missing.join(" ")}.`, env, true);
     return;
   }
-  const prompt = await readReviewContext(env);
+  const prompt = await readAlerts(env);
   const body = payload(env, prompt);
   const start = Date.now();
   let result;

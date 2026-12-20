@@ -1,5 +1,5 @@
 name: Request AI Response
-description: Call OpenAI Responses API with the agent's instructions and review context.
+description: Draft remediation issues from RoboCop security alerts.
 inputs:
   api_key:
     description: OpenAI API key.
@@ -8,7 +8,7 @@ inputs:
     description: OpenAI project ID.
     required: true
   diff_path:
-    description: Path to the diff file to append to the prompt.
+    description: Path to the alert data to append to the prompt.
     required: true
   model:
     description: OpenAI model name.
@@ -19,10 +19,6 @@ inputs:
   max_output_tokens:
     description: Maximum combined reasoning and visible output token budget.
     required: false
-  enable_web_search:
-    description: Allow the model to search the public web for current primary-source evidence.
-    required: false
-    default: "false"
 outputs:
   content:
     description: Assistant response content.
@@ -38,6 +34,5 @@ runs:
         REASONING_EFFORT: ${{ inputs.reasoning_effort }}
         MODEL: ${{ inputs.model }}
         MAX_OUTPUT_TOKENS: ${{ inputs.max_output_tokens }}
-        ENABLE_WEB_SEARCH: ${{ inputs.enable_web_search }}
         DIFF_PATH: ${{ inputs.diff_path }}
       run: node "$GITHUB_ACTION_PATH/request-ai-response.js"

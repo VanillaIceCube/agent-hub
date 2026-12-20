@@ -1,6 +1,12 @@
 name: Publish AI Review
 description: Publish a native PR review with valid inline placement and duplicate suppression.
 inputs:
+  pr_number:
+    description: Verified open PR number
+    required: true
+  head:
+    description: Reviewed commit
+    required: true
   publish:
     description: Publish the validated review using the caller’s reviewer identity.
     required: true
@@ -9,13 +15,7 @@ inputs:
     required: true
   review_json:
     description: Strict JSON returned by the AI reviewer for a complete diff.
-    required: false
-  diff_bytes:
-    description: Actual diff size for an incomplete review.
-    required: false
-  max_bytes:
-    description: Review budget exceeded by an incomplete diff.
-    required: false
+    required: true
   persona_name:
     description: Human-readable reviewer persona name.
     required: true
@@ -38,11 +38,11 @@ runs:
     - name: Publish native review
       uses: actions/github-script@ed597411d8f924073f98dfc5c65a23a2325f34cd # v8
       env:
+        PR_NUMBER: ${{ inputs.pr_number }}
+        EXPECTED_HEAD: ${{ inputs.head }}
         EVIDENCE_TOKEN: ${{ inputs.evidence_token }}
         PUBLISH: ${{ inputs.publish }}
         REVIEW_BODY: ${{ inputs.review_json }}
-        DIFF_BYTES: ${{ inputs.diff_bytes }}
-        MAX_BYTES: ${{ inputs.max_bytes }}
         APP_SLUG: ${{ inputs.app_slug }}
         PERSONA_NAME: ${{ inputs.persona_name }}
         CODEQL_APPROVAL_ELIGIBLE: ${{ inputs.codeql_approval_eligible }}
@@ -57,14 +57,16 @@ runs:
           const readGithub = process.env.EVIDENCE_TOKEN
             ? new github.constructor({ auth: process.env.EVIDENCE_TOKEN, baseUrl: process.env.GITHUB_API_URL })
             : undefined;
+          const { data: pull } = await github.rest.pulls.get({ ...context.repo, pull_number: Number(process.env.PR_NUMBER) });
+          if (pull.state !== 'open' || pull.head.sha !== process.env.EXPECTED_HEAD ||
+              pull.head.repo.id !== context.payload.repository.id) throw new Error("Stale review");
+          context.payload.pull_request = pull;
           await publishAiReview({
             github,
             readGithub,
             context,
             core,
             raw: process.env.REVIEW_BODY,
-            diffBytes: process.env.DIFF_BYTES,
-            maxBytes: process.env.MAX_BYTES,
             publish: process.env.PUBLISH === "true",
             personaName: process.env.PERSONA_NAME,
             codeqlApprovalEligible: process.env.CODEQL_APPROVAL_ELIGIBLE === "true",

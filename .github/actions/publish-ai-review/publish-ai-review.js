@@ -6,60 +6,9 @@ const { reconcile } = require("../../../agents/shared/review/scripts/threads");
 const { probeReadEvidence } = require("../../../agents/shared/review/scripts/checks");
 const { reviewerFor, reviewChecks } = require("../../scripts/reviewers");
 const {
-  parseReview, prepareReview, incompleteReview, unavailableReviewMarker, unavailableReviewBody,
+  parseReview, prepareReview,
   reviewDeliveryPattern, reviewStateForEvent,
 } = require("../../../agents/shared/review/scripts/verdict");
-
-async function publishUnavailableReview({
-  github,
-  context,
-  core,
-  reviewer,
-  reason,
-  publish,
-}) {
-  if (!publish) {
-    core.setFailed(reason);
-    return;
-  }
-  const { owner, repo, pull_number } = pullRequestParams(context);
-  const pull = context.payload.pull_request;
-  const personaName = reviewer.name;
-  const marker = unavailableReviewMarker(
-    personaName,
-    pull.head?.sha || context.sha || "unknown",
-    repo,
-  );
-
-  try {
-    const priorReviews = await github.paginate(github.rest.pulls.listReviews, {
-      owner,
-      repo,
-      pull_number,
-      per_page: 100,
-    });
-    if (!priorReviews.some((review) => review.body?.includes(marker))) {
-      await github.rest.pulls.createReview({
-        owner,
-        repo,
-        pull_number,
-        commit_id: pull.head?.sha,
-        event: "COMMENT",
-        body: unavailableReviewBody(reviewer, marker),
-      });
-    } else {
-      core.warning(
-        `${personaName} already posted an unavailable notice for this commit.`,
-      );
-    }
-  } catch (error) {
-    core.warning(
-      `${personaName} could not publish its unavailable notice: ${error.message}`,
-    );
-  }
-
-  core.setFailed(reason);
-}
 
 async function publishAiReview({
   github,
@@ -67,8 +16,6 @@ async function publishAiReview({
   core,
   raw,
   personaName,
-  diffBytes,
-  maxBytes,
   codeqlApprovalEligible,
   requireMajorUpgradeBrief = false,
   appSlug,
@@ -78,11 +25,10 @@ async function publishAiReview({
 }) {
   const reviewer = reviewerFor(personaName);
   if (readGithub) await probeReadEvidence({ readGithub, context, core });
-  const review = diffBytes || maxBytes
-    ? incompleteReview(reviewer, diffBytes, maxBytes)
-    : parseReview(raw, reviewer, { codeqlApprovalEligible, requireMajorUpgradeBrief });
+  const review = parseReview(raw, reviewer, { codeqlApprovalEligible, requireMajorUpgradeBrief });
   if (review.unavailable) {
-    return publishUnavailableReview({ github, context, core, reviewer, publish, reason: review.unavailable });
+    core.setFailed(review.unavailable);
+    return;
   }
   if (review.blocked) {
     core.setFailed(review.blocked);
@@ -121,7 +67,7 @@ async function publishAiReview({
   if (malformed) core.warning(`${malformed} malformed ${personaName} inline comment(s) were omitted.`);
 
   const { data: currentPull } = await github.rest.pulls.get({ owner, repo, pull_number });
-  if (currentPull.head.sha !== context.payload.pull_request.head.sha) {
+  if ((currentPull.state && currentPull.state !== "open") || currentPull.head.sha !== context.payload.pull_request.head.sha) {
     core.setFailed("PR head changed; rerun review on the current revision.");
     return;
   }
@@ -146,6 +92,14 @@ async function publishAiReview({
       }
       if (publishedAttempt === runAttempt) previous ??= review;
     }
+    // A fresh workflow run can follow a lost acknowledgement. Do not repeat an
+    // identical verdict or a clean approval just because the wording changed.
+    const latest = ownPriorReviews.filter(item => item.commit_id === head &&
+      reviewDeliveryPattern.test(item.body || "")).at(-1);
+    if (!previous && latest?.state === reviewStateForEvent(event) && !comments.length &&
+        (latest.body.replace(reviewDeliveryPattern, "").trim() === body.trim() ||
+          (event === "APPROVE" && !review.details))) previous = latest;
+
     // Reconciliation can be retried after the native review write succeeds.
     if (!previous) {
       const delivery = `<!-- agent-hub-run:${runId}:${head}:${runAttempt} -->`;
