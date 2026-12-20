@@ -5,7 +5,7 @@ const { TriageError } = require("../../../shared/core/scripts/github");
 const { issueAt } = require("../../../shared/triage/scripts/issues");
 const { allowed, clerkId, fromClerk, feedbackId, findComment, openIssue, readSource } = require("./issue-access");
 const { propose, encode, decode } = require("./classify-issue");
-const { feedbackChanges, parentId, planMarker, splitBody } = require("./feedback-tickets");
+const { hash, feedbackChanges, parentId, planMarker, splitBody } = require("./feedback-tickets");
 const { applyDefaults, fillFields } = require("./issue-planning");
 const { reconcile } = require("./link-related-issues");
 const { sharedParent } = require("./issue-parents");
@@ -90,7 +90,7 @@ async function triageIssue(report, laneFor, retry) {
   await applyPlan(report, retry.saved, () => applyDefaults(report, current, lane));
 }
 
-async function intake({ repo, number, model }, { access, laneFor, send }, retry = {}) {
+async function intake({ repo, number }, { access, laneFor, decide, expected }, retry = {}) {
   if (!allowed.includes(repo) || !/^[1-9]\d{0,9}$/.test(number)) throw new Error("Invalid intake source.");
   const source = { repo, number: Number(number) };
   const writer = await access([repo], "write");
@@ -100,12 +100,15 @@ async function intake({ repo, number, model }, { access, laneFor, send }, retry 
   if (issue.number !== source.number || !openIssue(issue)) return;
   if (skipAutomation(issue)) return;
 
+  if (expected && !retry.checked && (expected.node !== issue.node_id || expected.body !== hash(issue.body || "") ||
+      expected.title !== hash(issue.title))) throw new TriageError("Issue changed during classification.");
+  retry.checked = true;
   const feedback = fromClerk(issue);
   const reference = feedback ? feedbackId(issue) : parentId(issue.node_id);
   if (!reference) return; // Generated parents must never trigger another classification.
   const report = {
     source, issue, feedback, reference, owner: account, sharedRepos,
-    access, ticket, send, model,
+    access, ticket, decide, choices: expected?.input.candidates,
   };
   if (feedback) {
     await laneFor(issue.node_id);

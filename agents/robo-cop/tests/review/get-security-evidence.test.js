@@ -10,7 +10,7 @@ const { evaluateCodeqlResults } = require("../../review/scripts/evaluate-codeql-
 const getSecurityEvidence = require("../../review/scripts/get-security-evidence");
 
 test("RoboCop bounds CodeQL evidence and explains when it blocks approval", () => {
-  const prompt = fs.readFileSync(path.join(__dirname, "../../review/prompts/prompt.md"), "utf8");
+  const prompt = fs.readFileSync(path.join(__dirname, "../../review/prompts/codex.md"), "utf8");
   assert.match(prompt, /approval_eligible is false/);
   assert.match(prompt, /informational_pr_caller/);
   const evidence = evaluateCodeqlResults({ checkRuns: Array.from({ length: 100 }, (_, id) => ({ id, name: 'CodeQL', conclusion: 'neutral', output: { summary: 'x'.repeat(100000) } })) });

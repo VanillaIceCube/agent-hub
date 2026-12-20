@@ -148,4 +148,4 @@ async function resolveParent(report, source, sisters) {
   return createOrRecover(report);
 }
 
-module.exports = { marker, managed, sharedParent, originalReport, resolveParent, recordParent };
+module.exports = { recentIssues, marker, managed, sharedParent, originalReport, resolveParent, recordParent };

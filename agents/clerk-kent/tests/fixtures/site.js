@@ -76,19 +76,15 @@ class Site {
         },
       };
     },
-    send: async (body, options) => {
-      const input = JSON.parse(body.input);
-      this.calls.push({ body, input, options });
-      const answer = await this.model(input);
-      const part = { type: "output_text", text: JSON.stringify(answer) };
-      return JSON.stringify({ status: "completed", output: [{ type: "message", content: [part] }] });
+    decide: async input => {
+      this.calls.push({ input });
+      return this.model(input);
     },
   };
 
   run(issue, retry) {
     return intake({
       repo: repoOf(issue), number: issue.number,
-      model: "fixture-model",
     }, this.services, retry);
   }
 
@@ -216,6 +212,7 @@ class Site {
     const [, , user, slug, resource, number, suffix] = url.pathname.split("/");
     const repo = `${user}/${slug}`;
     assert.ok(repos.includes(repo));
+    if (!resource) return { visibility: "public" };
     assert.equal(resource, "issues");
     if (data) this.writes.push(path);
     if (!number) {

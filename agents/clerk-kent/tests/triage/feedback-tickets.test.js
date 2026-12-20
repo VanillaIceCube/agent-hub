@@ -30,16 +30,11 @@ test("search is bounded to open public candidates and feedback keeps the reporte
   await site.run(issue);
   assert.match(site.searches[0], /is:public is:issue is:open in:title,body google login$/);
   for (const repo of allowed) assert.ok(site.searches[0].includes(`repo:${repo}`));
-  const { body, input } = site.calls[0];
+  const { input } = site.calls[0];
   assert.deepEqual(input.candidates.map(c => [c.index, c.repo, c.number]), [[1, template, 7], [2, template, 99]]);
   assert.equal(input.candidates[0].title, "Google sign-in");
   assert.equal(input.candidates[0].excerpt, "Support OAuth for the suite.");
-  assert.doesNotMatch(body.input, /closed-only context/);
-  assert.equal(body.model, "fixture-model");
-  assert.equal(body.text.format.schema.properties.parent.maximum, 2);
-  assert.equal(body.store, false);
-  assert.equal(body.max_output_tokens, 900);
-  assert.equal(body.reasoning.effort, "low");
+  assert.doesNotMatch(JSON.stringify(input), /closed-only context/);
   assert.equal(issue.type, decision.type);
   assert.equal(issue.title, decision.title);
   assert.ok(issue.body.startsWith(`## Summary\n\n${quote(decision.summary)}`));

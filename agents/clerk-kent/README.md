@@ -6,7 +6,7 @@ Clerk Kent fills missing planning fields and links related work when a GitHub is
 
 Infrastructure adds the issue to the JudeVerse board and calls the [intake workflow](../../.github/workflows/triage-issues.yml). [Routing](triage/scripts/triage-issue.js) skips RoboCop reports and checks the board status of generated parents without calling the model. Reopening an issue only runs board intake.
 
-For eligible issues, the [classifier](triage/scripts/classify-issue.js) sends the issue and related candidates with [system instructions](triage/prompts/system.md). The source repository pays for the run through its own Clerk Kent key. [Planning](triage/scripts/issue-planning.js) fills gaps, and [relationship checks](triage/scripts/link-related-issues.js) preserve existing links.
+For eligible issues, the [classifier](triage/scripts/classify-issue.js) sends the issue and related candidates with [system instructions](triage/prompts/system.md). The [gh-aw workflow](../shared/triage/agent-triage.md) uses the metered issue role. A separate job validates the decision against the current report. [Planning](triage/scripts/issue-planning.js) fills gaps, and [relationship checks](triage/scripts/link-related-issues.js) preserve existing links.
 
 ## Verification
 
