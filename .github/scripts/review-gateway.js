@@ -5,14 +5,16 @@
 const { DatabaseSync } = require("node:sqlite");
 const http = require("node:http");
 const { createHash } = require("node:crypto");
-const { validateTarget } = require("./prepare-review");
+const { validateTarget, knownRepository } = require("./prepare-review");
 
 function check(ok) {
   if (!ok) throw new Error("Review request denied");
 }
 
 const positive = n => Number.isSafeInteger(n) && n > 0;
-const roles = ["build", "code", "security"];
+const reviewers = ["build", "code", "security"];
+const triage = ["issues", "alerts"];
+const roles = [...reviewers, ...triage];
 function openLedger(path) {
   const db = new DatabaseSync(path, { timeout: 3000 });
   db.exec('CREATE TABLE IF NOT EXISTS sessions (id TEXT PRIMARY KEY, role TEXT, scope TEXT, mode TEXT, start INTEGER, closed INTEGER DEFAULT 0, ready INTEGER DEFAULT 0)');
@@ -40,13 +42,21 @@ function control(db, policy, id, role, action, data, now = Date.now()) {
     check(roles.includes(role) && policy.enabled === true && Number.isFinite(policy.expires) && now < policy.expires);
     if (action === "begin") {
       const { target, mode } = data;
-      validateTarget(target);
+      const isTriage = triage.includes(role);
+      if (isTriage) {
+        check(mode === "triage" && knownRepository(target.repository, target.id) &&
+          target.run === data.run && target.attempt === data.attempt &&
+          /^[a-f0-9]{64}$/.test(target.digest));
+      } else {
+        validateTarget(target);
+        check(["standard", "preview", "deep", "reply"].includes(mode));
+      }
       check(data.role === role && positive(data.started) && data.started <= now + 5000 && now - data.started < 600000);
       if (mode === "standard") check(target.run === data.run && target.attempt === data.attempt);
       check(policy.repositories.includes(target.repository) && policy.modes.includes(mode) &&
-        ["standard", "preview", "deep", "reply"].includes(mode) && policy[mode] &&
+        policy[mode] &&
         id === [role, data.run, data.attempt].join(".") && positive(data.run) && positive(data.attempt));
-      const scope = [target.id, target.pr, target.head].join("/");
+      const scope = isTriage ? [target.id, role, target.digest].join("/") : [target.id, target.pr, target.head].join("/");
       if (mode === "preview") {
         check(!one("SELECT 1 FROM sessions WHERE mode='preview' AND closed=0 AND start>?", now - 600000));
       }
@@ -69,10 +79,6 @@ function control(db, policy, id, role, action, data, now = Date.now()) {
       const spent = one("SELECT SUM(cost) AS month, SUM(CASE WHEN stamp>=? THEN cost ELSE 0 END) AS day, SUM(CASE WHEN role=? THEN cost ELSE 0 END) AS persona FROM calls JOIN sessions ON session=id WHERE stamp>=?", midnight, role, first);
       check(usage.count < 12 && usage.total + ceiling <= perRun && spent.persona + ceiling <= perRole &&
         spent.day + ceiling <= day && spent.month + ceiling <= month);
-      if (data.consult) {
-        check(mode === "standard" && session.ready);
-        run("INSERT INTO slots(scope,kind,key,role) VALUES(?,'consult','round',?)", scope, role);
-      }
       const entry = run("INSERT INTO calls(session,stamp,cost,fingerprint) VALUES(?,?,?,?)", id, now, ceiling, data.fingerprint);
       return { entry: entry.lastInsertRowid, remaining: 600000 - (now - session.start) };
     }
@@ -82,13 +88,19 @@ function control(db, policy, id, role, action, data, now = Date.now()) {
       return { calls: usage.count, reservedMicroUSD: usage.total, elapsedMs: now - session.start };
     }
     check(mode === "standard" || mode === "reply");
+    if (action === "consultation") {
+      check(mode === "standard" && session.ready &&
+        one("SELECT 1 FROM slots WHERE scope=? AND kind='ask' AND target=? AND comment IS NOT NULL", scope, role));
+      const result = run("INSERT OR IGNORE INTO slots(scope,kind,key,role) VALUES(?,'consult','round',?)", scope, role);
+      return { granted: result.changes === 1 };
+    }
     if (action === "claim") {
       const { kind, key, to } = data;
       check(["ask", "answer", "reply"].includes(kind) && /^[a-f0-9]{64}$/.test(key));
       check((mode === "reply") === (kind === "reply"));
       check(one("SELECT COUNT(*) AS n FROM slots WHERE scope=? AND kind=?", scope, kind).n < 2);
       if (kind === "ask") {
-        check(!session.ready && roles.includes(to) && to !== role);
+        check(!session.ready && reviewers.includes(to) && to !== role);
         check(!one("SELECT 1 FROM slots WHERE scope=? AND kind='ask' AND (role=? OR target=? OR role=?)", scope, role, role, to));
       }
       if (kind === "answer") check(one("SELECT 1 FROM slots WHERE scope=? AND kind='ask' AND key=? AND target=? AND comment IS NOT NULL", scope, key, role));
@@ -123,14 +135,14 @@ function settle(db, entry, response, policy) {
   check(db.prepare("UPDATE calls SET usage=? WHERE rowid=? AND usage IS NULL").run(JSON.stringify(usage), entry).changes === 1);
 }
 
-async function inference({ db, policy, id, role, data, consult, send = fetch }) {
+async function inference({ db, policy, id, role, data, send = fetch }) {
   check(policy.model === "gpt-6-luna" && data.model === policy.model && positive(policy.outputTokens) &&
     !data.background && !data.previous_response_id && !data.conversation &&
     (data.tools || []).every(tool => ["function", "custom"].includes(tool.type)));
   const body = JSON.stringify({ ...data, service_tier: "default", store: false,
-    max_output_tokens: policy.outputTokens, stream: !consult });
+    max_output_tokens: policy.outputTokens, stream: true });
   const fingerprint = createHash("sha256").update(body).digest("hex");
-  const { entry, remaining } = control(db, policy, id, role, "reserve", { fingerprint, consult });
+  const { entry, remaining } = control(db, policy, id, role, "reserve", { fingerprint });
   const upstream = await send("https://api.openai.com/v1/responses", {
     method: "POST", headers: { Authorization: "Bearer " + policy.keys[role].openai,
       "OpenAI-Project": policy.project, "Content-Type": "application/json" },
@@ -146,7 +158,7 @@ async function inference({ db, policy, id, role, data, consult, send = fetch }) 
     chunks.push(chunk);
   }
   const text = Buffer.concat(chunks).toString("utf8");
-  const completed = consult ? JSON.parse(text) : text.split(/\r?\n/)
+  const completed = text.split(/\r?\n/)
     .filter(line => line.startsWith("data:") && line.includes("response.completed"))
     .map(line => JSON.parse(line.slice(5))).find(event => event.type === "response.completed")?.response;
   check(completed);
@@ -158,7 +170,7 @@ function gateway(db, policy) {
   return http.createServer(async (req, res) => {
     try {
       const [, key, run, attempt] = /^Bearer ([a-zA-Z0-9_-]{32,})\.(\d+)\.(\d+)$/.exec(req.headers.authorization) || [];
-      const role = roles.find(name => key && policy.keys[name].gateway === key);
+      const role = roles.find(name => key && policy.keys[name]?.gateway === key);
       check(role && req.method === "POST");
       const id = [role, run, attempt].join(".");
       const parts = [];
@@ -170,15 +182,14 @@ function gateway(db, policy) {
       }
       const data = JSON.parse(Buffer.concat(parts).toString("utf8"));
       const action = req.url.slice(1);
-      if (["begin", "claim", "record", "ready", "finish"].includes(action)) {
+      if (["begin", "claim", "record", "ready", "consultation", "finish"].includes(action)) {
         const result = control(db, policy, id, role, action, data);
         res.writeHead(200, { "content-type": "application/json" }).end(JSON.stringify(result));
         return;
       }
-      const consult = action === "consult";
-      check(consult || ["responses", "v1/responses"].includes(action));
-      const text = await inference({ db, policy, id, role, data, consult });
-      res.writeHead(200, { "content-type": consult ? "application/json" : "text/event-stream" }).end(text);
+      check(["responses", "v1/responses"].includes(action));
+      const text = await inference({ db, policy, id, role, data });
+      res.writeHead(200, { "content-type": "text/event-stream" }).end(text);
     } catch {
       res.writeHead(403).end('{"error":"Review denied or accounting unavailable"}');
     }
@@ -188,10 +199,11 @@ function gateway(db, policy) {
 if (require.main === module) {
   const config = JSON.parse(require("node:fs").readFileSync(process.env.REVIEW_POLICY, "utf8"));
   check(typeof config.database === "string" && config.database !== ":memory:" && config.database.length > 0);
-  check(config.project && roles.every(role => config.keys[role].openai &&
+  const active = roles.filter(role => config.keys[role]);
+  check(active.length && config.project && active.every(role => config.keys[role].openai &&
     /^[a-zA-Z0-9_-]{32,}$/.test(config.keys[role].gateway) && !config.keys[role].gateway.startsWith("sk-")));
-  check(new Set(roles.map(role => config.keys[role].gateway)).size === roles.length);
-  check(new Set(roles.map(role => config.keys[role].openai)).size === roles.length);
+  check(new Set(active.map(role => config.keys[role].gateway)).size === active.length);
+  check(new Set(active.map(role => config.keys[role].openai)).size === active.length);
   for (const field of ["perRole", "day", "month"]) {
     check(new Set(config.modes.map(mode => config[mode][field])).size === 1);
   }

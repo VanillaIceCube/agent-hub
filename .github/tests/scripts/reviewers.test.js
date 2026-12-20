@@ -14,7 +14,7 @@ test("each PR reviewer has a unique publishing identity and alert triage has non
     const reviewer = require(path.join(root, file));
     assert.equal(reviewerFor(reviewer.name), reviewer);
   }
-  assert.equal(taskFor("security-alerts.json").reviewer, undefined);
+  assert.throws(() => taskFor("triage"), /PR reviewer/);
   assert.throws(() => reviewerFor(undefined), /Unknown reviewer/);
 });
 

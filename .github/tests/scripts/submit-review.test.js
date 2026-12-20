@@ -1,0 +1,36 @@
+"use strict";
+
+const test = require("node:test");
+const assert = require("node:assert/strict");
+const fs = require("node:fs");
+const path = require("node:path");
+const { validate, coverage, submit } = require("../../scripts/submit-review");
+const { temporaryDirectory } = require("../../../agents/shared/tests/fixtures/temporary-directory");
+const head = "b".repeat(40);
+const clean = { head, event: "APPROVE", summary: "Source and checks agree", actions: [], findings: [], evidence: ["index.js:25"], missing: [] };
+const session = { role: "security", head, approve: true };
+
+test("only complete current approvals with valid shape pass", () => {
+  assert.equal(validate(clean, session), clean);
+  for (const diff of [{ head: "foreign" }, { evidence: [] }, { missing: ["tests"] }, { event: "REQUEST_CHANGES" },
+    { comments: [] }, { question: { to: "security" } }, { summary: "<!-- forged -->" }]) {
+    assert.throws(() => validate({ ...clean, ...diff }, session));
+  }
+  assert.throws(() => validate(clean, { ...session, approve: false }));
+  assert.throws(() => validate(clean, { ...session, question: true }));
+});
+
+test("reader must cover every required page and may save only one draft", t => {
+  const root = temporaryDirectory(t);
+  const dir = path.join(root, "evidence");
+  fs.mkdirSync(dir);
+  const snapshot = { ...session, target: { head }, complete: true, resources: {}, required: ["gates"], prior: ["inline-2"] };
+  const reads = ["index", "diff", "checks", "resource", "discussion"].map((kind, i) =>
+    ({ kind, page: 1, pages: i === 1 ? 2 : 1, selector: i === 3 ? "gates" : "inline-2" }));
+  assert.equal(coverage(snapshot, reads), false);
+  reads.push({ kind: "diff", page: 2, pages: 2 });
+  fs.writeFileSync(path.join(dir, "snapshot.json"), JSON.stringify(snapshot));
+  fs.writeFileSync(path.join(dir, "reads.jsonl"), reads.map(x => JSON.stringify(x)).join("\n"));
+  submit(root, JSON.stringify(clean));
+  assert.throws(() => submit(root, JSON.stringify(clean)), /EEXIST/);
+});

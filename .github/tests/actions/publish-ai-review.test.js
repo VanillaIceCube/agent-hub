@@ -5,7 +5,7 @@ const fs = require("node:fs");
 const path = require("node:path");
 const test = require("node:test");
 const YAML = require("yaml");
-const { renderReviewBody: render, unavailableReviewMarker } = require("../../../agents/shared/review/scripts/verdict");
+const { renderReviewBody: render } = require("../../../agents/shared/review/scripts/verdict");
 const { reviewerFor } = require("../../scripts/reviewers");
 const { publishAiReview } = require("../../actions/publish-ai-review/publish-ai-review");
 const reviewBodies = require("../fixtures/ai-review-bodies.json");
@@ -219,28 +219,6 @@ test("renders a structured major-upgrade brief without treating it as a finding"
   );
 });
 
-test("folds the legacy major-upgrade fields into the compact brief", () => {
-  const body = renderReviewBody({
-    personaName: "Obi-Wan Code-nobi",
-    summary: "**Approved.** The upgrade is compatible.",
-    majorUpgradeBrief: {
-      dependency: "example 1.0.0 → 2.0.0 (npm)",
-      upgrade_trigger: "Dependabot found the new major during its version scan.",
-      why_major: "Upstream removed a deprecated API.",
-      repository_exposure: "The repository does not call that API.",
-      benefits: "The maintained release includes parser hardening.",
-      recommendation: "Merge after the normal checks pass.",
-      sources: ["https://example.com/releases/2.0.0"],
-    },
-  });
-
-  assert.match(body, /Why this upgrade matters/);
-  assert.match(body, /Dependabot found.*removed a deprecated API.*parser hardening/s);
-  assert.match(body, /Repository impact.*does not call that API/s);
-  assert.match(body, /Recommendation.*Merge after/s);
-  assert.doesNotMatch(body, /Why this update appeared/);
-});
-
 test("fails visibly instead of publishing an incomplete required major-upgrade brief", async () => {
   const { createdReviews, github } = createGitHubMock();
   const { core, failures } = createCore();
@@ -266,8 +244,7 @@ test("fails visibly instead of publishing an incomplete required major-upgrade b
     failures[0],
     /missing upgrade_story, repository_impact, recommendation, sources/,
   );
-  assert.equal(createdReviews.length, 1);
-  assert.match(createdReviews[0].body, /Review unavailable/);
+  assert.equal(createdReviews.length, 0);
 });
 
 test("publishes every compact major-upgrade field after normalization", async () => {
@@ -609,114 +586,10 @@ test("logs malformed comments internally instead of adding automation notes", as
   assert.doesNotMatch(createdReviews[0].body, /Automation notes/);
 });
 
-test("publishes one concise native fallback review when OpenAI is unavailable", async () => {
-  const { createdReviews, github } = createGitHubMock();
-  const { core, failures, warnings } = createCore();
-
-  await publishAiReview({
-    publish: true,
-    github,
-    context: context({ number: 635 }),
-    core,
-    personaName: "Lint Eastwood",
-    raw: "OpenAI API error: You exceeded your current quota.",
-  });
-
-  assert.deepEqual(failures, [
-    "OpenAI API error: You exceeded your current quota.",
-  ]);
-  assert.deepEqual(warnings, []);
-  assert.equal(createdReviews.length, 1);
-  assert.equal(createdReviews[0].event, "COMMENT");
-  assert.match(
-    createdReviews[0].body,
-    /fullstacktemplate-ai-review-unavailable:lint-eastwood:abc123/,
-  );
-  assert.match(createdReviews[0].body, /## 🤠 Lint Eastwood/);
-  assert.match(createdReviews[0].body, /\*\*Review unavailable\.\*\*/);
-  assert.match(createdReviews[0].body, /not an approval or a finding/);
-});
-
-test("treats a structurally unusable AI response as unavailable", async () => {
-  const { createdReviews, github } = createGitHubMock();
-  const { core, failures } = createCore();
-
-  await publishAiReview({
-    publish: true,
-    github,
-    context: context({ sha: "badshape" }),
-    core,
-    personaName: "RoboCop",
-    raw: JSON.stringify({ event: "APPROVE", comments: [] }),
-  });
-
-  assert.deepEqual(failures, ["RoboCop returned a review without a summary."]);
-  assert.equal(createdReviews[0].event, "COMMENT");
-  assert.match(createdReviews[0].body, /robocop:badshape/);
-});
-
-test("does not repeat an unavailable review for the same persona and commit", async () => {
-  const marker = unavailableReviewMarker("RoboCop", "def456", "fullstack-template");
-  const { createdReviews, github } = createGitHubMock({
-    priorReviews: [{ body: `${marker}\nExisting unavailable notice.` }],
-  });
-  const { core, failures, warnings } = createCore();
-
-  await publishAiReview({
-    publish: true,
-    github,
-    context: context({ number: 635, sha: "def456" }),
-    core,
-    personaName: "RoboCop",
-    raw: "OpenAI request failed before a response was received.",
-  });
-
-  assert.equal(createdReviews.length, 0);
-  assert.equal(failures.length, 1);
-  assert.deepEqual(warnings, [
-    "RoboCop already posted an unavailable notice for this commit.",
-  ]);
-});
-
-test("oversized diffs produce the selected reviewer's comment and fail the workflow", async () => {
-  const action = yaml(path.join(root, ".github/actions/get-pr-diff/action.yml"));
-  assert.equal(action.inputs.max_bytes.default, "2000000");
-  for (const name of ["code", "build", "security"]) {
-    const { steps } = yaml(path.join(root, `.github/workflows/review-${name}.yml`)).jobs.review;
-    const diff = steps.find(step => step.id === "pr-diff");
-    assert.equal(diff.with.max_bytes, undefined);
-    assert.equal(diff.with.omit_frontend_npm_lockfile, "${{ github.event.repository.name != 'infrastructure' }}");
-    const publish = steps.find(step => step.name?.startsWith("Publish incomplete"));
-    const fail = steps.find(step => step.name?.startsWith("Fail incomplete"));
-    assert.equal(publish.if, "steps.pr-diff.outputs.truncated == 'true'");
-    assert.equal(publish.uses, "./.github/actions/publish-ai-review");
-    assert.equal(publish.with.diff_bytes, "${{ steps.pr-diff.outputs.diff_bytes }}");
-    assert.equal(publish.with.max_bytes, "${{ steps.pr-diff.outputs.max_bytes }}");
-    assert.equal(publish.with.review_json, undefined);
-    assert.ok(steps.indexOf(fail) > steps.indexOf(publish));
-    assert.equal(fail.if, publish.if);
-    assert.match(fail.run, /exit 1/);
-    assert.ok(steps.filter(step => step.if === "steps.pr-diff.outputs.truncated != 'true'").length >= 3);
-
-    const { createdReviews, github } = createGitHubMock();
-    const personaName = publish.with.persona_name;
-    await publishAiReview({
-      github, core: createCore().core, context: context(), personaName, publish: true,
-      diffBytes: "2000001", maxBytes: "2000000", raw: JSON.stringify(review()),
-    });
-    assert.equal(createdReviews.length, 1);
-    assert.equal(createdReviews[0].event, "COMMENT");
-    assert.ok(createdReviews[0].body.includes(personaName));
-    assert.match(createdReviews[0].body, /review incomplete/i);
-    assert.match(createdReviews[0].body, /2000001 bytes; my review budget is 2000000 bytes/);
-  }
-});
-
-test("unknown reviewer identities and invalid size evidence stop before publishing", async () => {
+test("unknown reviewer identities stop before publishing", async () => {
   const { createdReviews, github } = createGitHubMock();
   const args = { github, core: createCore().core, context: context(), publish: true, raw: JSON.stringify(review()) };
   await assert.rejects(publishAiReview({ ...args, personaName: "Unknown" }), /Unknown reviewer/);
-  await assert.rejects(publishAiReview({ ...args, personaName: "RoboCop", diffBytes: "1", maxBytes: "2" }), /larger/);
   assert.equal(createdReviews.length, 0);
 });
 
@@ -783,8 +656,8 @@ test("requires valid HTTP(S) source strings for an otherwise complete major-upgr
       })),
     });
 
-    assert.equal(createdReviews.length, 1);
     if (sources.includes(valid[0])) {
+      assert.equal(createdReviews.length, 1);
       assert.deepEqual(failures, []);
       assert.equal(createdReviews[0].event, "APPROVE");
       assert.ok(createdReviews[0].body.includes("**Sources:** " + valid.join(", ")));
@@ -792,8 +665,7 @@ test("requires valid HTTP(S) source strings for an otherwise complete major-upgr
     } else {
       assert.equal(failures.length, 1);
       assert.match(failures[0], /missing sources/);
-      assert.equal(createdReviews[0].event, "COMMENT");
-      assert.match(createdReviews[0].body, /Review unavailable/);
+      assert.equal(createdReviews.length, 0);
     }
   }
 });
@@ -825,128 +697,30 @@ test("a changed PR head cannot receive an obsolete model verdict", async () => {
   assert.match(failures[0], /PR head changed/);
 });
 
-test("unavailable notices identify the reviewed event commit without claiming approval", async () => {
-  const { github, createdReviews } = createGitHubMock();
-  const { core, failures } = createCore();
-  await publishAiReview({
-    publish: true, github, context: context({ sha: "reviewed-head" }), core,
-    raw: "OpenAI response unavailable", personaName: "Obi-Wan Code-nobi" });
-  assert.equal(createdReviews[0].commit_id, "reviewed-head");
-  assert.equal(createdReviews[0].event, "COMMENT");
-  assert.equal(failures.length, 1);
-});
-
 const root = path.resolve(__dirname, '../../..');
 
-function yaml(file) {
-  return YAML.parse(fs.readFileSync(file, 'utf8'));
-}
 
 const actionDirectory = path.resolve(__dirname, '../../actions/publish-ai-review');
 const actionSteps = YAML.parse(fs.readFileSync(path.join(actionDirectory, 'action.yml'), 'utf8')).runs.steps;
 
 async function executeGitHubScript(script, env, github, load) {
   const AsyncFunction = Object.getPrototypeOf(async function () {}).constructor;
-  await new AsyncFunction('github', 'context', 'core', 'require', 'process', script)(github, {}, {}, load, { env });
+  await new AsyncFunction('github', 'context', 'core', 'require', 'process', script)(github, { payload: { repository: { id: 1 } } }, {}, load, { env });
 }
 
 test('publisher wrapper separates the existing read-only evidence token from the App write client', async () => {
   const step = actionSteps[0];
   const readClient = {};
   let captured;
-  const github = { constructor: class { constructor(options) { assert.equal(options.auth, 'synthetic-evidence'); return readClient; } } };
+  const github = { rest: { pulls: { get: async () => ({ data: { state: 'open', head: { repo: { id: 1 }, sha: 'abc' } } }) } },
+    constructor: class { constructor(options) { assert.equal(options.auth, 'synthetic-evidence'); return readClient; } } };
   await executeGitHubScript(step.with.script, {
-    EVIDENCE_TOKEN: 'synthetic-evidence', REVIEW_BODY: '{}', PERSONA_NAME: 'Fixture',
+    EXPECTED_HEAD: 'abc', EVIDENCE_TOKEN: 'synthetic-evidence', REVIEW_BODY: '{}', PERSONA_NAME: 'Fixture',
     APP_SLUG: 'fixture', GITHUB_WORKSPACE: root,
   }, github, () => ({ publishAiReview: async args => { captured = args; } }));
   assert.equal(captured.github, github);
   assert.equal(captured.readGithub, readClient);
   assert.doesNotMatch(JSON.stringify(captured), /synthetic-evidence/);
-});
-
-test("RoboCop passes the collector decision to the publisher independently of model output", async () => {
-  const steps = yaml(path.join(root, ".github/workflows/review-security.yml")).jobs.review.steps;
-  const collector = steps.find(step => step.id === "security-evidence");
-  assert.match(collector.with.script, /return await require\(.*get-security-evidence\.js/);
-  const publish = steps.find(step => step.name === "Publish RoboCop native review");
-  assert.equal(publish.with.codeql_approval_eligible, "${{ steps.security-evidence.outputs.result }}");
-  const step = actionSteps[0];
-  assert.equal(step.env.CODEQL_APPROVAL_ELIGIBLE, "${{ inputs.codeql_approval_eligible }}");
-  for (const value of ["true", "false", "", undefined]) {
-    let captured;
-    await executeGitHubScript(step.with.script, {
-      PERSONA_NAME: "RoboCop", GITHUB_WORKSPACE: root, CODEQL_APPROVAL_ELIGIBLE: value,
-    }, {}, () => ({ publishAiReview: async args => { captured = args; } }));
-    assert.equal(captured.codeqlApprovalEligible, value === "true");
-  }
-});
-
-test('workflow publisher steps use separate App write and workflow evidence tokens', () => {
-  const names = {
-    'review-code.yml': 'Obi-Wan Code-nobi code review',
-    'review-build.yml': 'Lint Eastwood build sheriff review',
-    'review-security.yml': 'RoboCop security review',
-  };
-  for (const [file, checkName] of Object.entries(names)) {
-    const workflow = yaml(path.join(root, '.github/workflows', file));
-    assert.equal(workflow.jobs.review.name, checkName);
-    const reviewSteps = workflow.jobs.review.steps;
-    assert.doesNotMatch(JSON.stringify(reviewSteps), /manage-dependabot-auto-merge/);
-    const app = reviewSteps.find(step => step.id === 'app-token');
-    assert.equal(app.with['permission-pull-requests'], 'read');
-    const writer = reviewSteps.find(step => step.id === 'publisher-token');
-    assert.equal(writer.if, 'inputs.publish');
-    assert.equal(writer.with['permission-pull-requests'], 'write');
-    assert.equal(writer.with.repositories, '${{ github.event.repository.name }}');
-    assert.equal(workflow.on.workflow_call.inputs.publish.default, false);
-    const publish = reviewSteps.filter(step => step.uses === './.github/actions/publish-ai-review');
-    assert.ok(publish.length >= 2);
-    for (const step of publish) {
-      assert.equal(step.with.github_token, '${{ steps.publisher-token.outputs.token || steps.app-token.outputs.token }}');
-      assert.equal(step.with.evidence_token, '${{ github.token }}');
-    }
-  }
-});
-
-test('AgentHub calls each trusted reviewer in preview with its own read-only inputs', () => {
-  const workflows = path.join(root, '.github/workflows');
-  const { jobs } = yaml(path.join(workflows, 'ci-orchestrator.yml'));
-  const reviewers = { 'code-review': 'code', 'build-review': 'build', 'security-review': 'security' };
-  for (const [name, persona] of Object.entries(reviewers)) {
-    const call = jobs[name];
-    const filename = `review-${persona}.yml`;
-    const reviewer = yaml(path.join(workflows, filename));
-    assert.equal(call.uses, `VanillaIceCube/agent-hub/.github/workflows/${filename}@main`);
-    assert.match(call.if, /github\.event\.pull_request\.head\.repo\.full_name == github\.repository/);
-    assert.equal(call.with.publish, "${{ vars.AGENT_HUB_REVIEW_PUBLISHING_ENABLED == 'true' }}");
-    assert.deepEqual(call.permissions, reviewer.permissions);
-    assert.ok(Object.values(call.permissions).every(permission => permission === 'read'));
-    assert.deepEqual(Object.keys(call.secrets).sort(), Object.keys(reviewer.on.workflow_call.secrets).sort());
-    for (const [secret, value] of Object.entries(call.secrets)) {
-      assert.equal(value, '${{ secrets.' + secret + ' }}');
-    }
-  }
-  const result = jobs.result;
-  assert.deepEqual(result.needs, ['lint', 'codeql', 'secrets', 'dependencies', 'dependency-malware', ...Object.keys(reviewers)]);
-  assert.equal(result.name, 'Required CI');
-  assert.equal(result.if, 'always()');
-  assert.deepEqual(result.permissions, {});
-  assert.equal(result.steps[0].env.RESULTS, '${{ toJSON(needs) }}');
-  assert.equal(result.steps[0].env.REVIEW_RESULT,
-    "${{ github.event.pull_request.head.repo.full_name == github.repository && 'success' || 'skipped' }}");
-  assert.equal(jobs['build-review'].with.lint_evidence, '${{ toJSON(needs.lint.outputs) }}');
-  assert.deepEqual(Object.keys(jobs.lint.outputs).sort(), [
-    'lint_workflows_log', 'lint_workflows_status', 'test_reviewer_contracts_log', 'test_reviewer_contracts_status',
-  ]);
-  assert.equal(jobs.lint.outputs.lint_workflows_log,
-    "${{ steps.lint-report.outputs.log || 'No workflow lint output was available.' }}");
-  assert.equal(jobs.lint.outputs.test_reviewer_contracts_log,
-    "${{ steps.test-report.outputs.log || 'No reviewer contract test output was available.' }}");
-  assert.equal(jobs['dependency-malware'].uses, 'VanillaIceCube/infrastructure/.github/workflows/gate-malware.yml@main');
-  assert.deepEqual(jobs['dependency-malware'].permissions, { contents: 'read', 'pull-requests': 'read' });
-  assert.deepEqual(jobs['security-review'].needs, ['codeql', 'dependencies', 'dependency-malware', 'secrets']);
-  assert.equal(jobs['security-review'].with.dependency_malware_result, '${{ needs.dependency-malware.result }}');
-  assert.equal(jobs['security-review'].with.dependency_malware_report, '${{ needs.dependency-malware.outputs.malware_report }}');
 });
 
 test("preview preserves blocking, invalid-output and stale-head failures without writing a review", async () => {
@@ -1077,7 +851,7 @@ test("persona workflow writers serialize by PR without altering required review 
     const workflow = path.join(__dirname, "../../workflows", file);
     const text = fs.readFileSync(workflow, "utf8");
     assert.match(text, /cancel-in-progress: false/);
-    assert.match(text, /app_slug: \$\{\{ steps.app-token.outputs.app-slug \}\}/);
+    assert.match(text, /steps.publisher-token.outputs.app-slug/);
   }
 });
 
@@ -1098,4 +872,15 @@ test("inline review placement counts ++ source and ignores Git's missing-newline
     raw: JSON.stringify(review({ event: "COMMENT", comments })),
   });
   assert.deepEqual(createdReviews[0].comments, comments.map(item => ({ ...item, side: "RIGHT" })));
+});
+
+test("a fresh run reuses the same App's current approval even when the voice varies", async () => {
+  const priorReviews = [{ commit_id: "abc123", state: "APPROVED", user: { login: "obi-wan-code-nobi-reviewer[bot]" },
+    body: "Confirmed on this revision.\n\n<!-- agent-hub-run:456:abc123:1 -->" }];
+  const { github, createdReviews } = createGitHubMock({ priorReviews });
+  const { core, failures } = createCore();
+  await publishAiReview({ github, core, context: context(), personaName: "Obi-Wan Code-nobi", publish: true,
+    appSlug: "obi-wan-code-nobi-reviewer", raw: JSON.stringify(review({ summary: "Looks good." })) });
+  assert.deepEqual(createdReviews, []);
+  assert.deepEqual(failures, []);
 });

@@ -1,34 +1,12 @@
 "use strict";
 
 const fs = require("node:fs");
-const { createHash } = require("node:crypto");
+const { host, digest, gateway } = require("./metering");
+const { writeTask, readDecision } = require("./triage-task");
 const { identity } = require("../../agents/shared/review/scripts/discussion");
 const { validateTarget } = require("./prepare-review");
 const { validate } = require("./submit-review");
-const { collaborate, humanQuestion, reply } = require("./review-comments");
-
-function host(env) {
-  if (!/^(?:[a-z0-9-]+\.)+[a-z]{2,}$/.test(env.REVIEW_GATEWAY_HOST || "") ||
-      env.REVIEW_GATEWAY_HOST.endsWith("openai.com")) throw new Error("Review gateway required");
-  return "https://" + env.REVIEW_GATEWAY_HOST;
-}
-
-async function gateway(env, operation, body = {}) {
-  if (!/^[a-zA-Z0-9_-]{32,}$/.test(env.REVIEW_KEY || "") || env.REVIEW_KEY.startsWith("sk-")) {
-    throw new Error("Dedicated metering credential required");
-  }
-  const key = [env.REVIEW_KEY, env.GITHUB_RUN_ID, env.GITHUB_RUN_ATTEMPT].join(".");
-  const response = await fetch(host(env) + "/" + operation, {
-    redirect: "error", method: "POST", signal: AbortSignal.timeout(operation === "consult" ? 30000 : 8000),
-    headers: { Authorization: "Bearer " + key, "Content-Type": "application/json" }, body: JSON.stringify(body),
-  });
-  if (!response.ok) throw new Error("Budget, identity, duplicate or accounting check failed");
-  return response.json();
-}
-
-function digest(text) {
-  return createHash("sha256").update(text).digest("hex");
-}
+const { handoff, respond, humanQuestion, reply } = require("./review-comments");
 
 async function begin(env) {
   const { target, mode, role, question } = JSON.parse(fs.readFileSync("snapshot.json"));
@@ -133,8 +111,16 @@ async function finalize({ github, context, core }, env) {
   if (session.complete !== "true" && !draft.missing.length) throw new Error("Incomplete evidence");
   const meter = (action, value) => gateway(env, action, value);
   const channel = { github, repo: context.repo, role, pull, current, meter, digest, deadline };
-  if (mode === "standard" && publish && env.COLLABORATION === "true") {
-    await collaborate(channel, draft);
+  const collaboration = mode === "standard" && publish && env.COLLABORATION === "true";
+  if (env.HANDOFF === "true") {
+    if (!collaboration) throw new Error("Unauthorized handoff");
+    const task = await handoff(channel, draft);
+    if (task) writeTask({ ...env, IMPLEMENTATION: implementation }, task);
+    return;
+  }
+  if (collaboration) {
+    const answers = env.TASK_DIGEST ? readDecision({ ...env, IMPLEMENTATION: implementation }, "answers") : null;
+    await respond(channel, draft, answers);
   } else if (draft.question?.material) {
     draft.missing.push(draft.question.text);
   }
@@ -156,4 +142,4 @@ if (require.main === module) begin(process.env).catch(error => {
   process.exitCode = 1;
 });
 
-module.exports = { resolve, restore, begin, gateway, finalize, nativeReview, digest };
+module.exports = { resolve, restore, begin, finalize, nativeReview };

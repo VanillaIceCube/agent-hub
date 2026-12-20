@@ -6,11 +6,10 @@ const path = require("node:path");
 const test = require("node:test");
 const { temporaryDirectory } = require("../../../agents/shared/tests/fixtures/temporary-directory");
 const {
-  validateConfiguration,
+  restoreGroups,
   writeSource,
   reconcile,
 } = require("../../actions/track-security-alerts/track-security-alerts");
-const { run: requestReview } = require("../../actions/request-ai-response/request-ai-response");
 
 const feeds = ["codeql", "vulnerability", "malware"];
 const reader = { FEED: "codeql", ROBOCOP_TOKEN: "fixture-reader" };
@@ -47,15 +46,15 @@ test("RoboCop checks required field options before reading a feed", async () => 
   await assert.rejects(writeSource({ github, context: { repo: {} } }, reader), /Priority/);
 });
 
-async function runFeed(t, feed, { empty = false, settings = {}, severity = "medium", publish = true } = {}) {
+async function runFeed(t, feed, { empty = false, severity = "medium", publish = true } = {}) {
   const dir = temporaryDirectory(t);
-  const env = { ...reader, ...settings, FEED: feed, RUNNER_TEMP: dir, PUBLISH: String(publish) };
+  const env = { ...reader, OPERATION: "reconcile", FEED: feed, RUNNER_TEMP: dir, PUBLISH: String(publish) };
   const messages = [];
   const outputs = {};
   const issues = [];
   const fieldWrites = [];
   let fetches = 0;
-  let providerCalls = 0;
+
   const core = {
     info: message => messages.push(message),
     warning: message => messages.push(message),
@@ -105,43 +104,30 @@ async function runFeed(t, feed, { empty = false, settings = {}, severity = "medi
     },
   };
   const action = { github, context: { repo: { owner: "VanillaIceCube", repo: "agent-hub" } }, core };
-  await writeSource(action, env);
-  if (outputs.has_alerts === "true") {
-    const ref = feed === "codeql" ? "code-scanning:1" : "dependabot:1";
-    const draft = { groups: [{
-      title: "Repair synthetic fixture", summary: "Fixture summary",
-      recommendation: "Apply the fixture correction.", alert_refs: [ref],
-    }] };
-    const output = path.join(dir, "provider-output");
-    await requestReview({
-      MODEL: outputs.model,
-      REASONING_EFFORT: outputs.reasoning_effort,
-      MAX_OUTPUT_TOKENS: outputs.max_output_tokens,
-      ENABLE_WEB_SEARCH: "false",
-      OPENAI_API_KEY: "synthetic-api-key",
-      OPENAI_PROJECT_ID: "synthetic-ai-project",
-      RUNNER_TEMP: dir,
-      DIFF_PATH: path.join(dir, "security-alerts.json"),
-      GITHUB_OUTPUT: output,
-    }, async request => {
-      providerCalls++;
-      assert.equal(request.model, settings.MODEL || "gpt-6-luna");
-      assert.equal(request.reasoning.effort, settings.REASONING_EFFORT || "medium");
-      assert.equal(request.max_output_tokens, Number(settings.MAX_OUTPUT_TOKENS || 16000));
-      assert.match(request.instructions, /You turn security alerts/);
-      assert.match(request.input, /^Group every alert/);
-      assert.match(request.input, /Authoritative advisory|synthetic\.py/);
-      return JSON.stringify({ output: [{ type: "message", content: [
-        { type: "output_text", text: JSON.stringify(draft) },
-      ] }] });
-    });
-    const content = fs.readFileSync(output, "utf8").match(/content<<([^\n]+)\n([\s\S]*?)\n\1/);
-    assert.ok(content, "expected the provider's content output");
-    env.LLM_OUTPUT = content[2];
-  }
+  if (!empty) {
+    const plan = { groups: [[1]] };
+    const { main } = require("../../scripts/triage-task");
+    const previous = process.cwd();
+    try {
+      process.chdir(dir);
+      Object.assign(env, { GITHUB_OUTPUT: path.join(dir, "outputs"), GITHUB_REPOSITORY: "VanillaIceCube/agent-hub",
+        GITHUB_REPOSITORY_ID: "1474964210", IMPLEMENTATION: "a".repeat(40), GITHUB_RUN_ID: "4",
+        GITHUB_RUN_ATTEMPT: "1", ROLE: "alerts" });
+      await writeSource(action, { ...env, OPERATION: "prepare" });
+      const { evidence } = JSON.parse(fs.readFileSync("task.json"));
+      assert.doesNotMatch(JSON.stringify(evidence), /fixture|http|synthetic|advisory|dependabot|code-scanning/);
+      assert.throws(() => restoreGroups({ feed, alerts: [] }, { evidence, plan }), /inventory changed/);
+      env.TASK_DIGEST = fs.readFileSync(env.GITHUB_OUTPUT, "utf8").trim().split("=")[1];
+      fs.mkdirSync("evidence");
+      fs.mkdirSync("candidate");
+      fs.renameSync("task.json", "evidence/task.json");
+      await main("submit", { INPUT_CANDIDATE: JSON.stringify(plan) });
+      fs.renameSync("decision.json", "candidate/decision.json");
+      await writeSource(action, env);
+    } finally { process.chdir(previous); }
+  } else await writeSource(action, env);
   await reconcile(action, env);
-  assert.equal(fetches, 1);
-  assert.equal(providerCalls, empty ? 0 : 1);
+  assert.equal(fetches, empty ? 1 : 2);
   const published = !empty && publish;
   assert.equal(issues.length, published ? 1 : 0);
   assert.equal(fieldWrites.length, published ? 3 : 0);
@@ -157,17 +143,8 @@ async function runFeed(t, feed, { empty = false, settings = {}, severity = "medi
   assert.match(messages.join("\n"), empty ? /No open .* alerts or managed issues to reconcile/ : expected);
 }
 
-test("blank and omitted settings use the accepted reviewer defaults", () => {
-  const expected = { model: "gpt-6-luna", reasoning_effort: "medium", max_output_tokens: 16000 };
-  assert.deepEqual(validateConfiguration(reader), expected);
-  assert.deepEqual(validateConfiguration({ ...reader, MODEL: "", REASONING_EFFORT: "", MAX_OUTPUT_TOKENS: "" }), expected);
-});
-
-test("invalid credentials, feed, or model settings fail before any GitHub request", async () => {
-  for (const overrides of [
-    { ROBOCOP_TOKEN: "" }, { FEED: "other" }, { MODEL: "unknown" }, { REASONING_EFFORT: "ultra" },
-    { MAX_OUTPUT_TOKENS: "0" }, { MAX_OUTPUT_TOKENS: "NaN" }, { MAX_OUTPUT_TOKENS: "128001" },
-  ]) {
+test("invalid credentials or feed fail before any GitHub request", async () => {
+  for (const overrides of [{ ROBOCOP_TOKEN: "" }, { FEED: "other" }]) {
     const github = { graphql: () => assert.fail("unexpected API request") };
     await assert.rejects(writeSource({ github, context: { repo: {} } }, { ...reader, ...overrides }),
       /Missing RoboCop|Unsupported (alert|reviewer)|Invalid reviewer/);
@@ -178,8 +155,6 @@ for (const feed of feeds) {
   test(`${feed}: an empty feed requires no provider or issue writes`, t => runFeed(t, feed, { empty: true }));
   test(`${feed}: a preview never requests sister credentials`, t => runFeed(t, feed, { publish: false }));
   test(`${feed}: an alert becomes a Backlog issue with native fields`, t => runFeed(t, feed));
-  test(`${feed}: the model receives the repository's configured budget`, t =>
-    runFeed(t, feed, { settings: { REASONING_EFFORT: "low", MAX_OUTPUT_TOKENS: "1000" } }));
 }
 for (const severity of ["high", "critical"]) {
   test(`vulnerability: ${severity} alerts reach issue reconciliation`, t =>

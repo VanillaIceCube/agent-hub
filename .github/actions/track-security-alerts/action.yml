@@ -16,22 +16,13 @@ inputs:
   robocop-token:
     description: RoboCop token with read access to issues and the selected alert feed.
     required: true
-  openai-api-key:
-    description: OpenAI API key.
+  operation:
+    description: Prepare anonymous records or reconcile a verified grouping.
     required: true
-  openai-project-id:
-    description: OpenAI project ID.
-    required: true
-  model:
-    description: Accepted AI model, resolved from repository variables by the caller.
-    required: false
-  reasoning-effort:
-    description: Supported reasoning effort; empty values use the accepted default.
-    required: false
-  max-output-tokens:
-    description: Validated output-token limit; empty values use the accepted default.
-    required: false
 outputs:
+  digest:
+    description: Prepared task digest, empty for zero alerts.
+    value: ${{ steps.alerts.outputs.digest }}
   sister-repositories:
     description: Repositories to check after publishing active JudeVerse tickets.
     value: ${{ steps.reconcile.outputs.sister-repositories }}
@@ -44,33 +35,19 @@ runs:
       env:
         FEED: ${{ inputs.feed }}
         ROBOCOP_TOKEN: ${{ inputs.robocop-token }}
-        MODEL: ${{ inputs.model }}
-        REASONING_EFFORT: ${{ inputs.reasoning-effort }}
-        MAX_OUTPUT_TOKENS: ${{ inputs.max-output-tokens }}
+        OPERATION: ${{ inputs.operation }}
       with:
         github-token: ${{ inputs.robocop-token }}
         script: |
           await require(`${process.env.GITHUB_WORKSPACE}/.github/actions/track-security-alerts/track-security-alerts.js`).writeSource({ github, context, core });
 
-    - name: Draft grouped work items with OpenAI
-      if: steps.alerts.outputs.has_alerts == 'true'
-      id: openai
-      uses: ./.github/actions/request-ai-response
-      with:
-        api_key: ${{ inputs.openai-api-key }}
-        project_id: ${{ inputs.openai-project-id }}
-        model: ${{ steps.alerts.outputs.model }}
-        reasoning_effort: ${{ steps.alerts.outputs.reasoning_effort }}
-        max_output_tokens: ${{ steps.alerts.outputs.max_output_tokens }}
-        diff_path: ${{ runner.temp }}/security-alerts.json
-
     - name: Reconcile grouped issues
+      if: inputs.operation == 'reconcile'
       id: reconcile
       uses: actions/github-script@3a2844b7e9c422d3c10d287c895573f7108da1b3 # v9.0.0
       env:
         ROBOCOP_PARENT_ISSUE: ${{ inputs.parent-issue }}
         PUBLISH: ${{ inputs.publish }}
-        LLM_OUTPUT: ${{ steps.openai.outputs.content }}
       with:
         github-token: ${{ inputs.publisher-token || inputs.robocop-token }}
         script: |

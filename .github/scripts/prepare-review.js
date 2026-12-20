@@ -13,8 +13,12 @@ const ids = {
   notoli: 969730279, macromapper: 1313135892, "mera-mera-no-mi-chest": 1490598486,
 };
 
+function knownRepository(repository, id) {
+  return repositories.some(repo => repository === owner + "/" + repo && ids[repo] === id);
+}
+
 function validateTarget({ repository, base, head, id, pr, run, attempt }) {
-  if (!repositories.some(repo => repository === owner + "/" + repo && ids[repo] === id) ||
+  if (!knownRepository(repository, id) ||
       ![base, head].every(sha => typeof sha === "string" && /^[0-9a-f]{40}$/.test(sha)) ||
       ![id, pr, run, attempt].every(n => Number.isSafeInteger(n) && n > 0)) {
     throw new Error("Invalid review target");
@@ -197,4 +201,4 @@ async function prepare({ github, context, core, app }, env) {
   core.setOutput("bot_id", reviewer.id);
 }
 
-module.exports = { collectEvidence, prepare, prerequisites, resourcesFor, validateTarget };
+module.exports = { knownRepository, collectEvidence, prepare, prerequisites, resourcesFor, validateTarget };

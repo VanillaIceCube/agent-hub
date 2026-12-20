@@ -16,11 +16,11 @@ test("the daily codeql run sends only its own feed and RoboCop credentials to tr
   assert.deepEqual(workflow.permissions, {});
   assert.equal(job.concurrency ?? workflow.concurrency, "security-alerts-codeql");
   assert.equal(job.uses, "./.github/workflows/triage-security.yml");
-  assert.deepEqual(job.permissions, { contents: "read" });
+  assert.deepEqual(job.permissions, { contents: "read", actions: "read", issues: "read", checks: "read", "pull-requests": "read", "id-token": "write" });
   assert.deepEqual(job.with, { feed: "codeql", publish: true });
   assert.deepEqual(job.secrets, {
     ROBOCOP_PRIVATE_KEY: "${{ secrets.ROBOCOP_PRIVATE_KEY }}",
-    ROBOCOP_OPENAI_API_KEY: "${{ secrets.ROBOCOP_OPENAI_API_KEY }}",
+    ROBOCOP_TRIAGE_KEY: "${{ secrets.ROBOCOP_TRIAGE_KEY }}",
   });
   assert.equal(workflow.on.workflow_dispatch.inputs.scan_only.default, false);
   assert.equal(job.if, "(github.event_name == 'schedule' || github.event_name == 'workflow_dispatch') && !inputs.scan_only");

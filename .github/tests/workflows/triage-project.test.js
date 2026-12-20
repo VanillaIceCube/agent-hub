@@ -20,6 +20,6 @@ test("issue events and manual runs by number reach the shared project workflow",
   assert.deepEqual(job.secrets, {
     JUDEVERSE_PROJECT_TOKEN: "${{ secrets.JUDEVERSE_PROJECT_TOKEN }}",
     CLERK_KENT_PRIVATE_KEY: "${{ secrets.CLERK_KENT_PRIVATE_KEY }}",
-    CLERK_KENT_OPENAI_API_KEY: "${{ secrets.CLERK_KENT_OPENAI_API_KEY }}",
+    CLERK_KENT_TRIAGE_KEY: "${{ secrets.CLERK_KENT_TRIAGE_KEY }}",
   });
 });
