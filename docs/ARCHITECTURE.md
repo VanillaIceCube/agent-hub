@@ -19,11 +19,11 @@ AgentHub owns JudeVerse’s code, build and security reviewers and the workflows
 
 Start with the agent’s README to trace a workflow to its prompts, implementation and tests. Use `review/` for pull requests and `triage/` for tickets. Each responsibility keeps JavaScript in `scripts/` and model instructions in `prompts/`. [RoboCop](../agents/robo-cop/README.md) has both responsibilities and one `tests/` directory.
 
-The [reviewer registry](../.github/scripts/reviewers.js) pairs each trusted input file with a prompt directory. For PRs it also supplies the reviewer and GitHub job names. The [context action](../.github/actions/write-review-context/action.yml) calls the [shared context writer](../agents/shared/review/scripts/context.js). Each reviewer’s `context.js` supplies evidence, then the writer appends prior reviews and the numbered diff.
+The [reviewer registry](../.github/scripts/reviewers.js) maps a trusted role to its App ID, check name, instructions and verdict policy. The [evidence job](../.github/scripts/prepare-review.js) pins the repository, open PR, base, head and CI attempt. The [reader](../.github/scripts/inspect-review.js) serves bounded pages from a bare Git repository and a redacted evidence index. The [draft validator](../.github/scripts/submit-review.js) requires complete reads before approval.
 
 For [Dependabot reviews](../agents/obi-wan/README.md#code-review), Obi-Wan includes the vulnerability and malware results supplied by the app workflow. When only the frontend npm lockfile changes, Obi-Wan also verifies the package changes in the bare repository. Infrastructure owns the scanners and merge eligibility.
 
-Each `reviewer.js` defines its review sections, incomplete-review message and any extra checks on the verdict. The [shared verdict code](../agents/shared/review/scripts/verdict.js) checks the common response format and places comments.
+Each `reviewer.js` defines the review sections and any extra checks on the verdict. The [shared verdict code](../agents/shared/review/scripts/verdict.js) places findings on valid lines.
 
 The [GitHub client](../agents/shared/core/scripts/github.js) handles requests and errors. [Clerk Kent](../agents/clerk-kent/triage/scripts/triage-issue.js) decides which tickets need triage. The [workflow](../.github/workflows/triage-issues.yml) checks that decision before exposing the App and model credentials. The [intake action](../.github/actions/triage-issues/triage-issues.js) uses Octokit to request issue access as Clerk Kent discovers related work. Each write token covers one public repository or the pair being linked. [RoboCop](../agents/robo-cop/triage/scripts/link-security-sisters.js) identifies missing alert links and returns the affected repositories. The workflow requests write access only for those repositories. Both agents use shared triage to write fields and relationships and read them back from GitHub.
 
@@ -33,12 +33,12 @@ Name a triage entry point for its operation, such as `triage-issue.js` or `sync-
 
 ## 📝 Workflows and prompts
 
-Put each GitHub Actions workflow directly in [.github/workflows/](../.github/workflows/) with a lowercase, hyphenated `.yml` name. Keep the trigger or `workflow_call` contract, permissions, checkout, job dependencies and decisions about when to pass credentials in the workflow. Call a tool directly for a simple command. Package a reusable operation as an action. Keep classification, evidence rules and verdicts with the agent.
+Keep trigger and permission policy in the reusable YAML wrappers. [Codex review](../.github/workflows/codex-review.md) is the single gh-aw source. Its generated [lock](../.github/workflows/codex-review.lock.yml) runs the Codex engine and detector with a metered credential. [Workflow compilation and approval](MAINTENANCE.md#codex-review-operations)
 
 | Change | Where to put it |
 | --- | --- |
-| Reviewer instructions and expected verdict | Edit `system.md` for the role and `prompt.md` for the task in [Obi-Wan](../agents/obi-wan/review/prompts/), [Lint Eastwood](../agents/lint-eastwood/review/prompts/) or [RoboCop review](../agents/robo-cop/review/prompts/). Keep the output format in sync with the publisher. |
-| Shared review instructions | All three reviewers use the [thread rules](../agents/shared/review/prompts/thread-rules.md). Obi-Wan and RoboCop also use the [gateway rules](../agents/shared/review/prompts/gateway-rules.md). The [request code](../agents/shared/review/scripts/request.js) fills `{thread_rules}` and `{gateway_rules}` before it adds the caller’s evidence. |
+| Reviewer instructions and expected verdict | Edit `review/prompts/codex.md` under each agent and the [common output contract](../agents/shared/review/prompts/codex.md). |
+| Shared review instructions | All reviewers receive the [thread](../agents/shared/review/prompts/thread-rules.md) and [gateway](../agents/shared/review/prompts/gateway-rules.md) rules. The [MCP definitions](../.github/review-tools.md) expose only evidence and draft submission. |
 | Alert triage | [RoboCop](../agents/robo-cop/README.md#alert-triage) groups alerts, maintains tickets and matches sisters across repositories. [triage-security.yml](../.github/workflows/triage-security.yml) selects the feed and supplies read and publication tokens. |
 | GitHub issue intake | [Clerk Kent](../agents/clerk-kent/README.md#issue-triage) classifies one eligible issue at a time. The [classifier](../agents/clerk-kent/triage/scripts/classify-issue.js) builds the task from structured JSON and [system instructions](../agents/clerk-kent/triage/prompts/system.md). Infrastructure manages the board and calls the workflow. [Activation and recovery](SETUP.md#github-issue-intake) |
 | When AgentHub runs a feed or its own CI | `alert-codeql.yml`, `alert-malware.yml` and `alert-vulnerability.yml` supply this repo’s schedules and manual entry points. `ci-orchestrator.yml` runs this repo’s checks and collects their results. `ci-auto-merge.yml` calls Infrastructure’s Dependabot policy. Another repository changes its schedule or publication setting in its own caller. |
@@ -56,9 +56,7 @@ Create a lowercase, hyphenated folder in [.github/actions/](../.github/actions/)
 | Action directory | Implementation responsibility |
 | --- | --- |
 | [.github/actions/get-pr-diff/](../.github/actions/get-pr-diff/) | Fetch the exact Git objects and report the diff size and budget. The [diff reader](../agents/shared/review/scripts/diff.js) selects and numbers the lines reviewers see. |
-| [.github/actions/get-prior-ai-reviews/](../.github/actions/get-prior-ai-reviews/) | Pass the authenticated App identity to the [discussion collector](../agents/shared/review/scripts/discussion.js) and save the result for the reviewer. |
-| [.github/actions/write-review-context/](../.github/actions/write-review-context/) | Combine agent evidence, prior discussion and the numbered diff. Only code review runs inside `subject/` to read the PR Git objects. |
-| [.github/actions/request-ai-response/](../.github/actions/request-ai-response/) | Supply credentials and record usage and outputs. The [request policy](../agents/shared/review/scripts/request.js) expands trusted prompts and validates model settings. |
+| [.github/actions/request-ai-response/](../.github/actions/request-ai-response/) | Group security alerts using [RoboCop’s triage client](../agents/robo-cop/triage/scripts/request.js). |
 | [.github/actions/publish-ai-review/](../.github/actions/publish-ai-review/) | Check the current head and reviewer identity, then preview or publish the [verdict](../agents/shared/review/scripts/verdict.js). RoboCop approvals require [verified CodeQL evidence](MAINTENANCE.md#codeql-evidence). [Thread reconciliation](../agents/shared/review/scripts/threads.js) checks the evidence before resolving a finding. |
 | [.github/actions/triage-issues/](../.github/actions/triage-issues/) | Check the event first, then give Clerk Kent scoped access for one issue. Octokit signs requests and reuses tokens within each attempt. |
 | [.github/actions/track-security-alerts/](../.github/actions/track-security-alerts/) | Pass runner inputs and outputs between [RoboCop](../agents/robo-cop/triage/) and the model request. [Matching and recovery](MAINTENANCE.md#alert-tickets-and-recovery) |
@@ -70,7 +68,7 @@ Create a lowercase, hyphenated folder in [.github/actions/](../.github/actions/)
 | Location | Where to make a change |
 | --- | --- |
 | [agents/](../agents/) | Mirror each responsibility under `tests/`. For example, [RoboCop](../agents/robo-cop/tests/) has `review/`, `triage/` and `fixtures/`. [Shared tests](../agents/shared/tests/) also have `core/`. |
-| [.github/scripts/](../.github/scripts/) | Put utilities used by multiple actions here. The [reviewer registry](../.github/scripts/reviewers.js) serves context assembly, requests and publication. |
+| [.github/scripts/](../.github/scripts/) | Share the reviewer registry, evidence reader, [session controller](../.github/scripts/review-session.js) and [comment coordination](../.github/scripts/review-comments.js) between the three callers. |
 | [.github/tests/](../.github/tests/) | Use `scripts/` for unit tests and `actions/` and `workflows/` for integration tests. Keep data in the adjacent `fixtures/` directory. |
 
 Use lowercase, hyphenated names. Match each source to one `<name>.test.js` in its group. For example, the [intake action](../.github/tests/actions/triage-issues.test.js) and [intake workflow](../.github/tests/workflows/triage-issues.test.js) have the same test filename in separate directories.

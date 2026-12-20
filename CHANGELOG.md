@@ -2,6 +2,24 @@
 
 All notable changes to this project are documented in this file.
 
+## 2026-12-20
+
+### Added
+
+- Reviewers can request evidence by page, consult a specialist in GitHub comments and answer an authorized human question by manual dispatch. Operators can reserve review spend and run a fixed offline test profile.
+
+### Fixed
+
+- Missing required pages, failed prerequisites, stale heads and missing usage accounting prevent an approval.
+
+### Changed
+
+- Obi-Wan, RoboCop and Lint Eastwood share a Codex workflow with separate App identities and a trusted publisher. Callers need new metering credentials and workflow permissions before cutover.
+
+### Removed
+
+- Retired the PR context writer, prior-review action, direct PR inference client and paired system and task prompts. Alert grouping retains its own client.
+
 ## 2026-12-18
 
 ### Fixed

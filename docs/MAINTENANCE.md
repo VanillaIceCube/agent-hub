@@ -14,7 +14,7 @@ Flag shared changes in the owning repository and identify affected callers befor
 
 The three PR review workflows and both triage workflows accept `workflow_call`. [Agent roster and workflow files](AGENT_ROSTER.md)
 
-A PR reviewer uses the caller’s repository, PR number and exact head SHA. Callers follow AgentHub’s `main`. Each run loads its code and prompts from the commit GitHub selected for the workflow. The reviewer reads PR source from Git objects in the bare repository at `subject/`. Keep each persona’s GitHub App and OpenAI credentials in the caller, together with its model, reasoning and token settings.
+A PR reviewer uses the caller’s repository, PR number and exact head SHA. Callers follow AgentHub’s `main`. Each run loads its code and prompts from the commit GitHub selected for the workflow. The reviewer reads PR source from Git objects in the bare repository at `subject/`. See [Codex review operations](#codex-review-operations) for credential boundaries.
 
 ### Alert tickets and recovery
 
@@ -33,9 +33,9 @@ After a partial failure, rerun the same feed. Local reconciliation saves the lif
 
 ### Preview and cutover
 
-Call the workflow on `main` with the existing reviewer inputs and named secrets. The optional boolean `publish` defaults to `false`. A review preview uses the read-only App token, writes its proposed verdict and inline comments to the run summary, and fails on a blocking or unusable result. Alert previews validate the configured parent issue when a ticket needs one and report how many issues they would create, update or close. An online preview still uses the caller’s inference budget.
+Use manual `preview` on an authorized open PR and exact CI run. No publisher token is minted. A preview can incur inference cost. Use the run summary for the candidate verdict and line placements. Alert previews independently validate parent issues and proposed changes.
 
-Compare previews on the same PR head. All JudeVerse repositories use the repository Actions variable `AGENT_HUB_REVIEW_PUBLISHING_ENABLED`. Set it to `true` to publish native PR reviews after verifying the preview. Clear it to return that repository to preview. Keep the caller’s job names, dependencies and fork exclusions. Publication uses a separate token for each repository and persona. A retry can finish reconciliation after a successful review write. Revert a shared behavior change in AgentHub to roll it back for all callers. [Migration and rollback criteria](https://github.com/VanillaIceCube/agent-hub/issues/8)
+Preserve caller job names, dependencies and fork exclusions. Verify publisher identity, native review placement, failure handling and [rollback](#codex-review-operations) before enabling each caller. Disabling publication alone leaves inference enabled.
 
 Set `AGENT_HUB_SECURITY_TRIAGE_ENABLED=true` in each caller that should process alerts. AgentHub’s three alert callers pass the feed name to the same triage workflow and use its RoboCop identity. [Scheduled runs](WORKFLOWS.md#-scheduled-runs) · [Caller credentials](SETUP.md#repository-settings)
 
@@ -50,24 +50,22 @@ Run [RoboCop’s triage tests](../agents/robo-cop/tests/triage/) for alert group
 | Action | What it does |
 | --- | --- |
 | [get-pr-diff](../.github/actions/get-pr-diff/action.yml) | Fetches the exact PR base and head without creating a worktree, numbers added lines for review and reports whether the complete source diff fits the budget. |
-| [get-prior-ai-reviews](../.github/actions/get-prior-ai-reviews/action.yml) | Verifies the reviewer's bot identity and collects bounded, attributed PR discussion for that reviewer. |
-| [write-review-context](../.github/actions/write-review-context/action.yml) | Combines evidence, prior discussion and the numbered diff for one reviewer. |
-| [request-ai-response](../.github/actions/request-ai-response/action.yml) | Validates the model, effort and token limit, calls the Responses API and records aggregate usage. |
+| [request-ai-response](../.github/actions/request-ai-response/action.yml) | Accepts only RoboCop’s `security-alerts.json` in `RUNNER_TEMP` for alert grouping. |
 | [publish-ai-review](../.github/actions/publish-ai-review/action.yml) | Publishes the reviewer’s verdict on the current PR head and reconciles eligible threads owned by that reviewer. |
 | [triage-issues](../.github/actions/triage-issues/action.yml) | Routes issue events and gives Clerk Kent scoped access for one issue. |
 | [track-security-alerts](../.github/actions/track-security-alerts/action.yml) | Validates the native issue schema, fetches one feed, groups open findings and reconciles the tracking issues. |
 
 ## 🔐 Reviewer contract
 
-Each persona has its own GitHub App and OpenAI credentials. A read-only App token collects evidence. The publishing step mints a separate App token when the caller enables publication. The workflow token reads evidence about checks, statuses and branch rules. PR text, prior discussion and scanner output are untrusted inputs. Forks receive the independent gates. The three review workflows have credentials only on eligible same-repository PRs. [Credential setup](#-reviewers-and-alert-triage)
+The calling repository holds the persona’s App private key and a dedicated metering credential. Only the operator gateway holds the upstream model credentials. The evidence job uses read access. A separate target-scoped App token publishes authorized reviews. Treat all PR content, logs, discussion and model output as untrusted.
 
 RoboCop accepts calls to reusable workflows on `main` in VanillaIceCube/infrastructure and VanillaIceCube/agent-hub with their designated credentials. It reviews changes to the workflow implementation, permissions and secret use. Third-party references require a full commit SHA.
 
 **Review checks.** The [registry](../.github/scripts/reviewers.js) supplies the job names that [thread reconciliation](../agents/shared/review/scripts/checks.js) uses to check independent results before resolving a finding. Infrastructure’s [required checks](https://github.com/VanillaIceCube/infrastructure/blob/main/.github/config/required-checks.json) govern merge eligibility. When renaming a job, check both the workflow and its callers.
 
-**Inputs and budgets.** All three reviewers accept a complete source diff up to 2,000,000 bytes. For a larger diff, the workflow skips inference and passes `diff_bytes` and `max_bytes` to the publisher in place of `review_json`. The publisher verifies the size, uses the selected reviewer’s incomplete-review comment and leaves the workflow’s failure step in force. Infrastructure includes all lockfiles. The prior-discussion collector limits pages, entries and UTF-8 bytes and identifies truncated or unavailable history. The code-review context also bounds changed-file content.
+**Inputs and budgets.** A source diff above 2,000,000 bytes stops before inference. Infrastructure includes every lockfile. The other callers may exclude the generated frontend lockfile with independent scans. The reader serves 12,000-character pages and at most 30 calls. Evidence that cannot fit stays incomplete.
 
-**PR reviews and alert grouping.** The defaults are `gpt-6-luna`, medium effort and 16,000 output tokens. Each caller passes its repository’s optional `AI_REVIEW_*` overrides. The shared request action applies the defaults for reviewers and alert triage and records the effective settings with each request. The [request policy](../agents/shared/review/scripts/request.js) rejects unsupported values before a request. Each call records aggregate usage and latency. Web search is available to the code reviewer only for Dependabot major-upgrade evidence.
+**Alert grouping.** RoboCop’s [triage request policy](../agents/robo-cop/triage/scripts/request.js) applies its own model, reasoning and output limits. Its credentials and defaults are independent of PR requests.
 
 **Verdicts and threads.** `REQUEST_CHANGES` fails the check even when the same finding appeared earlier. Valid `APPROVE` and `COMMENT` results pass. Missing credentials, malformed output, incomplete major-upgrade evidence or an outdated head prevent an approval. To resolve one of its own threads, the [reviewer](../agents/shared/review/scripts/threads.js) verifies the current head, original author, complete conversation, exact source replacement, approval and successful [independent checks](../agents/shared/review/scripts/checks.js). Threads with another participant or insufficient evidence stay open. It checks the result after mutation and handles head changes without treating stale feedback as resolved. Writers for the same persona and PR are serialized.
 
@@ -79,7 +77,6 @@ GitHub can advance a Backlog issue to Todo when assigning a person. Clerk Kent s
 
 **Alert tracking.** The [alert action](../.github/actions/track-security-alerts/action.yml) reads feeds with RoboCop’s read-only token and uses a separate write token to reconcile issues when publication is enabled. It accounts for every source alert before closing superseded issues. Empty feeds still reconcile existing tickets. [Alert tickets and recovery](#alert-tickets-and-recovery)
 
-The request action accepts four files directly under `RUNNER_TEMP`, named `code-review-context.txt`, `build-review-context.txt`, `security-review-context.txt`, and `security-alerts.json`. Each must be a regular file with a single hard link. The action rejects symbolic links.
 
 ### CodeQL evidence
 
@@ -90,3 +87,64 @@ For an expected PR skip, RoboCop verifies that language’s baseline. For the st
 The [collector](../agents/robo-cop/review/scripts/get-security-evidence.js) checks the active workflow’s five most recent default-branch runs and the 100 newest CodeQL analyses. It skips only confirmed reconciliation-only dispatches. The latest scan and applicable analyzer jobs must succeed. The [evaluator](../agents/robo-cop/review/scripts/evaluate-codeql-results.js) matches each upload to the branch, workflow job, language category, environment, scan commit and job time window. It allows 48 hours for the daily schedule and runner delays. A later change to the branch tip does not by itself invalidate a scheduled scan.
 
 If coverage is missing, stale, failed or ambiguous, inspect the reported run and the language’s analysis before retrying. The publisher rejects a RoboCop approval when `approval_eligible` is missing or false. A `COMMENT` can pass Required CI while Dependabot Policy still requires all three native approvals on the exact PR head. After a reviewer change reaches `main`, verify both checks on a fresh authorized Dependabot run. An old run can retain its original reviewer revision.
+
+## Codex review operations
+
+**Activation is gated.** The three [caller workflows](AGENT_ROSTER.md) replace the PR runtime together. They call the same [gh-aw source](../.github/workflows/codex-review.md) through its compiled lock. Keep the existing public check names. Do not merge the change onto the shared `main` until every affected caller has a coordinated cutover or rollback plan.
+
+### Build and inspect
+
+Use Node 24 and gh-aw v1.4.8. Run these commands from the repository root with the pinned extension available.
+
+```sh
+npm ci --prefix .github --ignore-scripts --no-audit --no-fund
+npm test --prefix .github
+gh aw compile codex-review --no-check-update --no-logo
+git diff --check
+```
+
+Compile again and compare bytes. Review the [tools](../.github/review-tools.md), generated YAML, action SHAs, image digests and [.github/aw/actions-lock.json](../.github/aw/actions-lock.json) together. Never hand-edit the lock. [#86](https://github.com/VanillaIceCube/agent-hub/issues/86) owns automated pin refreshes. Run Infrastructure’s workflow lint and permission audit. The companion Infrastructure validator recognizes this strict source and lock pair. Ship that validator before adoption. A local layout audit cannot authorize a new write grant. The trusted-base comparison separately requires review of OIDC access on the caller jobs, nested draft calls, activation and conclusion.
+
+The compiler emits activation and conclusion jobs with OIDC write access. The inference job has no App key. Only forward `REVIEW_KEY` into the nested call. The compiler also declares optional GitHub and Copilot secrets. Do not use `secrets: inherit`. Review the generated setup, checkout, GitHub Script, Node, artifact and firewall pins, MCP containers and automatic artifacts at every upgrade. The authored configuration disables OTLP export, shell, CLI proxy and general GitHub tools. Verify generated runtime metrics, artifact visibility, retention and detector behavior in the authorized pilot. The engine step timeout is ten minutes. The compiler allocates additional job overhead. The gateway and delivery deadline enforce elapsed review time separately.
+
+### Caller changes
+
+| Role | Installation App | Metering secret | Required upstream evidence |
+| --- | --- | --- | --- |
+| Code | 4276219 | `OBI_WAN_REVIEW_KEY` | App callers supply vulnerability and malware results. Agent Hub and Infrastructure have no code-review dependency on those jobs. |
+| Security | 4271112 | `ROBOCOP_REVIEW_KEY` | CodeQL coverage, vulnerability and secret results, plus malware where applicable. |
+| Build | 4271110 | `LINT_EASTWOOD_REVIEW_KEY` | Lint and test results with bounded failure logs. |
+
+Keep the existing persona-specific App IDs and private keys. Use [Agent Hub CI](../.github/workflows/ci-orchestrator.yml) as the permission example. The reusable call needs contents, checks, statuses, actions, issues and PR reads plus the generated OIDC grant. Security additionally needs security event reads. No PR reviewer receives an OpenAI project key. Never send upstream keys to the gateway as client credentials. The automatic `publish` input defaults to false. [Switches](SETUP.md#agent-switches) are independent. Preserve fork exclusions, eligible Dependabot jobs and the current result aggregation. Reviewers never wait for Required CI or the final Dependabot policy.
+
+### Metering and shutdown
+
+[review-gateway.js](../.github/scripts/review-gateway.js) is a single operator process with a durable SQLite ledger on a local volume. Run only after separate approval behind authenticated HTTPS forwarding to loopback port 8787. Never log authorization headers or request bodies. Set `REVIEW_GATEWAY_HOST` to the approved DNS hostname. Set `REVIEW_POLICY` on the operator host to an access-restricted JSON file outside the checkout. The policy loads on process start.
+
+| Policy property | Required value |
+| --- | --- |
+| enabled, expires | Boolean authorization and UTC expiry in epoch milliseconds |
+| database, project, model | Durable local database path, reviewer project and `gpt-6-luna`. Verify model access, [Codex 0.171.0 release age](https://github.com/openai/codex/releases/tag/rust-v0.171.0), firewall routing, pricing and usage fields first. |
+| repositories, modes | Explicit arrays of full repository names and permitted modes. Start with one repository and `preview`. |
+| keys | Each of `code`, `security`, `build` has a separate `gateway` token of 32 or more URL-safe characters and a restricted `openai` key. |
+| outputTokens | Positive maximum output including reasoning |
+| Each enabled mode | Integer micro-USD values for `ceiling` per request, `perRun`, `perRole` per month across repositories, `day` and `month` across the team. Use the same aggregate caps across modes. |
+
+Choose a conservative request ceiling covering the provider’s maximum possible input, output, cache, reasoning and fees before enabling a policy. The ledger reserves that entire amount under a write transaction. It does not calculate invoices or release unused estimates. Inspect `calls` for measured inputs, cache hits, output, reasoning and unresolved reservations. Reconcile with provider charges and Actions runner and storage reports separately. Missing billing details remain unknown. Restart with an approved policy after reconciliation. Never clear reservations just to retry. The gateway accepts only the configured Responses model, function/custom tools and standard tier. Background mode and external hosted tools are denied. Detector and consultation calls consume the same twelve-call allowance. A duplicate payload, unaccounted call, timeout or expired authorization blocks completion. No automatic top-up or provider fallback.
+
+For emergency shutdown disable inference at the gateway and clear `CODEX_REVIEWS_ENABLED`. Cancel active runs. This fails closed for required reviews. To roll back, restore the previously verified Agent Hub revision and matching caller contracts together, verify the exact head checks and account for writes already delivered. Never leave both publishers active.
+
+### Evidence and optional profiles
+
+- [Evidence preparation](../.github/scripts/prepare-review.js) validates stable repository IDs, same-repository PRs, producing CI run and attempt, merge parents where applicable, and bounded lists. [The reader](../.github/scripts/inspect-review.js) offers an index, numbered diff, current or base file and literal search, tree, shallow history, discussion by key, checks and resources. The model receives discussion bodies on demand. Incomplete or ambiguous required evidence blocks approval.
+- `REVIEW_RESOURCES` is an optional JSON array of up to ten operator grants. Each has a lowercase `key`, `roles` array and `kind`. [Resource validation](../.github/scripts/review-resources.js) accepts sibling files by repo, sha and path, issue by number, annotations by exact job, and curated public references by allowlisted url and version. No private query is built from model output. Invalid optional resources are unknown.
+- For an artifact grant pin id, name, digest, producer job name, job ID, head, run, attempt, Agent Hub workflow SHA and a single root entry. Confirm producer provenance separately before granting. Only bounded text, log and JSON entries can be read. Inventory alone never proves attribution. For retained diagnostic JSON also bind operation, service, environment and windowMinutes. Require a current observation and expiry, and only the listed aggregate facts. Infrastructure owns the actual probes. No live production shell, database, cloud token, customer data or write API is exposed.
+- Manual preview and deep modes can request one [isolated profile](../.github/scripts/review-sandbox.js). Supply an independently approved digest-pinned `REVIEW_SANDBOX_IMAGE` with offline dependencies, Git, tar and non-root `/opt/review/<profile>` launchers. Profiles cover Node, Python, build, lint, Compose config, Nginx and Playwright. Keep the browser, app, accessibility checks, screenshots and synthetic fixtures in scratch space. Return a bounded text summary. No writable host path, host Docker socket, credentials or external network enters the container. A missing launcher or image is a failed check.
+
+### Conversation and pilot
+
+A manual dispatch on main takes a PR number and CI run ID for that same head. Preview cannot publish. Deep review needs its own policy and explicit publication choice. For a human question use `/code`, `/security` or `/build` followed by a one-line question ending in a question mark. Dispatch `reply` with `comment-123` or `inline-123` and explicit publication. The author must still have write access. No automatic comment trigger. A reply cannot deliver a verdict. Limit two replies per PR head and one per question ID.
+
+With collaboration enabled, the [comment controller](../.github/scripts/review-comments.js) posts questions before readiness. Three reviewers can draft concurrently. The ledger records readiness, comment IDs and digests. All exchanged text stays on GitHub. Ask retains ownership. Defer allows a specialist to take the finding. Check author App, original text, revision and PR on reread. One round allows two questions, two answers, one extra model request and a two-minute wait including consultation. Missing material answers withhold approval. Failed reservations or ambiguous delivery stop the run for inspection.
+
+After approval, start with Obi-Wan in non-publishing preview. Inspect a clean run, confirmed defect, prior findings, a major upgrade and lockfile-only change. Confirm real costs, detector behavior and rollback. Verify RoboCop’s scanner coverage and Lint Eastwood’s first actionable failure. Exercise a stale push, lost write, absent specialist and edited comment. Then verify native identity, inline placement, one publisher per head, human and Dependabot check names, and Required CI on FullStackTemplate. Coordinate each remaining repository separately. No live checks or rollout are implied by the offline suite.

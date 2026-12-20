@@ -18,6 +18,8 @@ RoboCop tickets still reach the board. Clerk Kent skips their field updates but 
 
 ## 🔍 On pull requests
 
+Each reviewer has a read-only evidence job, a [shared Codex draft](../.github/workflows/codex-review.md), and a final job under the required check name. The optional sandbox runs only on a manual dispatch. The PR graph below shows the prerequisites for Agent Hub. [Manual modes, handoffs and prerequisites](MAINTENANCE.md#codex-review-operations)
+
 ```mermaid
 flowchart TD
     pr["PR to main<br/>Opened, updated, reopened or ready for review"]

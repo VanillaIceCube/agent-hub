@@ -18,7 +18,7 @@ applications using these workflows include [Notoli](https://github.com/VanillaIc
 ## 🚀 Tech stack
 
 - All four agents and their tests use Node.js 24.
-- **AI reviews:** OpenAI Responses API.
+- [PR reviewers](docs/MAINTENANCE.md#codex-review-operations) use Codex through GitHub Agentic Workflows. Issue and alert triage use their own OpenAI clients.
 - **Automation:** GitHub Actions reusable workflows and GitHub Apps.
 
 ## 📚 Documentation

@@ -47,13 +47,18 @@ Restart Codex and type `/mcp` to confirm `playwright` is connected. Start the af
 - **RoboCop sister links.** Give the RoboCop installation access to all [six JudeVerse repositories](../agents/shared/core/scripts/judeverse.js). After local publication, a read token covers Issues and either Dependabot alerts or Code scanning alerts and Contents. A separate Issues write token covers only repositories with missing links. Previews and empty feeds skip both tokens. [Matching and recovery](MAINTENANCE.md#alert-tickets-and-recovery)
 - **Connecting a caller.** The calling repo supplies the selected workflow's named inputs and credentials. Preview a review on the same PR head before enabling publication in that caller. [Workflow interfaces](MAINTENANCE.md#-reviewers-and-alert-triage) · [Preview and cutover](MAINTENANCE.md#-preview-and-cutover)
 
+Review the [Codex rollout prerequisites](MAINTENANCE.md#codex-review-operations) before configuring the gateway or changing a caller. These switches alone cannot authorize paid use.
+
 ### Agent switches
 
 Set these repository variables in **Settings → Secrets and variables → Actions → Variables**. The shared workflows use the calling repository’s values. Set a switch to `true` to enable it. An unset or `false` switch has the effects below.
 
 | Variable | When off |
 | --- | --- |
-| `AGENT_HUB_REVIEW_PUBLISHING_ENABLED` | PR reviews run in preview and can incur model charges. Reviewers do not post verdicts. |
+| `CODEX_REVIEWS_ENABLED` | Stop before inference. A required review will fail until the operator restores service or rolls back. |
+| `AGENT_HUB_REVIEW_PUBLISHING_ENABLED` | Automatic reviews can still incur charges. Only the run summary receives the verdict. Manual modes check their own publication input. |
+| `CODEX_COLLABORATION_ENABLED` | No specialist comments or consultation request. |
+| `CODEX_REPLIES_ENABLED` | Manual replies stop before inference. |
 | `AGENT_HUB_ISSUE_TRIAGE_ENABLED` | Clerk Kent skips automatic and manual triage, including model calls. Board intake and public issue submission continue. |
 | `AGENT_HUB_SECURITY_TRIAGE_ENABLED` | RoboCop skips alert grouping and ticket updates for all three feeds. Security scans and PR reviews continue. |
 
