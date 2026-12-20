@@ -1,0 +1,187 @@
+name: Reviewer consultation
+
+on:
+  workflow_call:
+    inputs:
+      role:
+        type: string
+        required: true
+      session:
+        type: string
+        required: true
+      app:
+        type: string
+        required: true
+    secrets:
+      PRIVATE_KEY:
+        required: true
+      REVIEW_KEY:
+        required: true
+    outputs:
+      digest:
+        value: ${{ jobs.questions3.outputs.digest }}
+
+permissions:
+  contents: read
+
+jobs:
+  questions:
+    if: >-
+      github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name == github.repository &&
+      vars.CODEX_COLLABORATION_ENABLED == 'true' && vars.CODEX_REVIEWS_ENABLED == 'true' &&
+      (inputs.role == 'code' || inputs.role == 'build' || inputs.role == 'security')
+    runs-on: ubuntu-latest
+    timeout-minutes: 4
+    env:
+      ROUND: "1"
+      PREVIOUS: ""
+      TASK_DIGEST: ""
+    outputs:
+      digest: ${{ steps.exchange.outputs.digest }}
+      active: ${{ steps.exchange.outputs.active }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          repository: ${{ job.workflow_repository }}
+          ref: ${{ job.workflow_sha }}
+          persist-credentials: false
+      - id: exchange
+        uses: ./.github/actions/exchange-review
+        with:
+          role: ${{ inputs.role }}
+          app: ${{ inputs.app }}
+          implementation: ${{ job.workflow_sha }}
+          session: ${{ inputs.session }}
+          gateway: ${{ vars.REVIEW_GATEWAY_HOST }}
+          private_key: ${{ secrets.PRIVATE_KEY }}
+          review_key: ${{ secrets.REVIEW_KEY }}
+          round: ${{ env.ROUND }}
+          previous: ${{ env.PREVIOUS }}
+          digest: ${{ env.TASK_DIGEST }}
+
+  consult:
+    needs: questions
+    if: needs.questions.outputs.digest != ''
+    permissions:
+      contents: read
+      actions: read
+      issues: read
+      checks: read
+      pull-requests: read
+      id-token: write
+    uses: ./.github/workflows/codex-triage.lock.yml
+    with:
+      role: ${{ inputs.role }}
+      implementation: ${{ fromJSON(inputs.session).implementation }}
+      suffix: -r1
+      digest: ${{ needs.questions.outputs.digest }}
+    secrets:
+      TRIAGE_KEY: ${{ secrets.REVIEW_KEY }}
+
+  # All three reviewers stay available when any teammate has a question.
+  questions2:
+    needs: [questions, consult]
+    if: >-
+      !cancelled() && needs.questions.result == 'success' && needs.questions.outputs.active == 'true' &&
+      (needs.consult.result == 'success' || (needs.consult.result == 'skipped' && needs.questions.outputs.digest == ''))
+    runs-on: ubuntu-latest
+    timeout-minutes: 4
+    env:
+      ROUND: "2"
+      PREVIOUS: "1"
+      TASK_DIGEST: ${{ needs.questions.outputs.digest }}
+    outputs:
+      digest: ${{ steps.exchange.outputs.digest }}
+      active: ${{ steps.exchange.outputs.active }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          repository: ${{ job.workflow_repository }}
+          ref: ${{ job.workflow_sha }}
+          persist-credentials: false
+      - id: exchange
+        uses: ./.github/actions/exchange-review
+        with:
+          role: ${{ inputs.role }}
+          app: ${{ inputs.app }}
+          implementation: ${{ job.workflow_sha }}
+          session: ${{ inputs.session }}
+          gateway: ${{ vars.REVIEW_GATEWAY_HOST }}
+          private_key: ${{ secrets.PRIVATE_KEY }}
+          review_key: ${{ secrets.REVIEW_KEY }}
+          round: ${{ env.ROUND }}
+          previous: ${{ env.PREVIOUS }}
+          digest: ${{ env.TASK_DIGEST }}
+
+  consult2:
+    needs: questions2
+    if: "!cancelled() && needs.questions2.result == 'success' && needs.questions2.outputs.digest != ''"
+    permissions:
+      contents: read
+      actions: read
+      issues: read
+      checks: read
+      pull-requests: read
+      id-token: write
+    uses: ./.github/workflows/codex-triage.lock.yml
+    with:
+      role: ${{ inputs.role }}
+      implementation: ${{ fromJSON(inputs.session).implementation }}
+      suffix: -r2
+      digest: ${{ needs.questions2.outputs.digest }}
+    secrets:
+      TRIAGE_KEY: ${{ secrets.REVIEW_KEY }}
+
+  # All three reviewers stay available when any teammate has a question.
+  questions3:
+    needs: [questions2, consult2]
+    if: >-
+      !cancelled() && needs.questions2.result == 'success' && needs.questions2.outputs.active == 'true' &&
+      (needs.consult2.result == 'success' || (needs.consult2.result == 'skipped' && needs.questions2.outputs.digest == ''))
+    runs-on: ubuntu-latest
+    timeout-minutes: 4
+    env:
+      ROUND: "3"
+      PREVIOUS: "2"
+      TASK_DIGEST: ${{ needs.questions2.outputs.digest }}
+    outputs:
+      digest: ${{ steps.exchange.outputs.digest }}
+      active: ${{ steps.exchange.outputs.active }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          repository: ${{ job.workflow_repository }}
+          ref: ${{ job.workflow_sha }}
+          persist-credentials: false
+      - id: exchange
+        uses: ./.github/actions/exchange-review
+        with:
+          role: ${{ inputs.role }}
+          app: ${{ inputs.app }}
+          implementation: ${{ job.workflow_sha }}
+          session: ${{ inputs.session }}
+          gateway: ${{ vars.REVIEW_GATEWAY_HOST }}
+          private_key: ${{ secrets.PRIVATE_KEY }}
+          review_key: ${{ secrets.REVIEW_KEY }}
+          round: ${{ env.ROUND }}
+          previous: ${{ env.PREVIOUS }}
+          digest: ${{ env.TASK_DIGEST }}
+
+  consult3:
+    needs: questions3
+    if: "!cancelled() && needs.questions3.result == 'success' && needs.questions3.outputs.digest != ''"
+    permissions:
+      contents: read
+      actions: read
+      issues: read
+      checks: read
+      pull-requests: read
+      id-token: write
+    uses: ./.github/workflows/codex-triage.lock.yml
+    with:
+      role: ${{ inputs.role }}
+      implementation: ${{ fromJSON(inputs.session).implementation }}
+      suffix: -r3
+      digest: ${{ needs.questions3.outputs.digest }}
+    secrets:
+      TRIAGE_KEY: ${{ secrets.REVIEW_KEY }}
