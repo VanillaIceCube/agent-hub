@@ -9,8 +9,8 @@ const { compileAgent } = require("../../scripts/compile-agents");
 
 function layout(t) {
   const root = temporaryDirectory(t);
-  const emitted = path.join(root, "agents/shared/review/codex-review.lock.yml");
-  const workflow = path.join(root, ".github/workflows/codex-review.lock.yml");
+  const emitted = path.join(root, "agents/shared/review/agent-review.lock.yml");
+  const workflow = path.join(root, ".github/workflows/agent-review.lock.yml");
   for (const file of [workflow, emitted]) fs.mkdirSync(path.dirname(file), { recursive: true });
   fs.writeFileSync(workflow, "previous lock");
   return { root, emitted, workflow };
@@ -22,7 +22,7 @@ const generated = '# gh-aw-metadata: {"compiler_version":"v1.4.8","strict":true,
 test("the compiler sees the previous lock and only the executable YAML stays under workflows", t => {
   const { root, emitted, workflow } = layout(t);
   compileAgent(root, "review", source => {
-    assert.equal(source, "agents/shared/review/codex-review.md");
+    assert.equal(source, "agents/shared/review/agent-review.md");
     assert.equal(fs.readFileSync(emitted, "utf8"), "previous lock");
     fs.writeFileSync(emitted, generated);
   });

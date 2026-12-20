@@ -95,7 +95,7 @@ jobs:
       checks: read
       pull-requests: read
       id-token: write
-    uses: ./.github/workflows/codex-triage.lock.yml
+    uses: ./.github/workflows/agent-triage.lock.yml
     with:
       role: issues
       implementation: ${{ needs.intake.outputs.implementation }}

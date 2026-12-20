@@ -7,9 +7,9 @@ const YAML = require("yaml");
 
 function compileAgent(root, kind, compile) {
   if (!["review", "triage"].includes(kind)) throw new Error("Unknown agent workflow");
-  const source = `agents/shared/${kind}/codex-${kind}.md`;
-  const emitted = path.join(root, `agents/shared/${kind}/codex-${kind}.lock.yml`);
-  const workflow = path.join(root, `.github/workflows/codex-${kind}.lock.yml`);
+  const source = `agents/shared/${kind}/agent-${kind}.md`;
+  const emitted = path.join(root, `agents/shared/${kind}/agent-${kind}.lock.yml`);
+  const workflow = path.join(root, `.github/workflows/agent-${kind}.lock.yml`);
 
   // gh-aw compares new permissions and secrets with the lock beside the source.
   // Seed that comparison without replacing the runnable workflow on failure.

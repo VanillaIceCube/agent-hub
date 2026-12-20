@@ -72,7 +72,7 @@ RoboCop accepts calls to reusable workflows on `main` in VanillaIceCube/infrastr
 
 GitHub can advance a Backlog issue to Todo when assigning a person. Clerk Kent sends Backlog with the first assignment when the project lane is Backlog and the native status is blank or Backlog. New parents and RoboCop alerts request both values at creation. If GitHub omits the assignee on a new alert, RoboCop checks for edits before retrying. Both agents retain the [guard](../agents/shared/triage/scripts/issues.js) that restores Backlog after an unexpected promotion only on an unchanged open issue. [Project settings and verification](https://github.com/VanillaIceCube/infrastructure/blob/main/docs/SETUP.md#judeverse-project-intake)
 
-**Issue intake.** The [intake action](../.github/actions/triage-issues/action.yml) routes events before requesting App access. RoboCop reports skip classification. Generated parents get a lane check. Clerk Kent gathers public candidates from search, recent work and existing children. The [gh-aw worker](../agents/shared/triage/codex-triage.md) receives the bounded report, candidate records and schema. It returns one decision. The writer checks the report identity, title and body, maps selections to stable issue references and checks live eligibility. An unfamiliar follow-up candidate stops the affected run for fresh evidence. Saved product or legacy feedback plans can skip inference. [Setup and recovery](SETUP.md#github-issue-intake)
+**Issue intake.** The [intake action](../.github/actions/triage-issues/action.yml) routes events before requesting App access. RoboCop reports skip classification. Generated parents get a lane check. Clerk Kent gathers public candidates from search, recent work and existing children. The [gh-aw workflow](../agents/shared/triage/agent-triage.md) receives the bounded report, candidate records and schema. It returns one decision. The writer checks the report identity, title and body, maps selections to stable issue references and checks live eligibility. An unfamiliar follow-up candidate stops the affected run for fresh evidence. Saved product or legacy feedback plans can skip inference. [Setup and recovery](SETUP.md#github-issue-intake)
 
 **Alert tracking.** The [alert action](../.github/actions/track-security-alerts/action.yml) reads feeds with RoboCop’s read-only token and uses a separate write token to reconcile issues when publication is enabled. It accounts for every source alert before closing superseded issues. Empty feeds still reconcile existing tickets. [Alert tickets and recovery](#alert-tickets-and-recovery)
 
@@ -89,7 +89,7 @@ If coverage is missing, stale, failed or ambiguous, inspect the reported run and
 
 ## Codex review operations
 
-**Activation is gated.** The three [caller workflows](AGENT_ROSTER.md) replace the PR runtime together. They call the same [gh-aw source](../agents/shared/review/codex-review.md) through its compiled lock. Keep the existing public check names. Do not merge the change onto the shared `main` until every affected caller has a coordinated cutover or rollback plan.
+**Activation is gated.** The three [caller workflows](AGENT_ROSTER.md) replace the PR runtime together. They call the same [gh-aw source](../agents/shared/review/agent-review.md) through its compiled lock. Keep the existing public check names. Do not merge the change onto the shared `main` until every affected caller has a coordinated cutover or rollback plan.
 
 ### Build and inspect
 
@@ -102,7 +102,7 @@ npm test --prefix .github
 git diff --check
 ```
 
-The [build command](../.github/scripts/compile-agents.js) compiles the shared Markdown by explicit path. It supplies the previous lock to gh-aw for comparison, embeds the instructions and tools, then places the [review](../.github/workflows/codex-review.lock.yml) and [triage](../.github/workflows/codex-triage.lock.yml) locks in the workflows folder. To use the standalone compiler, append `-- /absolute/path/to/gh-aw` to the npm build command.
+The [build command](../.github/scripts/compile-agents.js) compiles the shared Markdown by explicit path. It supplies the previous lock to gh-aw for comparison, embeds the instructions and tools, then places the [review](../.github/workflows/agent-review.lock.yml) and [triage](../.github/workflows/agent-triage.lock.yml) locks in the workflows folder. To use the standalone compiler, append `-- /absolute/path/to/gh-aw` to the npm build command.
 
 Compile again and compare bytes. Review the [review tools](../agents/shared/review/review-tools.md), [task tools](../agents/shared/triage/triage-tools.md), generated YAML, action SHAs, image digests and [.github/aw/actions-lock.json](../.github/aw/actions-lock.json) together. Never hand-edit the lock. [#86](https://github.com/VanillaIceCube/agent-hub/issues/86) owns automated pin refreshes. Run Infrastructure’s workflow lint and permission audit. The companion Infrastructure validator checks each source and lock independently. Ship that validator before adoption. A local layout audit cannot authorize a new write grant. The trusted-base comparison separately requires review of OIDC access on the caller jobs, nested draft calls, activation and conclusion.
 

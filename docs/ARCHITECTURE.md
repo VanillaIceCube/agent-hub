@@ -33,7 +33,7 @@ Name a triage entry point for its operation, such as `triage-issue.js` or `sync-
 
 ## 📝 Workflows and prompts
 
-Agent Hub owns two GitHub Agentic Workflows. [Review](../agents/shared/review/codex-review.md) investigates PRs. [Triage](../agents/shared/triage/codex-triage.md) handles a bounded public issue, an anonymous alert inventory or a specialist consultation. Both use a metered Codex engine with blocking threat detection. The model can submit one candidate. Trusted jobs verify the evidence and identity before using any write token. [Compilation and approval](MAINTENANCE.md#codex-review-operations)
+Agent Hub owns two GitHub Agentic Workflows. [Review](../agents/shared/review/agent-review.md) investigates PRs. [Triage](../agents/shared/triage/agent-triage.md) handles a bounded public issue, an anonymous alert inventory or a specialist consultation. Both use a metered Codex engine with blocking threat detection. The model can submit one candidate. Trusted jobs verify the evidence and identity before using any write token. [Compilation and approval](MAINTENANCE.md#codex-review-operations)
 
 | Owner | Responsibilities |
 | --- | --- |

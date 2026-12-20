@@ -238,7 +238,7 @@ jobs:
       checks: read
       pull-requests: read
       id-token: write
-    uses: ./.github/workflows/codex-review.lock.yml
+    uses: ./.github/workflows/agent-review.lock.yml
     with:
       role: code
       base: ${{ needs.evidence.outputs.base }}

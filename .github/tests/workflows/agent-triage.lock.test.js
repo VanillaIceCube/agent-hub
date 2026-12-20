@@ -8,8 +8,8 @@ const assert = require("node:assert/strict");
 const read = name => fs.readFileSync(path.join(__dirname, "../../workflows", name + ".yml"), "utf8");
 const load = name => YAML.parse(read(name));
 
-test("the compiled triage worker only accepts metered workflow calls and returns a decision", () => {
-  const raw = read("codex-triage.lock");
+test("the compiled triage workflow only accepts metered workflow calls and returns a decision", () => {
+  const raw = read("agent-triage.lock");
   const lock = YAML.parse(raw);
   assert.deepEqual(Object.keys(lock.on), ["workflow_call"]);
   assert.match(raw, /GH_AW_DETECTION_CONTINUE_ON_ERROR: "false"/);
@@ -28,7 +28,7 @@ test("the compiled triage worker only accepts metered workflow calls and returns
     const { intake, draft, aggregate, publish } = load(file).jobs;
     assert.match(intake.if, /CODEX_TRIAGE_ENABLED/);
     assert.equal(draft.with.role, role);
-    assert.equal(draft.uses, "./.github/workflows/codex-triage.lock.yml");
+    assert.equal(draft.uses, "./.github/workflows/agent-triage.lock.yml");
     assert.deepEqual(Object.keys(draft.secrets), ["TRIAGE_KEY"]);
     assert.equal(draft.needs, "intake");
     assert.deepEqual((aggregate || publish).needs, ["intake", "draft"]);

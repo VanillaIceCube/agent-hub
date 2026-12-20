@@ -8,12 +8,12 @@ const YAML = require("yaml");
 const read = name => fs.readFileSync(path.join(__dirname, "../../workflows", name), "utf8");
 
 test("compiled Codex jobs have no PR write or installation key and use the pinned implementation", () => {
-  const raw = read("codex-review.lock.yml");
+  const raw = read("agent-review.lock.yml");
   const lock = YAML.parse(raw);
   const manifest = JSON.parse(raw.match(/^# gh-aw-manifest: (.+)$/m)[1]);
   assert.match(raw, /Start with inspect-review kind index/);
   assert.match(raw, /Investigate this pull request as the reviewer/);
-  assert.doesNotMatch(raw, /author_file|\{\{#runtime-import|\.github\/workflows\/codex-review\.md/);
+  assert.doesNotMatch(raw, /author_file|\{\{#runtime-import|\.github\/workflows\/agent-review\.md/);
   assert.equal(manifest.threat_detection.mode, "enabled");
   assert.ok(raw.includes('GH_AW_DETECTION_CONTINUE_ON_ERROR: "false"'));
   assert.ok(raw.includes('GH_AW_ALLOWED_BOTS: "dependabot[bot]"'));
@@ -39,7 +39,7 @@ test("one publisher per reviewer behind evidence and draft success", () => {
     assert.match(jobs.sandbox.if, /workflow_dispatch/);
     assert.doesNotMatch(JSON.stringify(jobs.sandbox), /secrets\./);
     assert.equal(jobs.draft.with.role, role);
-    assert.equal(jobs.draft.uses, "./.github/workflows/codex-review.lock.yml");
+    assert.equal(jobs.draft.uses, "./.github/workflows/agent-review.lock.yml");
     assert.deepEqual(Object.keys(jobs.draft.secrets), ["REVIEW_KEY"]);
     assert.deepEqual(jobs.review.needs, ["evidence", "draft", "handoff"]);
     assert.equal(jobs.handoff.uses, "./.github/workflows/review-handoff.yml");
