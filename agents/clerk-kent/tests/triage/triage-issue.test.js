@@ -3,7 +3,6 @@
 const assert = require("node:assert/strict");
 const test = require("node:test");
 const { TriageError } = require("../../../shared/core/scripts/github");
-const { classifier } = require("../../triage/scripts/triage-issue");
 const { parentId } = require("../../triage/scripts/feedback-tickets");
 const { Site, plan, bot, owner, notoli, macro, mera, template } = require("../fixtures/site");
 
@@ -217,16 +216,4 @@ test("the owning repo's ticket becomes the parent and logs branch evidence witho
   assert.match(log.mock.calls[0].arguments[0], /\/tree\/57-shared/);
   assert.deepEqual(site.comments, []);
   assert.equal(site.parentPosts + site.peers.length, 0);
-});
-
-test("selection follows the verified issue when candidate order changes", () => {
-  const a = { repo: macro, number: 1, title: "one", excerpt: "" };
-  const b = { repo: template, number: 5, title: "two", excerpt: "" };
-  const evidence = { number: 12, input: { source: notoli, candidates: [a, b] } };
-  const decide = classifier({ evidence, plan: { ...plan, parent: 2, sisters: [1] } },
-    { repo: notoli, number: 12 });
-  const result = decide({ source: notoli, candidates: [{ ...b, index: 1 }, { ...a, index: 2 }] });
-  assert.equal(result.parent, 1);
-  assert.deepEqual(result.sisters, [2]);
-  assert.throws(() => decide({ source: notoli, shared_owner_hint: template, candidates: [{ ...a, title: "new" }] }));
 });

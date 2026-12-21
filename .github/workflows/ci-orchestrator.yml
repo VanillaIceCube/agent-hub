@@ -44,7 +44,10 @@ jobs:
         working-directory: source
         shell: bash
         run: |
-          node ../policy/.github/scripts/check-agent-hub.js lint 2>&1 | tee "$RUNNER_TEMP/agent-hub-lint.log"
+          {
+            node ../policy/.github/scripts/validate-workflows.js --lint &&
+            node ../policy/.github/scripts/validate-workflows.js --audit
+          } 2>&1 | tee "$RUNNER_TEMP/agent-hub-lint.log"
       - name: Report workflow lint diagnostics
         id: lint-report
         if: ${{ !cancelled() && (steps.workflow-lint.outcome == 'success' || steps.workflow-lint.outcome == 'failure') }}
@@ -54,9 +57,13 @@ jobs:
           node-version-file: source/.github/package.json
       - name: Test agents and shared actions
         id: contract-tests
-        working-directory: source
+        working-directory: source/.github
         shell: bash
-        run: node ../policy/.github/scripts/check-agent-hub.js test 2>&1 | tee "$RUNNER_TEMP/agent-hub-tests.log"
+        run: |
+          {
+            npm ci --ignore-scripts --no-audit --no-fund &&
+            npm test
+          } 2>&1 | tee "$RUNNER_TEMP/agent-hub-tests.log"
       - name: Report reviewer contract test diagnostics
         id: test-report
         if: ${{ !cancelled() && (steps.contract-tests.outcome == 'success' || steps.contract-tests.outcome == 'failure') }}
@@ -97,9 +104,6 @@ jobs:
     if: github.event.pull_request.head.repo.full_name == github.repository
     uses: VanillaIceCube/agent-hub/.github/workflows/review-code.yml@main
     permissions:
-      id-token: write
-      issues: read
-      actions: read
       contents: read
       pull-requests: read
       checks: read
@@ -116,9 +120,6 @@ jobs:
     if: ${{ !cancelled() && github.event.pull_request.head.repo.full_name == github.repository }}
     uses: VanillaIceCube/agent-hub/.github/workflows/review-build.yml@main
     permissions:
-      id-token: write
-      issues: read
-      actions: read
       contents: read
       pull-requests: read
       checks: read
@@ -138,13 +139,11 @@ jobs:
     if: ${{ !cancelled() && github.event.pull_request.head.repo.full_name == github.repository }}
     uses: VanillaIceCube/agent-hub/.github/workflows/review-security.yml@main
     permissions:
-      id-token: write
-      issues: read
-      actions: read
       contents: read
       pull-requests: read
       checks: read
       statuses: read
+      actions: read
       security-events: read
     secrets:
       ROBOCOP_OPENAI_API_KEY: ${{ secrets.ROBOCOP_OPENAI_API_KEY }}
@@ -169,14 +168,17 @@ jobs:
     runs-on: ubuntu-latest
     permissions: {}
     steps:
-      - name: Load trusted CI policy
-        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
-        with:
-          repository: VanillaIceCube/infrastructure
-          ref: main
-          path: policy
-          persist-credentials: false
       - name: Require independent gates and applicable reviews
         env:
           RESULTS: ${{ toJSON(needs) }}
-        run: node policy/.github/scripts/require-ci.js
+          REVIEW_RESULT: ${{ github.event.pull_request.head.repo.full_name == github.repository && 'success' || 'skipped' }}
+        run: |
+          jq -e --arg review "$REVIEW_RESULT" '
+            if type != "object" or length == 0 then error("PR job results are missing") else
+              to_entries | map(
+                (if (.key | endswith("-review")) then $review else "success" end) as $expected
+                | select(.value.result != $expected)
+                | "\(.key): \(.value.result // "missing") (expected \($expected))"
+              ) | if length == 0 then true else error(join(", ")) end
+            end
+          ' <<< "$RESULTS"

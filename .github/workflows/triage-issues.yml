@@ -20,18 +20,10 @@ concurrency:
 jobs:
   intake:
     if: >-
-      github.repository_owner == 'VanillaIceCube' &&
-      github.ref == 'refs/heads/main' && github.event.repository.private == false &&
       vars.AGENT_HUB_ISSUE_TRIAGE_ENABLED == 'true' &&
-      (github.event_name == 'issues' || github.event_name == 'workflow_dispatch')
+      github.repository_owner == 'VanillaIceCube' && github.ref == 'refs/heads/main'
     runs-on: ubuntu-latest
     timeout-minutes: 15
-    outputs:
-      digest: ${{ steps.prepare.outputs.digest }}
-      implementation: ${{ job.workflow_sha }}
-      route: ${{ steps.prepare.outputs.route }}
-    env:
-      ROLE: issues
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
         with:
@@ -54,95 +46,8 @@ jobs:
         with:
           operation: route
           project_token: ${{ secrets.JUDEVERSE_PROJECT_TOKEN }}
-      - name: Prepare public issue evidence
-        id: prepare
-        env:
-          IMPLEMENTATION: ${{ job.workflow_sha }}
-        if: github.event_name == 'workflow_dispatch' || steps.route.outputs.triage == 'true'
-        uses: ./.github/actions/triage-issues
-        with:
-          operation: prepare
-          issue_number: ${{ github.event.issue.number || github.event.inputs.number }}
-          app_id: ${{ vars.CLERK_KENT_APP_ID }}
-          private_key: ${{ secrets.CLERK_KENT_PRIVATE_KEY }}
-      - name: Share bounded evidence
-        if: steps.prepare.outputs.digest != ''
-        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
-        with:
-          name: triage-input-issues-${{ github.run_attempt }}
-          path: task.json
-          retention-days: 1
-          if-no-files-found: error
-
-  draft:
-    needs: intake
-    if: needs.intake.outputs.digest != ''
-    permissions:
-      contents: read
-      actions: read
-      issues: read
-      checks: read
-      pull-requests: read
-      id-token: write
-    uses: ./.github/workflows/agent-triage.lock.yml
-    with:
-      role: issues
-      implementation: ${{ needs.intake.outputs.implementation }}
-      digest: ${{ needs.intake.outputs.digest }}
-    secrets:
-      OPENAI_API_KEY: ${{ secrets.CLERK_KENT_OPENAI_API_KEY }}
-
-  publish:
-    needs: [intake, draft]
-    if: >-
-      !cancelled() && needs.intake.result == 'success' &&
-      github.ref == 'refs/heads/main' &&
-      (github.event_name == 'issues' || github.event_name == 'workflow_dispatch') &&
-      ((needs.intake.outputs.route == 'draft' && needs.intake.outputs.digest != '' && needs.draft.result == 'success') ||
-       (needs.intake.outputs.route == 'replay' && needs.intake.outputs.digest == '' && needs.draft.result == 'skipped'))
-    runs-on: ubuntu-latest
-    timeout-minutes: 15
-    permissions:
-      contents: read
-    env:
-      ROLE: issues
-      TASK_DIGEST: ${{ needs.intake.outputs.digest }}
-      IMPLEMENTATION: ${{ needs.intake.outputs.implementation }}
-    steps:
-      - name: Verify workflow revision
-        env:
-          ACTUAL: ${{ job.workflow_sha }}
-        run: test "$ACTUAL" = "$IMPLEMENTATION"
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
-        with:
-          repository: VanillaIceCube/agent-hub
-          ref: ${{ job.workflow_sha }}
-          persist-credentials: false
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
-        with:
-          repository: VanillaIceCube/infrastructure
-          ref: main
-          path: policy
-          persist-credentials: false
-      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7
-        with:
-          node-version-file: .github/package.json
-      - name: Load trusted input
-        if: needs.intake.outputs.digest != ''
-        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
-        with:
-          name: triage-input-issues-${{ github.run_attempt }}
-          path: evidence
-      - name: Load untrusted decision
-        if: needs.intake.outputs.digest != ''
-        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
-        with:
-          name: triage-output-issues-${{ github.run_attempt }}
-          path: candidate
-      - name: Verify decision before publication
-        if: needs.intake.outputs.digest != ''
-        run: node .github/scripts/triage-task.js validate
       - name: Triage one issue
+        if: github.event_name == 'workflow_dispatch' || steps.route.outputs.triage == 'true'
         uses: ./.github/actions/triage-issues
         with:
           operation: triage
@@ -150,3 +55,6 @@ jobs:
           issue_number: ${{ github.event.issue.number || github.event.inputs.number }}
           app_id: ${{ vars.CLERK_KENT_APP_ID }}
           private_key: ${{ secrets.CLERK_KENT_PRIVATE_KEY }}
+          openai_api_key: ${{ secrets.CLERK_KENT_OPENAI_API_KEY }}
+          openai_project_id: ${{ vars.OPENAI_REVIEWERS_PROJECT_ID }}
+          model: ${{ vars.CLERK_KENT_MODEL }}

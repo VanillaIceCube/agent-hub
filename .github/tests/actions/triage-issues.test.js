@@ -8,17 +8,16 @@ const path = require("node:path");
 const test = require("node:test");
 const YAML = require("yaml");
 const { temporaryDirectory } = require("../../../agents/shared/tests/fixtures/temporary-directory");
-const { prepareIssue, classifier } = require("../../../agents/clerk-kent/triage/scripts/triage-issue");
-const { sourceFor, issueAccess, routeEvent, run } = require("../../actions/triage-issues/triage-issues");
+const { issueAccess, routeEvent, run } = require("../../actions/triage-issues/triage-issues");
 const { TriageError } = require("../../../agents/shared/core/scripts/github");
 const { feedbackId } = require("../../../agents/clerk-kent/triage/scripts/issue-access");
-const { Site, repoOf, plan, bot, macro, notoli, mera, template } = require("../../../agents/clerk-kent/tests/fixtures/site");
+const { Site, repoOf, plan, bot, macro, notoli, mera, template, infra, hub } = require("../../../agents/clerk-kent/tests/fixtures/site");
 
 test("the action returns its routing decision without App or model credentials", t => {
   const folder = path.resolve(__dirname, "../../actions/triage-issues");
   const action = YAML.parse(fs.readFileSync(path.join(folder, "action.yml"), "utf8"));
   const [install, step] = action.runs.steps;
-  assert.equal(install.if, "inputs.operation != 'route'");
+  assert.equal(install.if, "inputs.operation == 'triage'");
   assert.equal(install.run, "npm ci --prefix .github --omit=dev --ignore-scripts --no-audit --no-fund");
   assert.equal(install.env, undefined);
   assert.equal(step.run, 'node "$GITHUB_ACTION_PATH/triage-issues.js"');
@@ -31,6 +30,9 @@ test("the action returns its routing decision without App or model credentials",
     ISSUE_NUMBER: "${{ inputs.issue_number }}",
     ISSUE_APP_ID: "${{ inputs.app_id }}",
     ISSUE_PRIVATE_KEY: "${{ inputs.private_key }}",
+    TRIAGE_OPENAI_API_KEY: "${{ inputs.openai_api_key }}",
+    OPENAI_PROJECT_ID: "${{ inputs.openai_project_id }}",
+    TRIAGE_MODEL: "${{ inputs.model }}",
   });
   const dir = temporaryDirectory(t);
   const event = path.join(dir, "event.json");
@@ -47,7 +49,7 @@ test("the action returns its routing decision without App or model credentials",
   }
   const invalid = invoke("unknown");
   assert.equal(invalid.status, 1);
-  assert.match(invalid.stderr, /Expected route, prepare or triage/);
+  assert.match(invalid.stderr, /Expected route or triage/);
 });
 
 test("only an authentic new shared parent gets strict board verification without a model call", () => {
@@ -84,6 +86,9 @@ function workflowEnv(issue) {
   return {
     ISSUE_REPOSITORY: repoOf(issue),
     ISSUE_NUMBER: String(issue.number),
+    TRIAGE_OPENAI_API_KEY: "synthetic",
+    OPENAI_PROJECT_ID: "reviewers",
+    TRIAGE_MODEL: "fixture-model",
   };
 }
 
@@ -134,20 +139,14 @@ test("invalid dispatch input stops before requesting tokens or touching the boar
   assert.equal(site.calls.length + site.scopes.length + site.lanes.length, 0);
 });
 
-test("read-only preparation and a verified decision reconcile an eligible public issue", async () => {
+test("missing source billing settings never fall back to another key or a default project", async () => {
   const site = new Site();
-  const issue = site.issue(notoli, 87);
-  const env = workflowEnv(issue);
-  const evidence = await prepareIssue(sourceFor(env), site.services.access);
-  assert.equal(evidence.node, issue.node_id);
-  assert.ok(site.scopes.every(s => !s.write));
-  const decide = classifier({ evidence, plan: { ...plan, owner: "product" } }, sourceFor(env));
-  await run(env, { ...site.services, decide, expected: evidence }, assert.fail);
-  assert.equal(site.calls.length, 0);
-  assert.equal(site.values.get(issue)[1], "P2");
-  assert.throws(() => classifier({ evidence, plan }, sourceFor({ ...env, ISSUE_NUMBER: "88" })), /Foreign/);
-  issue.title = "Changed since intake";
-  await assert.rejects(run(env, { ...site.services, decide, expected: evidence }, async () => {}), /changed/);
+  const issue = site.feedback();
+  for (const field of ["OPENAI_PROJECT_ID", "TRIAGE_OPENAI_API_KEY"]) {
+    const env = { ...workflowEnv(issue), [field]: "", OPENAI_API_KEY: "another-agent" };
+    await assert.rejects(run(env, site.services, assert.fail), /Clerk Kent key and reviewer project/);
+  }
+  assert.equal(site.calls.length + site.writes.length, 0);
 });
 
 test("invalid source responses stop after three attempts", async () => {
@@ -160,6 +159,24 @@ test("invalid source responses stop after three attempts", async () => {
   assert.deepEqual(delays, [15_000, 60_000]);
   assert.equal(site.lanes.length + site.writes.length + site.calls.length, 0);
 });
+
+for (const repo of [macro, notoli, mera, template, infra, hub]) {
+  test(`${repo} pays for classification and cross-repo comparisons using its own project and key`, async () => {
+    const site = new Site();
+    const issue = site.feedback(repo, 89);
+    site.issue(template, 44);
+    const env = {
+      ...workflowEnv(issue), ISSUE_REPOSITORY: repo.toUpperCase(), OPENAI_PROJECT_ID: `reviewers-${repo}`,
+      TRIAGE_OPENAI_API_KEY: `triage-${repo}`, TRIAGE_MODEL: "",
+    };
+    await run(env, site.services, assert.fail);
+    assert.equal(site.calls.length, 2);
+    for (const { body, options } of site.calls) {
+      assert.equal(body.model, "gpt-6-luna");
+      assert.deepEqual(options, { apiKey: `triage-${repo}`, projectId: `reviewers-${repo}`, timeout: 30000 });
+    }
+  });
+}
 
 const { privateKey, publicKey } = generateKeyPairSync("rsa", { modulusLength: 2048 });
 const credentials = { ISSUE_APP_ID: "123", ISSUE_PRIVATE_KEY: privateKey.export({ type: "pkcs8", format: "pem" }) };

@@ -17,12 +17,3 @@ test("a major upgrade needs a complete repository-specific recommendation with u
   assert.match(review().unavailable, /missing sources/);
   assert.deepEqual(assess({}, { requireMajorUpgradeBrief: false }), {});
 });
-
-test("dependency gates follow the caller and major upgrades require release evidence", () => {
-  const { prerequisites, required } = require("../../review/scripts/reviewer");
-  assert.deepEqual(prerequisites("agent-hub"), []);
-  assert.deepEqual(prerequisites("notoli"), ["dependency_vulnerability_result", "dependency_malware_result"]);
-  assert.throws(() => required({}, { MAJOR: "true" }), /release evidence/);
-  assert.deepEqual(required({ dependencies: [], "upstream-major-upgrade-evidence": {} }, { MAJOR: "true" }),
-    ["dependencies", "upstream-major-upgrade-evidence"]);
-});

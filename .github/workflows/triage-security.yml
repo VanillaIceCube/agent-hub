@@ -25,21 +25,15 @@ concurrency:
   cancel-in-progress: false
 
 jobs:
-  intake:
+  aggregate:
     if: >-
-      github.repository_owner == 'VanillaIceCube' &&
-      github.ref == 'refs/heads/main' && github.event.repository.private == false &&
       vars.AGENT_HUB_SECURITY_TRIAGE_ENABLED == 'true' &&
+      github.ref == format('refs/heads/{0}', github.event.repository.default_branch) &&
       (github.event_name == 'schedule' || github.event_name == 'workflow_dispatch')
     permissions:
       contents: read
     runs-on: ubuntu-latest
     timeout-minutes: 15
-    outputs:
-      digest: ${{ steps.prepare.outputs.digest }}
-      implementation: ${{ job.workflow_sha }}
-    env:
-      ROLE: alerts
     steps:
       - name: Validate the alert feed
         if: inputs.feed != 'codeql' && inputs.feed != 'malware' && inputs.feed != 'vulnerability'
@@ -54,8 +48,9 @@ jobs:
           ref: ${{ job.workflow_sha }}
           persist-credentials: false
 
-      - name: Read this feed and its issues
-        id: feed-reader
+      - name: Read CodeQL alerts and issues
+        if: inputs.feed == 'codeql'
+        id: codeql-token
         uses: actions/create-github-app-token@f418cff399f7aef4c2f0ad47e25ca7a6abbdd6fc # v3.4.0
         with:
           app-id: ${{ vars.ROBOCOP_APP_ID }}
@@ -63,79 +58,11 @@ jobs:
           owner: ${{ github.repository_owner }}
           repositories: ${{ github.event.repository.name }}
           permission-issues: read
-          permission-security-events: ${{ inputs.feed == 'codeql' && 'read' || '' }}
-          permission-vulnerability-alerts: ${{ inputs.feed != 'codeql' && 'read' || '' }}
-      - name: Prepare opaque grouping records
-        id: prepare
-        env:
-          IMPLEMENTATION: ${{ job.workflow_sha }}
-        uses: ./.github/actions/track-security-alerts
-        with:
-          publish: false
-          feed: ${{ inputs.feed }}
-          operation: prepare
-          robocop-token: ${{ steps.feed-reader.outputs.token }}
-      - name: Share bounded evidence
-        if: steps.prepare.outputs.digest != ''
-        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
-        with:
-          name: triage-input-alerts-${{ github.run_attempt }}
-          path: task.json
-          retention-days: 1
-          if-no-files-found: error
+          permission-security-events: read
 
-  draft:
-    needs: intake
-    if: needs.intake.outputs.digest != ''
-    permissions:
-      contents: read
-      actions: read
-      issues: read
-      checks: read
-      pull-requests: read
-      id-token: write
-    uses: ./.github/workflows/agent-triage.lock.yml
-    with:
-      role: alerts
-      implementation: ${{ needs.intake.outputs.implementation }}
-      digest: ${{ needs.intake.outputs.digest }}
-    secrets:
-      OPENAI_API_KEY: ${{ secrets.ROBOCOP_OPENAI_API_KEY }}
-
-  aggregate:
-    needs: [intake, draft]
-    if: >-
-      !cancelled() && needs.intake.result == 'success' &&
-      ((needs.intake.outputs.digest != '' && needs.draft.result == 'success') ||
-       (needs.intake.outputs.digest == '' && needs.draft.result == 'skipped'))
-    runs-on: ubuntu-latest
-    timeout-minutes: 15
-    permissions:
-      contents: read
-    env:
-      ROLE: alerts
-      TASK_DIGEST: ${{ needs.intake.outputs.digest }}
-      IMPLEMENTATION: ${{ needs.intake.outputs.implementation }}
-    steps:
-      - name: Verify workflow revision
-        env:
-          ACTUAL: ${{ job.workflow_sha }}
-        run: test "$ACTUAL" = "$IMPLEMENTATION"
-      - name: Validate the alert feed
-        if: inputs.feed != 'codeql' && inputs.feed != 'malware' && inputs.feed != 'vulnerability'
-        run: |
-          echo '::error::Choose codeql, malware, or vulnerability.'
-          exit 1
-
-      - name: Check out the workflow implementation
-        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
-        with:
-          repository: ${{ job.workflow_repository }}
-          ref: ${{ job.workflow_sha }}
-          persist-credentials: false
-
-      - name: Read this feed and its issues
-        id: feed-reader
+      - name: Read Dependabot alerts and issues
+        if: inputs.feed == 'vulnerability' || inputs.feed == 'malware'
+        id: dependabot-token
         uses: actions/create-github-app-token@f418cff399f7aef4c2f0ad47e25ca7a6abbdd6fc # v3.4.0
         with:
           app-id: ${{ vars.ROBOCOP_APP_ID }}
@@ -143,23 +70,8 @@ jobs:
           owner: ${{ github.repository_owner }}
           repositories: ${{ github.event.repository.name }}
           permission-issues: read
-          permission-security-events: ${{ inputs.feed == 'codeql' && 'read' || '' }}
-          permission-vulnerability-alerts: ${{ inputs.feed != 'codeql' && 'read' || '' }}
-      - name: Load trusted input
-        if: needs.intake.outputs.digest != ''
-        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
-        with:
-          name: triage-input-alerts-${{ github.run_attempt }}
-          path: evidence
-      - name: Load untrusted decision
-        if: needs.intake.outputs.digest != ''
-        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
-        with:
-          name: triage-output-alerts-${{ github.run_attempt }}
-          path: candidate
-      - name: Verify decision before publication
-        if: needs.intake.outputs.digest != ''
-        run: node .github/scripts/triage-task.js validate
+          permission-vulnerability-alerts: read
+
       - name: Create RoboCop issue publishing token
         if: inputs.publish
         id: publisher-token
@@ -178,9 +90,13 @@ jobs:
           publish: ${{ inputs.publish }}
           feed: ${{ inputs.feed }}
           parent-issue: ${{ vars.ROBOCOP_PARENT_ISSUE }}
-          operation: reconcile
-          robocop-token: ${{ steps.feed-reader.outputs.token }}
+          model: ${{ vars.AI_REVIEW_MODEL }}
+          reasoning-effort: ${{ vars.AI_REVIEW_REASONING_EFFORT }}
+          max-output-tokens: ${{ vars.AI_REVIEW_MAX_OUTPUT_TOKENS }}
+          robocop-token: ${{ steps.codeql-token.outputs.token || steps.dependabot-token.outputs.token }}
           publisher-token: ${{ steps.publisher-token.outputs.token }}
+          openai-api-key: ${{ secrets.ROBOCOP_OPENAI_API_KEY }}
+          openai-project-id: ${{ vars.OPENAI_REVIEWERS_PROJECT_ID }}
 
       - name: Read JudeVerse issues and evidence for this feed
         if: inputs.publish && steps.triage.outputs.sister-repositories != ''

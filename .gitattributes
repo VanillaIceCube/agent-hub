@@ -16,5 +16,3 @@
 
 # Keep reviewer prompts identical across checkouts.
 agents/**/*.md text eol=lf
-
-.github/workflows/*.lock.yml linguist-generated=true

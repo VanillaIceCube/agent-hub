@@ -84,6 +84,12 @@ async function matchChildren(report, parent, sisters) {
 async function reconcile(report) {
   const source = await readIssue(report, report.source);
   if (!source) return;
+  if (report.legacy) {
+    // An older saved plan authorizes only its original parent.
+    if (!report.selected || !allowed.includes(report.selected.repo)) return;
+    if (source.parent && issueKey(issueRef(source.parent)) !== issueKey(report.selected)) return;
+    report.reader = await report.access([report.source.repo, report.selected.repo]);
+  }
 
   const sisters = new Map();
   const parent = await report.step("resolve parent", async () => {
@@ -122,6 +128,7 @@ async function reconcile(report) {
       await report.step("link sister issues", () => link(report, "peer", first, second));
     }
   }
+  if (report.legacy) return;
   if (parent) members.set(issueKey(issueRef(parent)), parent);
   await dependencies(report, members);
   for (const issue of members.values()) await report.step("check Development", () => recordBranch(report, issue));

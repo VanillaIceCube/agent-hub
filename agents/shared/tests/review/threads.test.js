@@ -12,22 +12,19 @@ const reviewChecks = {
 
 const appChecks = [
   "Lints / Lint Results", "Tests / Test Results", "Malware / Malware", "Vulnerability / Vulnerability",
-  "Secret scan / Gitleaks", "CodeQL / Detect CodeQL Scope", "CodeQL / Analyze Python",
+  "CodeQL / Detect CodeQL Scope", "CodeQL / Analyze Python",
   "CodeQL / Analyze JavaScript/TypeScript", "CodeQL / Analyze GitHub Actions",
 ];
 const bot = { id: 123, login: "fixture[bot]", type: "Bot" };
 
 const context = {
   repo: { owner: "owner", repo: "repo" },
-  payload: { pull_request: { number: 1, base: { sha: "base" }, head: { sha: "new", repo: { full_name: "owner/repo" } } } },
+  payload: { pull_request: { number: 1, head: { sha: "new", repo: { full_name: "owner/repo" } } } },
 };
 
 const core = { warning() {}, info() {} };
 
-function lifecycle(repo = context.repo.repo) {
-  const event = structuredClone(context);
-  event.repo.repo = repo;
-  event.payload.pull_request.head.repo.full_name = "owner/" + repo;
+function lifecycle() {
   let resolved = false;
   const replies = [],
     resolutions = [];
@@ -53,7 +50,7 @@ function lifecycle(repo = context.repo.repo) {
       users: { getByUsername: async () => ({ data: bot }) },
       pulls: {
         get: async () => ({
-          data: { head: event.payload.pull_request.head, state: "open", base: { ref: "main", sha: "base" }, labels: [] },
+          data: { head: context.payload.pull_request.head, state: "open", base: { ref: "main" }, labels: [] },
         }),
         createReplyForReviewComment: async request => {
           replies.push(request);
@@ -62,9 +59,7 @@ function lifecycle(repo = context.repo.repo) {
       },
       repos: {
         getBranchRules: async () => ({
-          data: [{ type: "required_status_checks", parameters: { required_status_checks: [
-            { context: "CodeQL / CodeQL Results" }, { context: "Dependabot Policy" }, { context: "Required CI" },
-          ] } }],
+          data: [{ type: "required_status_checks", parameters: { required_status_checks: [{ context: "CodeQL" }] } }],
         }),
         getCombinedStatusForRef: async () => ({ data: { total_count: 0, statuses: [], state: "pending" } }),
         compareCommitsWithBasehead: async () => ({
@@ -88,7 +83,7 @@ function lifecycle(repo = context.repo.repo) {
           data: {
             total_count: 3 + appChecks.length,
             check_runs: [
-              { name: "CodeQL / CodeQL Results", app: { slug: "github-actions" }, status: "completed", conclusion: "success" },
+              { name: "CodeQL", status: "completed", conclusion: "success" },
               {
                 name: "CI / Build review",
                 status: "completed",
@@ -146,7 +141,7 @@ function lifecycle(repo = context.repo.repo) {
   const run = () =>
     reconcile({
       github,
-      context: event,
+      context,
       core,
       parsed,
       appSlug: "fixture",
@@ -190,12 +185,7 @@ test("human/other bot ownership, stale heads, unchanged source, security failure
     },
     h => {
       h.github.rest.pulls.get = async () => ({
-        data: { head: context.payload.pull_request.head, state: "open", base: { ref: "main", sha: "base" }, labels: [{ name: "Codex" }] },
-      });
-    },
-    h => {
-      h.github.rest.pulls.get = async () => ({
-        data: { head: context.payload.pull_request.head, state: "open", base: { sha: "changed" } },
+        data: { head: context.payload.pull_request.head, state: "open", base: { ref: "main" }, labels: [{ name: "Codex" }] },
       });
     },
     h => {
@@ -283,14 +273,14 @@ test("unrelated replacement text, broad edits, renamed/missing files and nonance
   }
 });
 
-test("failing, pending, incomplete and unavailable commit statuses block resolution", async () => {
-  for (const combined of [
+test("failing, pending, incomplete and unavailable legacy statuses block resolution; other persona findings stay authoritative", async () => {
+  for (const legacy of [
     { total_count: 1, state: "failure", statuses: [{ state: "failure" }] },
     { total_count: 1, state: "pending", statuses: [{ state: "pending" }] },
     { total_count: 101, state: "success", statuses: [] },
   ]) {
     const h = lifecycle();
-    h.github.rest.repos.getCombinedStatusForRef = async () => ({ data: combined });
+    h.github.rest.repos.getCombinedStatusForRef = async () => ({ data: legacy });
     await h.run();
     assert.equal(h.resolutions.length, 0);
   }
@@ -439,19 +429,4 @@ test("thread evidence uses hunk coordinates even when the section contains anoth
   });
   await h.run();
   assert.equal(h.resolutions.length, 1);
-});
-
-test("Agent Hub resolves only with its own workflow lint and independent security checks", async () => {
-  for (const lint of [true, false]) {
-    const h = lifecycle("agent-hub");
-    const original = h.github.rest.checks.listForRef;
-    h.github.rest.checks.listForRef = async args => {
-      const { data } = await original(args);
-      const checks = data.check_runs.filter(check => !/^(Lints|Tests) \//.test(check.name));
-      if (lint) checks.push({ name: "Workflow lint", app: { slug: "github-actions" }, status: "completed", conclusion: "success" });
-      return { data: { check_runs: checks, total_count: checks.length } };
-    };
-    await h.run();
-    assert.equal(h.resolutions.length, lint ? 1 : 0);
-  }
 });

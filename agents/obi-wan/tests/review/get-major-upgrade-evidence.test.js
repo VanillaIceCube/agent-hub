@@ -11,7 +11,7 @@ const {
 } = require("../../review/scripts/get-major-upgrade-evidence");
 
 test("Obi-Wan requests a sourced recommendation on major upgrades", () => {
-  const prompt = fs.readFileSync(path.join(__dirname, "../../review/prompts/review.md"), "utf8");
+  const prompt = fs.readFileSync(path.join(__dirname, "../../review/prompts/prompt.md"), "utf8");
   assert.match(prompt, /Do not merely summarize release-note headings/);
   assert.match(prompt, /"upgrade_story"/);
   assert.match(prompt, /"repository_impact"/);

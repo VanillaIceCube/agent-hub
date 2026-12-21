@@ -229,17 +229,3 @@ test("the known overlapping vulnerability tickets resolve to five canonical issu
   );
   assertUniqueCoverage(plan, groups);
 });
-
-test("RoboCop sees equality only and rejects partial groups at both validation boundaries", () => {
-  const { anonymize, restoreGroups, groupsFromDraft } = require("../../triage/scripts/alert-groups");
-  const source = { feed: "vulnerability", alerts: [1, 2].map(n => ({
-    ref: "dependabot:" + n, ghsa: "advisory-" + n, package: "private-name", manifest: "private-path",
-  })) };
-  const evidence = anonymize(source);
-  assert.equal(evidence.records[0].component, evidence.records[1].component);
-  assert.doesNotMatch(JSON.stringify(evidence), /private-|advisory-|dependabot:/);
-  assert.throws(() => restoreGroups(source, { evidence, plan: { groups: [[1]] } }), /exactly once/);
-  assert.throws(() => groupsFromDraft(source, JSON.stringify({ groups: [group(["dependabot:1"])] })), /Uncovered/);
-  const draft = restoreGroups(source, { evidence, plan: { groups: [[1, 2]] } });
-  assert.equal(groupsFromDraft(source, draft).length, 1);
-});

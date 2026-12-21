@@ -6,7 +6,7 @@ const fs = require("node:fs");
 const test = require("node:test");
 const { temporaryDirectory } = require("../../../shared/tests/fixtures/temporary-directory");
 const { prepareDiff } = require("../../../shared/review/scripts/diff");
-const getLockfileEvidence = require("../../review/scripts/get-lockfile-evidence");
+const writeEvidence = require("../../review/scripts/context");
 
 const lockfile = "frontend/package-lock.json";
 const nested = ["core", "helper-compilation-targets"].map(name => `node_modules/@babel/${name}/node_modules/semver`);
@@ -43,7 +43,8 @@ function fixture(t, { v2 = false, source = false, edit } = {}) {
     process.chdir(cwd);
     try {
       const diff = await prepareDiff({ refs: [base, head], omitLockfile: true, maxBytes: 2000000, tempDir: cwd });
-      return getLockfileEvidence({
+      const chunks = [];
+      await writeEvidence(chunk => chunks.push(String(chunk)), {
         RUNNER_TEMP: cwd, BASE_SHA: base, HEAD_SHA: head, EXCLUDED_FILES: diff.excluded,
         SOURCE_DIFF_BYTES: String(diff.actualBytes), DEPENDABOT_PR: "true",
         DEPENDENCY_VULNERABILITY_RESULT: "success", DEPENDENCY_MALWARE_RESULT: "success",
@@ -52,6 +53,7 @@ function fixture(t, { v2 = false, source = false, edit } = {}) {
         }]),
         ...overrides,
       });
+      return chunks.join("");
     } finally {
       process.chdir(previous);
     }
@@ -59,17 +61,33 @@ function fixture(t, { v2 = false, source = false, edit } = {}) {
   return { review, head, locations };
 }
 
-for (const v2 of [true, false]) {
-  test("verified npm lockfile transitions with v2 mirrors " + v2, async t => {
-    const { review, head, locations } = fixture(t, { v2 });
-    const result = await review();
-    assert.deepEqual(result, {
+const heading = "=== VERIFIED DEPENDABOT LOCKFILE UPDATE ===\n";
+for (const pr of ["fullstack-template #505", "macromapper #624", "mera-mera-no-mi-chest #39"]) {
+  test(`${pr} supplies the exact semver change and both scan results`, async t => {
+    const { review, head, locations } = fixture(t, { v2: pr === "macromapper #624" });
+    const text = await review();
+    assert.deepEqual(JSON.parse(text.split(heading)[1]), {
       head, file: lockfile, vulnerability: "success", malware: "success",
       changes: locations.map(location => ({ location, from: "6.3.1", to: "6.3.2" })),
     });
-    assert.doesNotMatch(JSON.stringify(result), /sha512-/);
+    assert.doesNotMatch(text, /sha512-/);
   });
 }
+
+test("Dependabot source reviews include the current scan results without certifying the lockfile", async t => {
+  const { review, head } = fixture(t, { source: true });
+  const checks = "=== DEPENDABOT DEPENDENCY CHECKS ===\n";
+  const text = await review();
+  assert.match(text, /index\.js/);
+  assert.doesNotMatch(text, /sha512-/);
+  assert.ok(!text.includes(heading));
+  assert.deepEqual(JSON.parse(text.split(checks)[1]), { head, vulnerability: "success", malware: "success" });
+
+  const failed = await review({ DEPENDENCY_VULNERABILITY_RESULT: "", DEPENDENCY_MALWARE_RESULT: "failure" });
+  assert.deepEqual(JSON.parse(failed.split(checks)[1]), { head, vulnerability: "missing", malware: "failure" });
+  assert.ok(!(await review({ DEPENDABOT_PR: "false" })).includes(checks));
+  assert.ok(!(await review({ DEPENDENCY_VULNERABILITY_RESULT: "", DEPENDENCY_MALWARE_RESULT: "" })).includes(checks));
+});
 
 test("missing evidence and unsuccessful scans block Dependabot lockfile review", async t => {
   const { review } = fixture(t);
@@ -77,6 +95,7 @@ test("missing evidence and unsuccessful scans block Dependabot lockfile review",
   await assert.rejects(review({ DEPENDENCY_VULNERABILITY_RESULT: "" }), /Vulnerability: missing/);
   await assert.rejects(review({ DEPENDENCY_MALWARE_RESULT: "failure" }), /malware: failure/);
   await assert.rejects(review({ DEPENDENCY_MALWARE_RESULT: "skipped" }), /malware: skipped/);
+  assert.ok(!(await review({ DEPENDABOT_PR: "false" })).includes(heading));
 });
 
 test("rejects undeclared dependencies", async t => {
