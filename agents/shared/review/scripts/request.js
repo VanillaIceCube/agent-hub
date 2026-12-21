@@ -1,7 +1,5 @@
 "use strict";
 
-const fs = require("node:fs");
-const path = require("node:path");
 const { messageTexts } = require("../../core/scripts/openai");
 
 const REVIEW_DEFAULTS = Object.freeze({
@@ -102,20 +100,4 @@ function decodeResponse(raw) {
   return { response, content: outputText(response) };
 }
 
-function readPrompts(directory, repository) {
-  function readPrompt(filename) {
-    const source = path.resolve(__dirname, "../../..", directory, "prompts", filename);
-    const text = fs.readFileSync(source, "utf8");
-    if (text.includes("{repository}") && !repository) throw new Error("Missing repository for review");
-    return text.replaceAll("{repository}", repository);
-  }
-
-  // Expand only trusted prompt text, before appending any pull request or alert data.
-  const rules = name => fs.readFileSync(path.join(__dirname, "../prompts", name), "utf8").trimEnd();
-  const prefix = readPrompt("prompt.md")
-    .replace("{thread_rules}", () => rules("thread-rules.md"))
-    .replace("{gateway_rules}", () => rules("gateway-rules.md"));
-  return { instructions: readPrompt("system.md").trimEnd(), prefix };
-}
-
-module.exports = { reviewerSettings, readPrompts, payload, decodeResponse, metrics };
+module.exports = { reviewerSettings, payload, decodeResponse, metrics };

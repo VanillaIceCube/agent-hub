@@ -1,0 +1,19 @@
+web_search = "live"
+
+[tools.web_search]
+allowed_domains = [
+  "docs.github.com", "github.blog", "docs.docker.com", "docs.digitalocean.com",
+  "developers.cloudflare.com", "developer.mozilla.org", "nodejs.org", "npmjs.com",
+  "registry.npmjs.org", "typescriptlang.org", "react.dev", "mui.com", "vite.dev",
+  "vitest.dev", "playwright.dev", "python.org", "pypi.org", "docs.astral.sh",
+  "djangoproject.com", "django-rest-framework.org", "sqlite.org", "nginx.org",
+  "developers.openai.com", "learn.chatgpt.com", "platform.openai.com",
+  "modelcontextprotocol.io", "rfc-editor.org", "w3.org", "owasp.org", "nvd.nist.gov",
+  "cisa.gov", "osv.dev", "cve.org",
+]
+
+[mcp_servers.context7]
+url = "https://mcp.context7.com/mcp"
+enabled_tools = ["resolve-library-id", "query-docs"]
+tool_timeout_sec = 20
+required = false
