@@ -3,18 +3,11 @@
 const { limits } = require("../../agents/shared/core/scripts/policy");
 const fs = require("node:fs");
 const { isDeepStrictEqual } = require("node:util");
-const { digest, gateway, finish } = require("./metering");
 const { readDecision } = require("./triage-task");
 const { identity } = require("../../agents/shared/review/scripts/discussion");
 const { validateTarget } = require("../../agents/shared/core/scripts/judeverse");
 const { validate } = require("./submit-review");
 const { respond, reply } = require("./review-comments");
-
-async function begin(env) {
-  const { target, mode, role, question, started } = JSON.parse(fs.readFileSync("snapshot.json"));
-  await gateway(env, "begin", { target, mode, role, started, run: Number(env.GITHUB_RUN_ID), attempt: Number(env.GITHUB_RUN_ATTEMPT) });
-  if (mode === "reply") await gateway(env, "claim", { kind: "reply", key: digest(question.key) });
-}
 
 function restore(context) {
   const saved = JSON.parse(fs.readFileSync("review-target.json"));
@@ -74,8 +67,7 @@ async function loadReview({ github, context }, env) {
   }
   const draft = validate(result.draft, session);
   if (session.complete !== true && !draft.missing.length) throw new Error("Incomplete evidence");
-  const meter = (action, value) => gateway(env, action, value);
-  const channel = { github, repo: context.repo, role, pull, current, meter, digest, deadline };
+  const channel = { github, repo: context.repo, role, pull, current, deadline, run: target.run, attempt: target.attempt };
   const collaboration = mode === "standard" && publish && env.COLLABORATION === "true";
   const answers = collaboration && env.TASK_DIGEST ? readDecision({ ...env, IMPLEMENTATION: implementation }, "answers") : null;
   return { session, publish, channel, draft, collaboration, answers, reads: result.reads };
@@ -91,8 +83,7 @@ async function finalize(runtime, env) {
   } else {
     for (const q of draft.questions || []) if (q.material) draft.missing.push(q.text);
   }
-  const usage = await finish(env);
-  core.info(JSON.stringify({ role, head, reads, ...usage }));
+  core.info(JSON.stringify({ role, head, reads }));
   await current();
   if (mode === "reply") {
     if (!publish || env.REPLIES !== "true" || draft.missing.length) throw new Error("Reply unavailable");
@@ -103,9 +94,4 @@ async function finalize(runtime, env) {
   core.setOutput("review", JSON.stringify(nativeReview(draft)));
 }
 
-if (require.main === module) begin(process.env).catch(error => {
-  console.error(error.message);
-  process.exitCode = 1;
-});
-
-module.exports = { restore, begin, verifyPull, loadReview, finalize, nativeReview };
+module.exports = { restore, verifyPull, loadReview, finalize, nativeReview };

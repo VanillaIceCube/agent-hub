@@ -4,7 +4,8 @@ const { roles } = require("../../agents/shared/core/scripts/policy");
 const fs = require("node:fs");
 const path = require("node:path");
 const { knownRepository } = require("../../agents/shared/core/scripts/judeverse");
-const { digest, gateway, finish } = require("./metering");
+const { createHash } = require("node:crypto");
+const digest = text => createHash("sha256").update(text).digest("hex");
 const { instructionsFor } = require("../../agents/shared/core/scripts/instructions");
 const { taskFor } = require("./reviewers");
 const { validateAnswers } = require("../../agents/shared/review/scripts/consultation");
@@ -71,15 +72,8 @@ function readDecision(env, directory = "candidate") {
 }
 
 async function main(action, env) {
-  if (action === "begin") {
-    const { evidence, ...target } = load("task.json", env);
-    await gateway(env, "begin", { role: target.role, run: target.run, attempt: target.attempt,
-      target: { ...target, digest: env.TASK_DIGEST },
-      started: Date.now(), mode: "triage" });
-  } else if (action === "finish") {
+  if (action === "validate") {
     readDecision(env);
-    const usage = await finish(env);
-    console.log(JSON.stringify({ role: env.ROLE, ...usage }));
   } else if (action === "verify") {
     load("evidence/task.json", env);
   } else {
@@ -95,7 +89,7 @@ async function main(action, env) {
 }
 
 if (require.main === module) main(process.argv[2], process.env).catch(() => {
-  console.error("Triage stopped. Check target, evidence, decision schema and metering.");
+  console.error("Triage stopped. Check target, evidence, and decision schema.");
   process.exitCode = 1;
 });
 

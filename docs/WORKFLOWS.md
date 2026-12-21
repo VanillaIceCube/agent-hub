@@ -11,7 +11,7 @@ The `agent-` prefix groups compiled gh-aw workflows at the top of `.github/workf
 | Workflow | When it runs | What it does |
 | --- | --- | --- |
 | [`triage-project.yml`](../.github/workflows/triage-project.yml) | Issue opened or reopened, or manual run by number | [Infrastructure](https://github.com/VanillaIceCube/infrastructure/blob/main/.github/workflows/triage-project.yml) adds opened and reopened issues to the JudeVerse board. It calls Clerk Kent for opened issues and manual runs. |
-| [`triage-issues.yml`](../.github/workflows/triage-issues.yml) | Called by Triage Project | Clerk Kent classifies one eligible issue, fills missing fields and links related work. The scoped gateway key identifies the issue classifier. |
+| [`triage-issues.yml`](../.github/workflows/triage-issues.yml) | Called by Triage Project | Clerk Kent classifies one eligible issue, fills missing fields and links related work. Clerk Kent uses its own OpenAI key. |
 | [`triage-security.yml`](../.github/workflows/triage-security.yml) | Called by scheduled or manual alert workflows | RoboCop groups CodeQL and Dependabot alerts, updates remediation tickets, links related fixes and closes resolved tickets. |
 
 [Codex triage](../agents/shared/triage/agent-triage.md) consumes a digest-bound task. The [task tools](../agents/shared/triage/triage-tools.md) read one evidence packet and return one decision. A separate job checks the decision against the current source. Empty feeds still reconcile resolved tickets without model use.

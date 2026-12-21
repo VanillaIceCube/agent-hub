@@ -1,9 +1,8 @@
 "use strict";
 
-// Operational ceilings are shared by the trusted gateway and its local clients.
+// Bound the work and public discussion on each pull request.
 const limits = Object.freeze({
   reviewMs: 600000,
-  modelCalls: 12,
   evidenceReads: 30,
   rounds: 3,
   questions: 10,

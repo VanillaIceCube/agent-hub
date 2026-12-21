@@ -17,9 +17,13 @@ on:
         type: string
         required: true
     secrets:
-      REVIEW_KEY:
+      OPENAI_API_KEY:
         required: true
-if: vars.CODEX_REVIEWS_ENABLED == 'true' && (github.event_name == 'pull_request' || github.event_name == 'workflow_dispatch')
+if: >-
+  github.repository_owner == 'VanillaIceCube' &&
+  ((github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name == github.repository &&
+  vars.AGENT_HUB_REVIEW_PUBLISHING_ENABLED == 'true') ||
+  (github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/main'))
 permissions:
   contents: read
 checkout: false
@@ -27,10 +31,12 @@ engine:
   id: codex
   version: "0.171.0"
   model: gpt-6-luna
-  api-target: ${{ vars.REVIEW_GATEWAY_HOST }}
   env:
-    CODEX_API_KEY: ${{ secrets.REVIEW_KEY }}.${{ github.run_id }}.${{ github.run_attempt }}
-    OPENAI_API_KEY: ${{ secrets.REVIEW_KEY }}.${{ github.run_id }}.${{ github.run_attempt }}
+    CODEX_API_KEY: ${{ secrets.OPENAI_API_KEY }}
+    OPENAI_API_KEY: ${{ secrets.OPENAI_API_KEY }}
+    OPENAI_PROJECT_ID: ${{ vars.OPENAI_REVIEWERS_PROJECT_ID }}
+env:
+  GH_AW_OTEL_METRICS: "false"
 timeout-minutes: 10
 max-turns: 10
 observability:

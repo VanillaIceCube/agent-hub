@@ -13,14 +13,8 @@ inputs:
   implementation:
     description: Agent Hub workflow revision
     required: true
-  gateway:
-    description: Metering host
-    required: true
   private_key:
     description: Reviewer App private key
-    required: true
-  review_key:
-    description: Reviewer gateway key
     required: true
   round:
     description: Current discussion round
@@ -33,7 +27,7 @@ inputs:
     required: false
 outputs:
   digest:
-    description: Reserved batch digest
+    description: Specialist batch digest
     value: ${{ steps.exchange.outputs.digest }}
   active:
     description: Another round is needed
@@ -66,15 +60,55 @@ runs:
         repositories: ${{ github.event.repository.name }}
         permission-contents: read
         permission-pull-requests: write
-    - name: Verify draft, publish replies and collect this round's questions
+    - name: Wait for earlier reviewers to post
+      uses: actions/github-script@3a2844b7e9c422d3c10d287c895573f7108da1b3 # v9.0.0
+      env:
+        ROLE: ${{ inputs.role }}
+        SESSION: ${{ inputs.session }}
+        ROUND: ${{ inputs.round }}
+      with:
+        script: |
+          const { waitForPosts } = require(process.env.GITHUB_WORKSPACE + "/.github/actions/exchange-review/exchange-review.js");
+          await waitForPosts({ github, context }, process.env, true)
+    - name: Publish verified questions and answers
+      uses: actions/github-script@3a2844b7e9c422d3c10d287c895573f7108da1b3 # v9.0.0
+      env:
+        ROLE: ${{ inputs.role }}
+        WORKFLOW_SHA: ${{ inputs.implementation }}
+        SESSION: ${{ inputs.session }}
+        PUBLISH: "true"
+        COLLABORATION: "true"
+        ROUND: ${{ inputs.round }}
+        TASK_DIGEST: ${{ inputs.digest }}
+        APP_SLUG: ${{ steps.writer.outputs.app-slug }}
+      with:
+        github-token: ${{ steps.writer.outputs.token }}
+        script: |
+          const { exchange } = require(process.env.GITHUB_WORKSPACE + "/.github/actions/exchange-review/exchange-review.js");
+          await exchange({ github, context, core }, process.env, true)
+    - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+      with:
+        name: posted-${{ github.run_attempt }}-r${{ inputs.round }}-${{ inputs.role }}
+        path: posted.txt
+        retention-days: 1
+        if-no-files-found: error
+    - name: Wait for all reviewers to post
+      uses: actions/github-script@3a2844b7e9c422d3c10d287c895573f7108da1b3 # v9.0.0
+      env:
+        ROLE: ${{ inputs.role }}
+        SESSION: ${{ inputs.session }}
+        ROUND: ${{ inputs.round }}
+      with:
+        script: |
+          const { waitForPosts } = require(process.env.GITHUB_WORKSPACE + "/.github/actions/exchange-review/exchange-review.js");
+          await waitForPosts({ github, context }, process.env, false)
+    - name: Collect questions directed to this reviewer
       id: exchange
       uses: actions/github-script@3a2844b7e9c422d3c10d287c895573f7108da1b3 # v9.0.0
       env:
         ROLE: ${{ inputs.role }}
         WORKFLOW_SHA: ${{ inputs.implementation }}
         SESSION: ${{ inputs.session }}
-        REVIEW_GATEWAY_HOST: ${{ inputs.gateway }}
-        REVIEW_KEY: ${{ inputs.review_key }}
         PUBLISH: "true"
         COLLABORATION: "true"
         ROUND: ${{ inputs.round }}

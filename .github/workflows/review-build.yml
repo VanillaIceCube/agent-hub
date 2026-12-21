@@ -20,7 +20,7 @@ on:
         description: Status and bounded log outputs from the test gate.
         type: string
     secrets:
-      LINT_EASTWOOD_REVIEW_KEY:
+      LINT_EASTWOOD_OPENAI_API_KEY:
         required: true
       LINT_EASTWOOD_PRIVATE_KEY:
         required: true
@@ -88,9 +88,8 @@ jobs:
         uses: ./.github/actions/resolve-review
         with:
           role: build
-          enabled: ${{ vars.CODEX_REVIEWS_ENABLED }}
+          enabled: ${{ vars.AGENT_HUB_REVIEW_PUBLISHING_ENABLED }}
           replies: ${{ vars.CODEX_REPLIES_ENABLED }}
-          gateway: ${{ vars.REVIEW_GATEWAY_HOST }}
           options: ${{ github.event_name == 'workflow_dispatch' && toJSON(inputs) || '{}' }}
 
       - name: Run isolated profile
@@ -116,11 +115,6 @@ jobs:
       mode: ${{ steps.target.outputs.mode }}
       collaborate: ${{ steps.target.outputs.mode == 'standard' && inputs.publish && vars.CODEX_COLLABORATION_ENABLED == 'true' }}
     steps:
-      - name: Require gh-aw metrics to be disabled
-        env:
-          METRICS: ${{ vars.GH_AW_OTEL_METRICS }}
-        run: test "$METRICS" = false
-
       - name: Check out the workflow implementation
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
         with:
@@ -132,9 +126,8 @@ jobs:
         uses: ./.github/actions/resolve-review
         with:
           role: build
-          enabled: ${{ vars.CODEX_REVIEWS_ENABLED }}
+          enabled: ${{ vars.AGENT_HUB_REVIEW_PUBLISHING_ENABLED }}
           replies: ${{ vars.CODEX_REPLIES_ENABLED }}
-          gateway: ${{ vars.REVIEW_GATEWAY_HOST }}
           options: ${{ github.event_name == 'workflow_dispatch' && toJSON(inputs) || '{}' }}
 
       - name: Create Lint Eastwood GitHub App token
@@ -173,11 +166,6 @@ jobs:
           path: snapshot.json
           if-no-files-found: error
           retention-days: 1
-      - name: Open metered session
-        env:
-          REVIEW_KEY: ${{ secrets.LINT_EASTWOOD_REVIEW_KEY }}
-          REVIEW_GATEWAY_HOST: ${{ vars.REVIEW_GATEWAY_HOST }}
-        run: node .github/scripts/review-session.js
 
   draft:
     needs: evidence
@@ -196,7 +184,7 @@ jobs:
       head: ${{ needs.evidence.outputs.head }}
       implementation: ${{ needs.evidence.outputs.implementation }}
     secrets:
-      REVIEW_KEY: ${{ secrets.LINT_EASTWOOD_REVIEW_KEY }}
+      OPENAI_API_KEY: ${{ secrets.LINT_EASTWOOD_OPENAI_API_KEY }}
 
   # The shared workflow consumes intermediate answers. Only the last batch reaches the publisher.
   handoff:
@@ -218,7 +206,7 @@ jobs:
       app: ${{ vars.LINT_EASTWOOD_APP_ID }}
     secrets:
       PRIVATE_KEY: ${{ secrets.LINT_EASTWOOD_PRIVATE_KEY }}
-      REVIEW_KEY: ${{ secrets.LINT_EASTWOOD_REVIEW_KEY }}
+      OPENAI_API_KEY: ${{ secrets.LINT_EASTWOOD_OPENAI_API_KEY }}
 
   review:
     name: Lint Eastwood build sheriff review
@@ -263,8 +251,6 @@ jobs:
           github_token: ${{ steps.publisher-token.outputs.token || github.token }}
           evidence_token: ${{ github.token }}
           app_slug: ${{ steps.publisher-token.outputs.app-slug }}
-          gateway: ${{ vars.REVIEW_GATEWAY_HOST }}
-          review_key: ${{ secrets.LINT_EASTWOOD_REVIEW_KEY }}
           digest: ${{ needs.handoff.outputs.digest }}
           collaboration: ${{ needs.evidence.outputs.collaborate }}
           replies: ${{ vars.CODEX_REPLIES_ENABLED }}

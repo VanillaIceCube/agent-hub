@@ -14,7 +14,7 @@ test("intake uses the calling repository and serializes retries of its issue", (
   assert.deepEqual(Object.keys(workflow.on), ["workflow_call"]);
   assert.equal(workflow.on.workflow_call.inputs, undefined);
   assert.deepEqual(Object.keys(workflow.on.workflow_call.secrets).sort(), [
-    "CLERK_KENT_PRIVATE_KEY", "CLERK_KENT_TRIAGE_KEY", "JUDEVERSE_PROJECT_TOKEN",
+    "CLERK_KENT_OPENAI_API_KEY", "CLERK_KENT_PRIVATE_KEY", "JUDEVERSE_PROJECT_TOKEN",
   ]);
   assert.match(workflow.concurrency.group, /github\.repository.*github\.event\.issue\.number.*github\.event\.inputs\.number/);
   assert.equal(workflow.concurrency["cancel-in-progress"], false);

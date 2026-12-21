@@ -32,7 +32,7 @@ test("the shared gh-aw import exposes one evidence reader and cannot trigger a r
   assert.deepEqual(Object.keys(config["mcp-scripts"]), ["inspect-review", "submit-review"]);
   const tool = config["mcp-scripts"]["inspect-review"];
   assert.equal(tool.run.trim(), 'cd "$GITHUB_WORKSPACE"\nnode .github/scripts/inspect-review.js');
-  assert.deepEqual(config.tools, { github: false, bash: false, "cli-proxy": false });
+  assert.deepEqual(config.tools, { "web-search": null, github: false, bash: false, "cli-proxy": false });
   const { "threat-detection": detector, ...writes } = config["safe-outputs"];
   assert.deepEqual(detector, { "continue-on-error": false });
   assert.ok(Object.values(writes).every(option => option === false));
@@ -94,4 +94,23 @@ test("only a current evidence index supplies its registered reviewer instruction
   assert.throws(() => inspect(root, { kind: "index" }), /PR reviewer/);
   save("code", 1);
   assert.throws(() => handle(root, { INPUT_KIND: "index" }), /expired/);
+});
+
+test("review, consultation and triage share the same provider-hosted research policy", () => {
+  let domains;
+  for (const kind of ["review", "triage"]) {
+    const source = fs.readFileSync(path.join(__dirname, "../../../agents/shared", kind, kind + "-tools.md"), "utf8");
+    const { network, tools } = YAML.parse(source.split(/^---\s*$/m)[1]);
+    assert.deepEqual(network.allowed, []);
+    assert.deepEqual(tools, { "web-search": null, github: false, bash: false, "cli-proxy": false });
+    const allowed = network["hosted-web"].allowed.toSorted();
+    assert.ok(allowed.includes("docs.github.com") && allowed.includes("nvd.nist.gov"));
+    assert.ok(allowed.every(host => /^[a-z0-9.-]+$/.test(host)));
+    domains ??= allowed;
+    assert.deepEqual(allowed, domains);
+    const lock = fs.readFileSync(path.join(__dirname, "../../workflows", "agent-" + kind + ".lock.yml"), "utf8");
+    assert.ok(lock.includes('"supports_standalone_web_search":true'));
+    assert.ok(lock.replaceAll('\\"', '"').includes('"hostedWeb":{"codex":{"enabled":true,"allowedDomains":' + JSON.stringify(domains)));
+    assert.match(lock, /Never send code, logs, issue text/);
+  }
 });

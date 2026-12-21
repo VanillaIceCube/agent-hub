@@ -1,5 +1,5 @@
 name: Publish AI Review
-description: Verify the candidate and any final consultation, settle usage and deliver one reply or native review.
+description: Verify the candidate and any final consultation and deliver one reply or native review.
 inputs:
   role:
     description: Reviewer role
@@ -18,12 +18,6 @@ inputs:
     required: true
   evidence_token:
     description: Read-only token for independent checks
-    required: true
-  gateway:
-    description: Metering host
-    required: true
-  review_key:
-    description: Reviewer metering credential
     required: true
   collaboration:
     description: Specialist consultation switch
@@ -62,8 +56,6 @@ runs:
         ROLE: ${{ inputs.role }}
         SESSION: ${{ inputs.session }}
         WORKFLOW_SHA: ${{ inputs.implementation }}
-        REVIEW_GATEWAY_HOST: ${{ inputs.gateway }}
-        REVIEW_KEY: ${{ inputs.review_key }}
         PUBLISH: ${{ inputs.publish }}
         TASK_DIGEST: ${{ inputs.digest }}
         COLLABORATION: ${{ inputs.collaboration }}

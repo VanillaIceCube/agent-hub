@@ -18,14 +18,14 @@ on:
         type: string
         required: true
     secrets:
-      TRIAGE_KEY:
+      OPENAI_API_KEY:
         required: true
 if: >-
   github.repository_owner == 'VanillaIceCube' &&
-  ((vars.CODEX_TRIAGE_ENABLED == 'true' && github.ref == 'refs/heads/main' &&
-  ((inputs.role == 'issues' && (github.event_name == 'issues' || github.event_name == 'workflow_dispatch')) ||
-  (inputs.role == 'alerts' && (github.event_name == 'schedule' || github.event_name == 'workflow_dispatch')))) ||
-  (vars.CODEX_REVIEWS_ENABLED == 'true' && vars.CODEX_COLLABORATION_ENABLED == 'true' &&
+  ((github.ref == 'refs/heads/main' &&
+  ((inputs.role == 'issues' && vars.AGENT_HUB_ISSUE_TRIAGE_ENABLED == 'true' && (github.event_name == 'issues' || github.event_name == 'workflow_dispatch')) ||
+  (inputs.role == 'alerts' && vars.AGENT_HUB_SECURITY_TRIAGE_ENABLED == 'true' && (github.event_name == 'schedule' || github.event_name == 'workflow_dispatch')))) ||
+  (vars.AGENT_HUB_REVIEW_PUBLISHING_ENABLED == 'true' && vars.CODEX_COLLABORATION_ENABLED == 'true' &&
   github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name == github.repository &&
   (inputs.role == 'code' || inputs.role == 'build' || inputs.role == 'security')))
 permissions:
@@ -35,10 +35,12 @@ engine:
   id: codex
   version: "0.171.0"
   model: gpt-6-luna
-  api-target: ${{ vars.REVIEW_GATEWAY_HOST }}
   env:
-    CODEX_API_KEY: ${{ secrets.TRIAGE_KEY }}.${{ github.run_id }}.${{ github.run_attempt }}
-    OPENAI_API_KEY: ${{ secrets.TRIAGE_KEY }}.${{ github.run_id }}.${{ github.run_attempt }}
+    CODEX_API_KEY: ${{ secrets.OPENAI_API_KEY }}
+    OPENAI_API_KEY: ${{ secrets.OPENAI_API_KEY }}
+    OPENAI_PROJECT_ID: ${{ vars.OPENAI_REVIEWERS_PROJECT_ID }}
+env:
+  GH_AW_OTEL_METRICS: "false"
 timeout-minutes: 10
 max-turns: 5
 observability:

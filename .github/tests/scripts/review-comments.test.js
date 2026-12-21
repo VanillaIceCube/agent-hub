@@ -2,46 +2,55 @@
 
 const test = require("node:test");
 const assert = require("node:assert/strict");
-const { handoff, respond, humanQuestion, readMessage } = require("../../scripts/review-comments");
-const { digest } = require("../../scripts/metering");
+const { publishRound, handoff, respond, humanQuestion, readMessage, discussion, reply } = require("../../scripts/review-comments");
+const { taskFor } = require("../../scripts/reviewers");
 const pull = { number: 15, issue_url: "issue", head: { sha: "c".repeat(40) } };
 
-test("an early specialist picks up a late question once and verifies its GitHub identity", async () => {
-  const body = "ask " + pull.head.sha + " — Is access checked?";
-  const slot = { turn: 3, kind: "ask", key: "key", role: "code", target: "security", comment: 11, digest: digest(body) };
-  let polls = 0, consultations = 0, posted = 0;
-  const comment = { id: 11, user: { type: "Bot" }, performed_via_github_app: { id: 4276219 },
-    issue_url: "issue", created_at: "then", updated_at: "then", html_url: "question", body };
-  const channel = {
-    pull, turn: 3, role: "security", deadline: Date.now() + 180000, current: async () => pull,
-    github: { rest: { issues: { getComment: async () => ({ data: comment }), createComment: async input => {
-      posted++;
-      assert.match(input.body, /auth.js/);
-      return { data: { id: 12, body: input.body, performed_via_github_app: { id: 4271112 } } };
-    } } } }, digest,
-    meter: async action => {
-      if (action === "ready" || action === "discussion") return ++polls === 1 ? { ready: 1, slots: [] } : { ready: 3, slots: [slot] };
-      if (action === "consultation") {
-        consultations++;
-        return { granted: true };
-      }
-    },
+function channelFor(role, comments) {
+  return { role, pull, run: 82, attempt: 1, current: async () => pull, deadline: Date.now() + 600000,
+    github: { rest: { issues: {
+      listComments: async () => ({ data: comments }),
+      getComment: async ({ comment_id }) => ({ data: comments[comment_id - 1] }),
+      createComment: async ({ body }) => {
+        const id = comments.length + 1;
+        const data = { id, body, issue_url: pull.issue_url, html_url: "url/" + id, user: { type: "Bot" },
+          performed_via_github_app: { id: taskFor(role).app }, created_at: "now", updated_at: "now" };
+        comments.push(data);
+        return { data };
+      },
+    } } },
   };
-  const draft = { evidence: ["auth.js L42"], missing: [], findings: [] };
-  const { task: evidence } = await handoff(channel, draft, async () => {});
-  assert.deepEqual(evidence.questions, [{ key: slot.key, body, offer: null, history: [] }]);
-  assert.equal(posted, 0);
-  const plan = [{ decision: "clear", text: "auth.js L42 checks it" }];
-  await respond({ ...channel, deadline: 0 }, draft, { evidence, plan });
-  assert.equal(consultations, 1);
-  assert.equal(posted, 1);
-  assert.ok(polls >= 3);
-  for (const change of [{ body: "edited" }, { updated_at: "later" }, { issue_url: "foreign" }, { user: { type: "User" } }]) {
-    const before = { ...comment };
-    Object.assign(comment, change);
-    await assert.rejects(readMessage(channel, slot));
-    Object.assign(comment, before);
+}
+
+const question = { kind: "ask", to: "security", material: true, path: "auth.js", line: 42, text: "Is access checked?" };
+
+test("only original App comments on this head and attempt can trigger a consultation", async () => {
+  const comments = [];
+  const author = { ...channelFor("code", comments), turn: 1 };
+  const receiver = { ...channelFor("security", comments), turn: 1 };
+  const draft = { missing: [], questions: [question] };
+  await publishRound(author, draft);
+  await assert.rejects(publishRound({ ...author, attempt: 2 }, draft), /Duplicate/);
+  assert.equal((await handoff({ ...receiver, attempt: 2 }, draft)).task, undefined);
+  const [slot] = await discussion(receiver);
+  assert.equal((await handoff(receiver, draft)).task.questions.length, 1);
+  assert.equal(comments.length, 1);
+  for (const change of [{ body: "edited" }, { updated_at: "later" }, { issue_url: "foreign" },
+    { user: { type: "User" } }, { performed_via_github_app: { id: 1 } }]) {
+    const original = { ...comments[0] };
+    Object.assign(comments[0], change);
+    await assert.rejects(readMessage(receiver, slot));
+    Object.assign(comments[0], original);
   }
+});
+
+test("the head-wide cap prevents questions from multiplying across retries", async () => {
+  const comments = [];
+  const channel = { ...channelFor("code", comments), turn: 1 };
+  const draft = { missing: [], questions: Array.from({ length: 10 }, (_, i) => ({ ...question, line: i + 1 })) };
+  await publishRound(channel, draft);
+  await assert.rejects(publishRound({ ...channel, attempt: 2 }, { ...draft, questions: [question] }), /limit/);
+  assert.equal(comments.length, 10);
 });
 
 test("explicit human questions require live permission, original text and target PR", async () => {
@@ -59,40 +68,17 @@ test("explicit human questions require live permission, original text and target
   }
 });
 
-test("missing specialist withholds a material decision and never starts a fresh review", async () => {
-  const draft = { missing: [], questions: [{ material: true, text: "Is this guarded?", to: "security" }] };
-  const channel = { digest, pull, turn: 1, current: async () => pull, role: "code", deadline: 100,
-    github: { rest: { issues: { createComment: async ({ body }) => ({ data: { id: 3, body, performed_via_github_app: { id: 4276219 } } }) } } },
-    meter: async () => ({ ready: 1, slots: [] }) };
-  await handoff(channel, draft, assert.fail);
-  await respond(channel, draft, null, assert.fail);
-  assert.equal(draft.missing.length, 1);
-});
-
-test("readiness and final answer polling respect the remaining review deadline", async () => {
-  let clock = 0;
-  const channel = { digest, turn: 1, role: "code", deadline: 170000, pull, current: async () => pull,
-    meter: async () => ({ ready: 1, slots: [{ kind: "ask", role: "build", target: "security", turn: 1 }] }) };
-  const sleep = async ms => { clock += ms; };
-  const now = () => clock;
-  await handoff(channel, { missing: [] }, sleep, now);
-  assert.equal(clock, 120000);
-  const draft = { questions: [{ text: "Is access checked?", to: "security", material: true }], missing: [] };
-  channel.meter = async () => ({ slots: clock < 155000 ? [{ kind: "ask", key: "pending" }] : [] });
-  await respond(channel, draft, null, sleep, now);
+test("missing material answers block approval after a bounded wait", async () => {
+  const channel = { ...channelFor("code", []), turn: 1, deadline: 170000 };
+  const draft = { questions: [question], missing: [] };
+  await publishRound(channel, draft);
+  let clock = 80000;
+  await respond(channel, draft, null, async ms => { clock += ms; }, () => clock);
   assert.equal(clock, 155000);
   assert.equal(draft.missing.length, 1);
 });
 
-test("three concurrent reviewers follow a question through GitHub and stop after round three", async t => {
-  const { control, openLedger } = require("../../scripts/review-gateway");
-  const { taskFor } = require("../../scripts/reviewers");
-  const db = openLedger(":memory:");
-  t.after(() => db.close());
-  const target = { repository: "VanillaIceCube/agent-hub", id: 1474964210, base: "a".repeat(40),
-    head: pull.head.sha, pr: pull.number, run: 82, attempt: 1 };
-  const deadline = Date.now() + 600000;
-  const policy = { enabled: true, expires: deadline, repositories: [target.repository], modes: ["standard"], standard: {} };
+test("three reviewers follow a question through GitHub and stop after round three", async () => {
   const comments = [];
   const roles = ["code", "security", "build"];
   const drafts = roles.map(() => ({ missing: [], findings: [], event: "APPROVE", evidence: ["file.js L10"] }));
@@ -101,22 +87,7 @@ test("three concurrent reviewers follow a question through GitHub and stop after
     body: "Missing guard", evidence: "file.js L10", action: "Restore the guard" }];
   drafts[0].questions = [{ kind: "defer", findingId: "code-1", to: "security", material: true, path: "file.js", line: 10,
     text: "Is access checked?" }];
-  const channels = roles.map(role => {
-    const meter = (action, data = {}) => control(db, policy, role + ".82.1", role, action, data);
-    meter("begin", { mode: "standard", role, started: Date.now(), target, run: 82, attempt: 1 });
-    const github = { rest: { issues: {
-      getComment: async ({ comment_id }) => ({ data: comments[comment_id - 1] }),
-      createComment: async ({ body }) => {
-        const id = comments.length + 1;
-        const data = { body, id, html_url: "url/" + id, user: { type: "Bot" },
-          issue_url: pull.issue_url, performed_via_github_app: { id: taskFor(role).app },
-          created_at: "now", updated_at: "now" };
-        comments.push(data);
-        return { data };
-      },
-    } } };
-    return { role, meter, github, pull, current: async () => pull, deadline, digest };
-  });
+  const channels = roles.map(role => channelFor(role, comments));
   let ticks = 0;
   const sleep = async () => {
     assert.ok(++ticks < 100, "discussion did not converge");
@@ -124,8 +95,10 @@ test("three concurrent reviewers follow a question through GitHub and stop after
   };
   const answers = [];
   for (const turn of [1, 2, 3]) {
-    const results = await Promise.all(channels.map((channel, i) =>
-      handoff({ ...channel, turn, answers: answers[i] }, drafts[i], sleep)));
+    for (const [i, channel] of channels.entries()) {
+      await publishRound({ ...channel, turn, answers: answers[i] }, drafts[i]);
+    }
+    const results = await Promise.all(channels.map((channel, i) => handoff({ ...channel, turn }, drafts[i])));
     assert.ok(results.every(r => r.active === (turn < 3)));
     const index = turn % 3;
     assert.equal(results.filter(r => r.task).length, 1);
@@ -142,7 +115,6 @@ test("three concurrent reviewers follow a question through GitHub and stop after
   await Promise.all(channels.map((channel, i) => respond(channel, drafts[i], answers[i], sleep)));
   assert.equal(comments.length, 6);
   assert.equal(drafts[0].findings[0].id, "code-1");
-  assert.equal(db.prepare("SELECT COUNT(*) AS n FROM slots WHERE kind='consult'").get().n, 3);
   for (const draft of drafts) {
     assert.deepEqual(draft.missing, []);
     assert.equal(draft.evidence.length, 2);
@@ -150,30 +122,11 @@ test("three concurrent reviewers follow a question through GitHub and stop after
 });
 
 test("an authenticated acceptance moves only the selected finding into the specialist review", async () => {
-  const { taskFor } = require("../../scripts/reviewers");
   const { validate } = require("../../scripts/submit-review");
   const { nativeReview } = require("../../scripts/review-session");
   const { decision } = require("../../scripts/triage-task");
-  const slots = [], comments = [];
-  const channel = role => ({
-    role, digest, pull, deadline: Date.now() + 600000, current: async () => pull,
-    meter: async (action, data) => {
-      if (action === "claim") slots.push({ ...data, role, target: data.to });
-      if (action === "record") Object.assign(slots.at(-1), data);
-      return { slots, ready: 3, granted: true };
-    },
-    github: { rest: { issues: {
-      getComment: async ({ comment_id }) => ({ data: comments[comment_id - 1] }),
-      createComment: async ({ body }) => {
-        const id = comments.length + 1;
-        const data = { id, body, issue_url: pull.issue_url, html_url: "url/" + id, user: { type: "Bot" },
-          performed_via_github_app: { id: taskFor(role).app }, created_at: "now", updated_at: "now" };
-        comments.push(data);
-        return { data };
-      },
-    } } },
-  });
-  const a = channel("code"), b = channel("security");
+  const comments = [];
+  const a = channelFor("code", comments), b = channelFor("security", comments);
   const finding = { path: "auth.js", line: 15, severity: "high", body: "Authorization gap", evidence: "auth.js L15", action: "Add guard" };
   const common = { head: pull.head.sha, summary: "Reviewed", evidence: ["auth.js L15"], actions: [], missing: [] };
   const target = { head: pull.head.sha };
@@ -183,10 +136,10 @@ test("an authenticated acceptance moves only the selected finding into the speci
   }, { role: a.role, target, mode: "standard" });
   const specialist = validate({ ...structuredClone(common), event: "APPROVE", findings: [] },
     { role: b.role, target, mode: "standard", approve: true });
-  await handoff({ ...a, turn: 1 }, author, assert.fail);
-  const { task } = await handoff({ ...b, turn: 1 }, specialist, assert.fail);
+  await publishRound({ ...a, turn: 1 }, author);
+  const { task } = await handoff({ ...b, turn: 1 }, specialist);
   const plan = decision({ role: b.role, evidence: task }, [{ decision: "concern", accept: "code-1", text: "Confirmed missing guard." }]);
-  await handoff({ ...b, turn: 2, answers: { evidence: task, plan } }, specialist, assert.fail);
+  await publishRound({ ...b, turn: 2, answers: { evidence: task, plan } }, specialist);
   for (const [side, draft] of [[a, author], [b, specialist]]) await respond(side, draft, null, assert.fail);
   const first = nativeReview(author), second = nativeReview(specialist);
   assert.equal(first.event, "REQUEST_CHANGES");
@@ -197,4 +150,35 @@ test("an authenticated acceptance moves only the selected finding into the speci
   assert.match(first.comments[0].body, /Rounding error/);
   assert.match(second.comments[0].body, /Authorization gap/);
   assert.deepEqual(specialist.missing, []);
+});
+
+test("a manual answer is not repeated on the same head, including a later attempt", async () => {
+  const comments = [];
+  const channel = channelFor("code", comments);
+  const human = { id: 3, user: { id: 1, type: "User", login: "owner" }, author_association: "OWNER",
+    created_at: "now", updated_at: "now", html_url: "question", issue_url: pull.issue_url, body: "/code Why?" };
+  const { rest } = channel.github;
+  rest.issues.getComment = async () => ({ data: human });
+  rest.pulls = { listReviewComments: async () => ({ data: [] }) };
+  rest.repos = { getCollaboratorPermissionLevel: async () => ({ data: { permission: "write" } }) };
+  const expected = await humanQuestion(channel.github, {}, pull, "comment-3", "code");
+  const draft = { summary: "Confirmed", evidence: ["auth.js L42"] };
+  await reply(channel, expected, draft);
+  await assert.rejects(reply({ ...channel, attempt: 2 }, expected, draft), /Duplicate reply/);
+  assert.equal(comments.length, 1);
+});
+
+test("a reviewer cannot defer a finding back to its author", async () => {
+  const comments = [];
+  const author = channelFor("code", comments), specialist = channelFor("security", comments);
+  const finding = { id: "code-1", severity: "high", path: question.path, line: question.line,
+    body: "Missing permission", evidence: "auth.js L42", action: "Restore the guard." };
+  const draft = { event: "REQUEST_CHANGES", missing: [], findings: [finding],
+    questions: [{ ...question, kind: "defer", findingId: finding.id }] };
+  await publishRound({ ...author, turn: 1 }, draft);
+  const { task } = await handoff({ ...specialist, turn: 1 }, { missing: [] });
+  const plan = [{ decision: "unknown", text: "Needs verification.",
+    followup: { kind: "defer", to: "code", material: true, text: "Please take it back?" } }];
+  await assert.rejects(publishRound({ ...specialist, turn: 2, answers: { evidence: task, plan } }, draft), /Circular/);
+  assert.equal(comments.length, 2);
 });

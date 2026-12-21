@@ -109,8 +109,8 @@ test("a same-repo PR reaches a non-publishing Codex draft with no installation w
   const core = { info() {}, setOutput(key, value) { outputs[key] = String(value); } };
   const env = { GITHUB_REPOSITORY: target.repository, GITHUB_RUN_ATTEMPT: "1", GITHUB_RUN_ID: "82",
     REVIEW_INPUTS: '{"publish":false}', ROLE: "code", APP_ID: "4276219", APP_SLUG: "code",
-    ENABLED: "true", WORKFLOW_SHA: "c".repeat(40), REVIEW_GATEWAY_HOST: "meter.example.org",
-    TRUNCATED: "false", RUNNER_TEMP: root, PUBLISH: "false", REVIEW_KEY: "x".repeat(40) };
+    ENABLED: "true", WORKFLOW_SHA: "c".repeat(40),
+    TRUNCATED: "false", RUNNER_TEMP: root, PUBLISH: "false" };
   await resolveReview({ github, context, core }, env);
   restore(context);
   await prepare({ github, context, core, app }, env);
@@ -122,10 +122,7 @@ test("a same-repo PR reaches a non-publishing Codex draft with no installation w
     actions: [], findings: [], missing: [] }));
   fs.mkdirSync("candidate");
   fs.renameSync("draft.json", "candidate/draft.json");
-  t.mock.method(globalThis, "fetch", async url => {
-    assert.equal(url, "https://meter.example.org/finish");
-    return Response.json({ calls: 2, reservedMicroUSD: 20 });
-  });
+  t.mock.method(globalThis, "fetch", assert.fail);
   const runtime = { github, context, core };
   const session = JSON.parse(outputs.session);
   const changed = { ...session, target: { ...session.target, tested: "d".repeat(40) } };

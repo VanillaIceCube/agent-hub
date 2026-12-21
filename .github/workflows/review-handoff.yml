@@ -15,7 +15,7 @@ on:
     secrets:
       PRIVATE_KEY:
         required: true
-      REVIEW_KEY:
+      OPENAI_API_KEY:
         required: true
     outputs:
       digest:
@@ -23,15 +23,16 @@ on:
 
 permissions:
   contents: read
+  actions: read
 
 jobs:
   questions:
     if: >-
       github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name == github.repository &&
-      vars.CODEX_COLLABORATION_ENABLED == 'true' && vars.CODEX_REVIEWS_ENABLED == 'true' &&
+      vars.CODEX_COLLABORATION_ENABLED == 'true' && vars.AGENT_HUB_REVIEW_PUBLISHING_ENABLED == 'true' &&
       (inputs.role == 'code' || inputs.role == 'build' || inputs.role == 'security')
     runs-on: ubuntu-latest
-    timeout-minutes: 4
+    timeout-minutes: 5
     outputs:
       digest: ${{ steps.exchange.outputs.digest }}
       active: ${{ steps.exchange.outputs.active }}
@@ -48,9 +49,7 @@ jobs:
           app: ${{ inputs.app }}
           implementation: ${{ job.workflow_sha }}
           session: ${{ inputs.session }}
-          gateway: ${{ vars.REVIEW_GATEWAY_HOST }}
           private_key: ${{ secrets.PRIVATE_KEY }}
-          review_key: ${{ secrets.REVIEW_KEY }}
           round: "1"
           previous: ""
           digest: ""
@@ -72,7 +71,7 @@ jobs:
       suffix: -r1
       digest: ${{ needs.questions.outputs.digest }}
     secrets:
-      TRIAGE_KEY: ${{ secrets.REVIEW_KEY }}
+      OPENAI_API_KEY: ${{ secrets.OPENAI_API_KEY }}
 
   # All three reviewers stay available when any teammate has a question.
   questions2:
@@ -81,7 +80,7 @@ jobs:
       !cancelled() && needs.questions.result == 'success' && needs.questions.outputs.active == 'true' &&
       (needs.consult.result == 'success' || (needs.consult.result == 'skipped' && needs.questions.outputs.digest == ''))
     runs-on: ubuntu-latest
-    timeout-minutes: 4
+    timeout-minutes: 5
     outputs:
       digest: ${{ steps.exchange.outputs.digest }}
       active: ${{ steps.exchange.outputs.active }}
@@ -98,9 +97,7 @@ jobs:
           app: ${{ inputs.app }}
           implementation: ${{ job.workflow_sha }}
           session: ${{ inputs.session }}
-          gateway: ${{ vars.REVIEW_GATEWAY_HOST }}
           private_key: ${{ secrets.PRIVATE_KEY }}
-          review_key: ${{ secrets.REVIEW_KEY }}
           round: "2"
           previous: "1"
           digest: ${{ needs.questions.outputs.digest }}
@@ -122,7 +119,7 @@ jobs:
       suffix: -r2
       digest: ${{ needs.questions2.outputs.digest }}
     secrets:
-      TRIAGE_KEY: ${{ secrets.REVIEW_KEY }}
+      OPENAI_API_KEY: ${{ secrets.OPENAI_API_KEY }}
 
   # All three reviewers stay available when any teammate has a question.
   questions3:
@@ -131,7 +128,7 @@ jobs:
       !cancelled() && needs.questions2.result == 'success' && needs.questions2.outputs.active == 'true' &&
       (needs.consult2.result == 'success' || (needs.consult2.result == 'skipped' && needs.questions2.outputs.digest == ''))
     runs-on: ubuntu-latest
-    timeout-minutes: 4
+    timeout-minutes: 5
     outputs:
       digest: ${{ steps.exchange.outputs.digest }}
     steps:
@@ -147,9 +144,7 @@ jobs:
           app: ${{ inputs.app }}
           implementation: ${{ job.workflow_sha }}
           session: ${{ inputs.session }}
-          gateway: ${{ vars.REVIEW_GATEWAY_HOST }}
           private_key: ${{ secrets.PRIVATE_KEY }}
-          review_key: ${{ secrets.REVIEW_KEY }}
           round: "3"
           previous: "2"
           digest: ${{ needs.questions2.outputs.digest }}
@@ -171,4 +166,4 @@ jobs:
       suffix: -r3
       digest: ${{ needs.questions3.outputs.digest }}
     secrets:
-      TRIAGE_KEY: ${{ secrets.REVIEW_KEY }}
+      OPENAI_API_KEY: ${{ secrets.OPENAI_API_KEY }}

@@ -14,7 +14,7 @@ on:
     secrets:
       ROBOCOP_PRIVATE_KEY:
         required: true
-      ROBOCOP_TRIAGE_KEY:
+      ROBOCOP_OPENAI_API_KEY:
         required: true
 
 permissions: {}
@@ -27,7 +27,7 @@ concurrency:
 jobs:
   intake:
     if: >-
-      vars.CODEX_TRIAGE_ENABLED == 'true' && github.repository_owner == 'VanillaIceCube' &&
+      github.repository_owner == 'VanillaIceCube' &&
       github.ref == 'refs/heads/main' && github.event.repository.private == false &&
       vars.AGENT_HUB_SECURITY_TRIAGE_ENABLED == 'true' &&
       (github.event_name == 'schedule' || github.event_name == 'workflow_dispatch')
@@ -41,11 +41,6 @@ jobs:
     env:
       ROLE: alerts
     steps:
-      - name: Require gh-aw metrics to be disabled
-        env:
-          METRICS: ${{ vars.GH_AW_OTEL_METRICS }}
-        run: test "$METRICS" = false
-
       - name: Validate the alert feed
         if: inputs.feed != 'codeql' && inputs.feed != 'malware' && inputs.feed != 'vulnerability'
         run: |
@@ -80,14 +75,6 @@ jobs:
           feed: ${{ inputs.feed }}
           operation: prepare
           robocop-token: ${{ steps.feed-reader.outputs.token }}
-      - name: Open metered session
-        if: steps.prepare.outputs.digest != ''
-        env:
-          IMPLEMENTATION: ${{ job.workflow_sha }}
-          TASK_DIGEST: ${{ steps.prepare.outputs.digest }}
-          REVIEW_GATEWAY_HOST: ${{ vars.REVIEW_GATEWAY_HOST }}
-          REVIEW_KEY: ${{ secrets.ROBOCOP_TRIAGE_KEY }}
-        run: node .github/scripts/triage-task.js begin
       - name: Share bounded evidence
         if: steps.prepare.outputs.digest != ''
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
@@ -113,7 +100,7 @@ jobs:
       implementation: ${{ needs.intake.outputs.implementation }}
       digest: ${{ needs.intake.outputs.digest }}
     secrets:
-      TRIAGE_KEY: ${{ secrets.ROBOCOP_TRIAGE_KEY }}
+      OPENAI_API_KEY: ${{ secrets.ROBOCOP_OPENAI_API_KEY }}
 
   aggregate:
     needs: [intake, draft]
@@ -170,12 +157,9 @@ jobs:
         with:
           name: triage-output-alerts-${{ github.run_attempt }}
           path: candidate
-      - name: Verify decision and accounting before publication
+      - name: Verify decision before publication
         if: needs.intake.outputs.digest != ''
-        env:
-          REVIEW_GATEWAY_HOST: ${{ vars.REVIEW_GATEWAY_HOST }}
-          REVIEW_KEY: ${{ secrets.ROBOCOP_TRIAGE_KEY }}
-        run: node .github/scripts/triage-task.js finish
+        run: node .github/scripts/triage-task.js validate
       - name: Create RoboCop issue publishing token
         if: inputs.publish
         id: publisher-token

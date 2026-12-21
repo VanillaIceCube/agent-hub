@@ -68,9 +68,9 @@ test("role registry, personas and workflow rounds agree with the shared policy",
   }
 });
 
-test("gateway and task consumers load without the evidence preparation job", () => {
+test("review and task consumers load without the evidence preparation job", () => {
   const preparation = require.resolve("../../scripts/prepare-review");
-  for (const name of ["review-gateway", "review-session", "triage-task"]) {
+  for (const name of ["review-session", "triage-task"]) {
     require("../../scripts/" + name);
     assert.equal(require.cache[preparation], undefined, name);
   }

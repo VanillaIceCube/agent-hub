@@ -24,7 +24,7 @@ The [reviewer registry](../.github/scripts/reviewers.js) connects each role to i
 1. [Resolve review](../.github/actions/resolve-review/action.yml) verifies the PR and CI run, then fetches the base and head into a bare repository. [Evidence preparation](../.github/scripts/prepare-review.js) produces the redacted snapshot for Codex and a separate trusted session for the publisher.
 2. The [reader](../.github/scripts/inspect-review.js) returns bounded pages. [Submission](../.github/scripts/submit-review.js) checks the draft and which pages the reviewer read.
 3. The optional [handoff workflow](../.github/workflows/review-handoff.yml) exchanges questions through verified GitHub comments. Each question carries its own history and any proposed finding.
-4. [Publication](../.github/actions/publish-ai-review/action.yml) checks the draft against the session and current PR, confirms metering, then previews, replies or posts a native review.
+4. [Publication](../.github/actions/publish-ai-review/action.yml) checks the draft against the session and current PR, then previews, replies or posts a native review.
 
 For [Dependabot reviews](../agents/obi-wan/README.md#code-review), Obi-Wan includes the vulnerability and malware results supplied by the app workflow. When only the frontend npm lockfile changes, Obi-Wan also verifies the package changes in the bare repository. Infrastructure owns the scanners and merge eligibility.
 
@@ -38,13 +38,13 @@ Name a triage entry point for its operation, such as `triage-issue.js` or `sync-
 
 ## 📝 Workflows and prompts
 
-Agent Hub owns two GitHub Agentic Workflows. [Review](../agents/shared/review/agent-review.md) investigates PRs. [Triage](../agents/shared/triage/agent-triage.md) handles a bounded public issue, an anonymous alert inventory or a specialist consultation. Both use a metered Codex engine with blocking threat detection. The model can submit one candidate. Trusted jobs verify the evidence and identity before using any write token. [Compilation and approval](MAINTENANCE.md#codex-review-operations)
+Agent Hub owns two GitHub Agentic Workflows. [Review](../agents/shared/review/agent-review.md) investigates PRs. [Triage](../agents/shared/triage/agent-triage.md) handles a bounded public issue, an anonymous alert inventory or a specialist consultation. Both use Codex with the selected persona’s OpenAI key, [hosted web research](MAINTENANCE.md#model-access-and-shutdown) and blocking threat detection. The model can submit one candidate. Trusted jobs verify the evidence and identity before using any write token. [Compilation and approval](MAINTENANCE.md#codex-review-operations)
 
 | Owner | Responsibilities |
 | --- | --- |
 | Calling repository | Events, concurrency, required check names, specific inputs, secrets and release decisions |
 | Infrastructure | [Agent Hub checks](https://github.com/VanillaIceCube/infrastructure/blob/main/.github/scripts/check-agent-hub.js), [Required CI policy](https://github.com/VanillaIceCube/infrastructure/blob/main/.github/scripts/require-ci.js), scanners, board intake, Dependabot and deployments |
-| Agent Hub | gh-aw Markdown and executable locks, persona instructions, metering, evidence tools, GitHub comment coordination and trusted App publication |
+| Agent Hub | gh-aw Markdown and executable locks, persona instructions, evidence tools, GitHub comment coordination and trusted App publication |
 
 A reusable workflow runs in its caller’s context. Keep the small caller jobs for stable check names. Only Agent Hub compiles gh-aw. New permissions and secrets must be reviewed through every level of the call chain. [GitHub’s workflow reuse rules](https://docs.github.com/en/actions/reference/workflows-and-actions/reusing-workflow-configurations)
 
@@ -60,7 +60,7 @@ A reusable workflow runs in its caller’s context. Keep the small caller jobs f
 
 PR reviewers check out the reusable workflow’s own repository at the exact commit GitHub resolved for `@main` using `job.workflow_repository` and `job.workflow_sha`.
 
-Each PR reviewer fetches the caller’s exact PR base and head into a bare Git repository at `subject/` with the read-only workflow token before creating reviewer App tokens. The reviewer reads the proposed source and discussion as data. Each persona has its own App identity, credentials, budget and historical review markers. The default preview writes a verdict to the run summary. When publication is enabled, a separate token writes the review after the publisher checks the current head. Alert triage uses a feed-scoped read token, matches tickets by source alert references and uses a separate issue-writing token for publication. Cross-repository calls to the shared workflows use `@main`, and third-party actions use reviewed commit SHAs. [Review and publication flow](MAINTENANCE.md#-reviewers-and-alert-triage)
+Each PR reviewer fetches the caller’s exact PR base and head into a bare Git repository at `subject/` with the read-only workflow token before creating reviewer App tokens. The reviewer reads the proposed source and discussion as data. Each persona has its own App identity, credentials and historical review markers. Manual preview writes a verdict to the run summary. When publication is enabled, a separate token writes the review after the publisher checks the current head. Alert triage uses a feed-scoped read token, matches tickets by source alert references and uses a separate issue-writing token for publication. Cross-repository calls to the shared workflows use `@main`, and third-party actions use reviewed commit SHAs. [Review and publication flow](MAINTENANCE.md#-reviewers-and-alert-triage)
 
 <a id="reusable-actions"></a>
 

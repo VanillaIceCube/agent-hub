@@ -1,17 +1,17 @@
 "use strict";
 
 const fs = require("node:fs");
-const { host } = require("../../scripts/metering");
 const { validateTarget } = require("../../../agents/shared/core/scripts/judeverse");
 const { humanQuestion } = require("../../scripts/review-comments");
 
 async function resolveReview({ github, context, core }, env) {
-  if (env.ENABLED !== "true") throw new Error("Codex reviews require operator authorization");
-  host(env);
   const started = Date.now();
   const inputs = JSON.parse(env.REVIEW_INPUTS);
   const manual = context.eventName === "workflow_dispatch";
   const mode = manual ? inputs.mode : "standard";
+  if (env.ENABLED !== "true" && !(manual && mode === "preview")) {
+    throw new Error("Review publication is disabled. Only a manual preview is available.");
+  }
   if (!["standard", "preview", "deep", "reply"].includes(mode) ||
       (mode === "preview" && inputs.publish) || (manual && (context.ref !== "refs/heads/main" || mode === "standard")) ||
       (!manual && context.eventName !== "pull_request")) throw new Error("Invalid review mode");

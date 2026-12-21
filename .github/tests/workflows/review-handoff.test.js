@@ -14,7 +14,7 @@ test("only authenticated, reserved questions can trigger bounded gh-aw consultat
   assert.equal(consult.needs, "questions");
   assert.equal(consult.if, "needs.questions.outputs.digest != ''");
   assert.equal(consult.uses, "./.github/workflows/agent-triage.lock.yml");
-  assert.deepEqual(consult.secrets, { TRIAGE_KEY: "${{ secrets.REVIEW_KEY }}" });
+  assert.deepEqual(consult.secrets, { OPENAI_API_KEY: "${{ secrets.OPENAI_API_KEY }}" });
   assert.equal(workflow.on.workflow_call.outputs.digest.value, "${{ jobs.questions3.outputs.digest }}");
   for (const turn of [1, 2, 3]) {
     const suffix = turn === 1 ? "" : turn;

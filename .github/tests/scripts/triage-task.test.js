@@ -37,23 +37,8 @@ test("a triage result is bound to the exact caller, role, workflow, run, attempt
   await assert.rejects(main("submit", input), /EEXIST/);
   fs.renameSync("decision.json", "candidate/decision.json");
   assert.deepEqual(readDecision(env), { evidence, plan });
-  const metered = { ...env, REVIEW_GATEWAY_HOST: "budget.example.org", REVIEW_KEY: "t".repeat(42) };
-  const routes = [];
-  t.mock.method(globalThis, "fetch", async (url, options) => {
-    routes.push(url);
-    assert.equal(options.headers.Authorization, "Bearer " + metered.REVIEW_KEY + ".43.1");
-    if (url.endsWith("/begin")) {
-      const request = JSON.parse(options.body);
-      assert.equal(request.mode, "triage");
-      assert.equal(request.target.digest, env.TASK_DIGEST);
-      assert.equal(request.role, "issues");
-    }
-    return Response.json({ calls: 3, reservedMicroUSD: 30 });
-  });
-  fs.copyFileSync("evidence/task.json", "task.json");
-  await main("begin", metered);
-  await main("finish", metered);
-  assert.deepEqual(routes, ["https://budget.example.org/begin", "https://budget.example.org/finish"]);
+  t.mock.method(globalThis, "fetch", assert.fail);
+  await main("validate", env);
   fs.writeFileSync("candidate/decision.json", JSON.stringify({ plan, digest: "wrong" }));
   assert.throws(() => readDecision(env), /Foreign/);
 });

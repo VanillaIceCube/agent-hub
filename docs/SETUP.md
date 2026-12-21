@@ -43,25 +43,21 @@ Restart Codex and type `/mcp` to confirm `playwright` is connected. Start the af
 
 - **CI.** Pull requests to `main` run workflow linting, reviewer and triage tests, and shared security checks. The aggregate check is `Required CI`. Dependabot checks GitHub Actions and the npm packages under `.github/`. [Pipelines](WORKFLOWS.md) · [Dependabot configuration](../.github/dependabot.yml)
 - **Branch protection.** Require the common, reviewer, and AgentHub check profiles from GitHub Actions on `main`. Preserve the existing PR-only bypass and verify the exact check names on fresh PRs before changing the ruleset. [Required check profiles](https://github.com/VanillaIceCube/infrastructure/blob/main/.github/config/required-checks.json) · [Rollout and verification](https://github.com/VanillaIceCube/infrastructure/blob/main/docs/MAINTENANCE.md#main-branch-required-checks)
-- **AgentHub's own alerts.** Configure `ROBOCOP_APP_ID` and `REVIEW_GATEWAY_HOST` as repository variables. The alert callers supply the `ROBOCOP_PRIVATE_KEY` and `ROBOCOP_TRIAGE_KEY` secrets to triage issues here. [Alert caller](../.github/workflows/alert-vulnerability.yml) · [Triage workflow](../.github/workflows/triage-security.yml)
+- **AgentHub's own alerts.** Configure `ROBOCOP_APP_ID` and `OPENAI_REVIEWERS_PROJECT_ID` as repository variables. Alert callers use `ROBOCOP_PRIVATE_KEY` and `ROBOCOP_OPENAI_API_KEY`. [Alert caller](../.github/workflows/alert-vulnerability.yml) · [Triage workflow](../.github/workflows/triage-security.yml)
 - **RoboCop sister links.** Give the RoboCop installation access to all [six JudeVerse repositories](../agents/shared/core/scripts/judeverse.js). After local publication, a read token covers Issues and either Dependabot alerts or Code scanning alerts and Contents. A separate Issues write token covers only repositories with missing links. Previews and empty feeds skip both tokens. [Matching and recovery](MAINTENANCE.md#alert-tickets-and-recovery)
-- **Connecting a caller.** The calling repo supplies the selected workflow's named inputs and credentials. Preview a review on the same PR head before enabling publication in that caller. [Workflow interfaces](MAINTENANCE.md#-reviewers-and-alert-triage) · [Verify agent output](MAINTENANCE.md#verify-agent-output)
+- **Connecting a caller.** The calling repo supplies the selected workflow's named inputs and credentials. Verify the three reviews on the same PR head. [Workflow interfaces](MAINTENANCE.md#-reviewers-and-alert-triage) · [Verify agent output](MAINTENANCE.md#verify-agent-output)
 
-Review the [Codex operating requirements](MAINTENANCE.md#codex-review-operations) before configuring the gateway or changing a caller. These switches alone cannot authorize paid use.
+Review the [Codex operating requirements](MAINTENANCE.md#codex-review-operations) before changing a caller. Check the intended OpenAI project and model access.
 
 ### Agent switches
-
-Set the caller’s `GH_AW_OTEL_METRICS` variable to `false` before enabling inference. An absent or different value stops reviews and triage before the first metered call. Check existing publishing settings before enabling either Codex switch.
 
 Set these repository variables in **Settings → Secrets and variables → Actions → Variables**. The shared workflows use the calling repository’s values. Set a switch to `true` to enable it. An unset or `false` switch has the effects below.
 
 | Variable | When off |
 | --- | --- |
-| `CODEX_REVIEWS_ENABLED` | Stop before inference. A required review will fail until the operator restores service or rolls back. |
-| `AGENT_HUB_REVIEW_PUBLISHING_ENABLED` | Automatic reviews can still incur charges. Only the run summary receives the verdict. Manual modes check their own publication input. |
+| `AGENT_HUB_REVIEW_PUBLISHING_ENABLED` | Stop automatic reviews before inference and fail the required checks. Only explicit manual preview remains available and can incur charges. |
 | `CODEX_COLLABORATION_ENABLED` | No specialist comments or consultation request. |
 | `CODEX_REPLIES_ENABLED` | Manual replies stop before inference. |
-| `CODEX_TRIAGE_ENABLED` | Stop both issue and alert processing before inference or reconciliation. Board intake continues. |
 | `AGENT_HUB_ISSUE_TRIAGE_ENABLED` | Clerk Kent skips automatic and manual triage, including model calls. Board intake and public issue submission continue. |
 | `AGENT_HUB_SECURITY_TRIAGE_ENABLED` | RoboCop skips alert grouping and ticket updates for all three feeds. Security scans and PR reviews continue. |
 
@@ -73,8 +69,8 @@ Django publishes app and MCP feedback as `clerk-kent-bookkeeper[bot]` and return
 
 1. Check [Infrastructure’s project workflow](https://github.com/VanillaIceCube/infrastructure/blob/main/.github/workflows/triage-project.yml) and the [agent job permissions](https://github.com/VanillaIceCube/infrastructure/blob/main/docs/MAINTENANCE.md#agent-workflow-checks). Install Clerk Kent with Issues read/write and Metadata read in the six public [repositories](../agents/shared/core/scripts/judeverse.js). Search uses a read token. Writes are scoped to the issue repository or the pair being linked.
 2. In each repository, set the Actions variable `CLERK_KENT_APP_ID=6069569` and the multiline PEM secret `CLERK_KENT_PRIVATE_KEY`. Keep `JUDEVERSE_PROJECT_TOKEN` for the board.
-3. Provide the dedicated `CLERK_KENT_TRIAGE_KEY` gateway credential and `REVIEW_GATEWAY_HOST`. The gateway holds the upstream key. Confirm that both the repository and the `issues` role are authorized for `triage` mode. [Operator requirements](MAINTENANCE.md#metering-and-shutdown)
-4. Once the credentials are ready, set `CODEX_TRIAGE_ENABLED=true` and `AGENT_HUB_ISSUE_TRIAGE_ENABLED=true` in that repository.
+3. Store `CLERK_KENT_OPENAI_API_KEY` in Actions and check `OPENAI_REVIEWERS_PROJECT_ID`. [Model access](MAINTENANCE.md#model-access-and-shutdown)
+4. Set `AGENT_HUB_ISSUE_TRIAGE_ENABLED=true` in that repository.
 5. Open a ticket and follow **Triage Project** and its **Clerk Kent issue intake** job in the source repository. Verify the card and lane, missing Type, Priority, Domain, Size and assignment. Replay the same issue and confirm that existing choices, links and original text survive. Verify that RoboCop reports and newly generated parents skip the model step. Check both the native and board status on a generated parent. RoboCop handles its own metadata and remains eligible for relationships.
 
 ### Recovery and integrations
@@ -93,6 +89,6 @@ The publication step retries eligible GitHub failures after 15 and 60 seconds. F
 
 Enable posting in Actions with `DJANGO_PUBLIC_FEEDBACK_ENABLED=true`, `CLERK_KENT_APP_ID`, and `CLERK_KENT_PRIVATE_KEY`. Create the `user-feedback` label first. Django returns the link directly. Submitting the same report again creates another issue.
 
-The app posts public feedback with its GitHub App credentials. Clerk Kent classifies the resulting issue in Agent Hub. Store the upstream model key only on the gateway.
+The app posts public feedback with its GitHub App credentials. Clerk Kent classifies the resulting issue in Agent Hub. Keep the OpenAI key in Actions, outside the deployed app.
 
 Verify product and shared reports from the app and MCP. Confirm the returned URLs still resolve, the original submission is preserved, matching reports share one eligible parent and reciprocal peer links, and new parents have Backlog on both the issue and its project card.
