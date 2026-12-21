@@ -1,174 +1,90 @@
 "use strict";
 
+const { reviewerFor, revisions } = require("../../scripts/reviewers");
 const { listPullFiles, pullRequestParams } = require("../../../agents/shared/core/scripts/github");
-const { reviewBotLogin } = require("../../../agents/shared/review/scripts/discussion");
-const { reconcile } = require("../../../agents/shared/review/scripts/threads");
-const { probeReadEvidence } = require("../../../agents/shared/review/scripts/checks");
-const { reviewerFor, reviewChecks } = require("../../scripts/reviewers");
-const {
-  parseReview, prepareReview, incompleteReview, unavailableReviewMarker, unavailableReviewBody,
-  reviewDeliveryPattern, reviewStateForEvent,
-} = require("../../../agents/shared/review/scripts/verdict");
+const { changeBlocks } = require("../../../agents/shared/review/scripts/diff");
+const schema = require("../../../agents/shared/review/prompts/review.schema.json");
 
-async function publishUnavailableReview({
-  github,
-  context,
-  core,
-  reviewer,
-  reason,
-  publish,
-}) {
-  if (!publish) {
-    core.setFailed(reason);
-    return;
+function validate(raw) {
+  if (!raw || Buffer.byteLength(raw) > 48000) throw new Error("Missing or oversized review.");
+  const review = JSON.parse(raw);
+  const text = value => typeof value === "string" && value.trim().length > 0;
+  if (!schema.properties.verdict.enum.includes(review?.verdict) || !text(review.summary) ||
+      !Array.isArray(review.findings) || !schema.required.every(key => Object.hasOwn(review, key)) || Object.keys(review).length !== schema.required.length) {
+    throw new Error("Invalid review result.");
   }
-  const { owner, repo, pull_number } = pullRequestParams(context);
-  const pull = context.payload.pull_request;
-  const personaName = reviewer.name;
-  const marker = unavailableReviewMarker(
-    personaName,
-    pull.head?.sha || context.sha || "unknown",
-    repo,
-  );
-
-  try {
-    const priorReviews = await github.paginate(github.rest.pulls.listReviews, {
-      owner,
-      repo,
-      pull_number,
-      per_page: 100,
-    });
-    if (!priorReviews.some((review) => review.body?.includes(marker))) {
-      await github.rest.pulls.createReview({
-        owner,
-        repo,
-        pull_number,
-        commit_id: pull.head?.sha,
-        event: "COMMENT",
-        body: unavailableReviewBody(reviewer, marker),
-      });
-    } else {
-      core.warning(
-        `${personaName} already posted an unavailable notice for this commit.`,
-      );
+  for (const finding of review.findings) {
+    if (!text(finding?.path) || !Number.isSafeInteger(finding.line) || finding.line < 1 ||
+        !text(finding.body) || Object.keys(finding).length !== schema.properties.findings.items.required.length) {
+      throw new Error("Invalid review finding.");
     }
-  } catch (error) {
-    core.warning(
-      `${personaName} could not publish its unavailable notice: ${error.message}`,
-    );
   }
-
-  core.setFailed(reason);
+  if ((review.verdict === "APPROVE" && review.findings.length) ||
+      (review.verdict === "REQUEST_CHANGES" && !review.findings.length)) {
+    throw new Error("Review findings contradict the verdict.");
+  }
+  if (review.major_upgrade_brief !== null) {
+    const brief = review.major_upgrade_brief;
+    const keys = schema.properties.major_upgrade_brief.anyOf[0].required;
+    if (!brief || Object.keys(brief).length !== keys.length ||
+        !keys.every(key => key === "sources" ? Array.isArray(brief.sources) && brief.sources.every(text) : text(brief[key]))) {
+      throw new Error("Invalid major upgrade brief.");
+    }
+  }
+  return review;
 }
 
-async function publishAiReview({
-  github,
-  context,
-  core,
-  raw,
-  personaName,
-  diffBytes,
-  maxBytes,
-  codeqlApprovalEligible,
-  requireMajorUpgradeBrief = false,
-  appSlug,
-  readGithub,
-  publish = false,
-  runAttempt = Number(process.env.GITHUB_RUN_ATTEMPT ?? 1),
-}) {
-  const reviewer = reviewerFor(personaName);
-  if (readGithub) await probeReadEvidence({ readGithub, context, core });
-  const review = diffBytes || maxBytes
-    ? incompleteReview(reviewer, diffBytes, maxBytes)
-    : parseReview(raw, reviewer, { codeqlApprovalEligible, requireMajorUpgradeBrief });
-  if (review.unavailable) {
-    return publishUnavailableReview({ github, context, core, reviewer, publish, reason: review.unavailable });
-  }
-  if (review.blocked) {
-    core.setFailed(review.blocked);
-    return;
-  }
-  const { parsed } = review;
-  const { event } = parsed;
-  const { owner, repo, pull_number } = pullRequestParams(context);
-  const files = await listPullFiles(github, context);
-
-  let botLogin;
-  try {
-    botLogin = await reviewBotLogin(github, appSlug);
-  } catch (error) {
-    core.warning(
-      `Could not resolve authenticated GitHub App slug: ${error.message}`,
-    );
-  }
-
-  if (event === "APPROVE" && botLogin && context.payload.pull_request.user?.login === botLogin) {
-    core.setFailed(`${personaName} cannot approve its own pull request.`);
-    return;
-  }
-
-  const isOwnReviewItem = (item) => Boolean(botLogin) && item.user?.login === botLogin;
-
-  const reviewParams = { owner, repo, pull_number, per_page: 100 };
-  const priorReviews = await github.paginate(github.rest.pulls.listReviews, reviewParams);
-  const priorComments = await github.paginate(github.rest.pulls.listReviewComments, reviewParams);
-  const ownPriorReviews = priorReviews.filter(isOwnReviewItem);
-  const { body, comments, suppressed, unplaced, malformed } = prepareReview(review, {
-    files, ownPriorReviews, priorComments: priorComments.filter(isOwnReviewItem),
-  });
-  if (suppressed) core.info?.(`${suppressed} duplicate ${personaName} inline comment(s) were suppressed.`);
-  if (unplaced) core.info?.(`${unplaced} ${personaName} finding(s) were moved into the review body.`);
-  if (malformed) core.warning(`${malformed} malformed ${personaName} inline comment(s) were omitted.`);
-
-  const { data: currentPull } = await github.rest.pulls.get({ owner, repo, pull_number });
-  if (currentPull.head.sha !== context.payload.pull_request.head.sha) {
-    core.setFailed("PR head changed; rerun review on the current revision.");
-    return;
-  }
-  if (publish) {
-    if (!Number.isSafeInteger(runAttempt) || runAttempt < 1) {
-      core.setFailed("Invalid GitHub Actions run attempt.");
-      return;
-    }
-    const head = currentPull.head.sha;
-    const runId = String(context.runId);
-    let previous;
-    for (const review of ownPriorReviews) {
-      if (review.commit_id !== head) continue;
-      const marker = review.body?.match(reviewDeliveryPattern);
-      if (!marker || marker[1] !== runId || marker[2] !== head) continue;
-
-      // Reviews published before attempt tracking use the original delivery key.
-      const publishedAttempt = Number(marker[3] ?? 1);
-      if (publishedAttempt > runAttempt) {
-        core.setFailed("A newer attempt already published a verdict for this head.");
-        return;
+async function report(client, env) {
+  const { github, context, core } = client;
+  const { name, assess } = reviewerFor(env.REVIEWER);
+  const review = validate(env.REVIEW);
+  const pr = await revisions(client);
+  const major = env.MAJOR === "true";
+  if ((major || review.major_upgrade_brief) && !assess) throw new Error("Unexpected upgrade brief.");
+  const brief = assess?.(review, { requireMajorUpgradeBrief: major }) || {};
+  if (review.findings.length) {
+    const files = await listPullFiles(github, context);
+    const added = new Map();
+    for (const file of files) {
+      const lines = new Set();
+      for (const block of changeBlocks(file.patch)) {
+        for (const line of block.added) lines.add(line.line);
       }
-      if (publishedAttempt === runAttempt) previous ??= review;
+      added.set(file.filename, lines);
     }
-    // Reconciliation can be retried after the native review write succeeds.
-    if (!previous) {
-      const delivery = `<!-- agent-hub-run:${runId}:${head}:${runAttempt} -->`;
-      await github.rest.pulls.createReview({
-        owner, repo, pull_number, commit_id: head, event,
-        body: `${body}\n\n${delivery}`,
-        comments: comments.length ? comments : undefined,
-      });
-    } else if (previous.state !== reviewStateForEvent(event)) {
-      core.setFailed("This attempt already published a different verdict for this head.");
-      return;
+    for (const finding of review.findings) {
+      if (!added.get(finding.path)?.has(finding.line)) throw new Error("Finding is outside the verified PR additions.");
     }
-    await reconcile({ github, context, core, parsed, appSlug, personaName, reviewChecks, readGithub });
-  } else {
-    const preview = JSON.stringify({ repository: `${owner}/${repo}`, head: currentPull.head.sha, personaName, event, body, comments }, null, 2);
-    const escaped = preview.replaceAll("&", "&amp;").replaceAll("<", "&lt;").replaceAll(">", "&gt;");
-    await core.summary.addHeading("Proposed pull request review", 3).addCodeBlock(escaped, "json").write();
-    core.info(`Preview ${personaName} on ${currentPull.head.sha}: ${event}, ${comments.length} inline comment(s).`);
   }
 
-  if (event === "REQUEST_CHANGES") {
-    core.setFailed(`${personaName} requested changes.`);
+  if (review.findings.length && env.PUBLISH !== "true") await revisions(client);
+  const json = JSON.stringify(review, null, 2).replace(/^/gm, "    ");
+  await core.summary.addHeading(name + (env.PUBLISH === "true" ? " review" : " dry run"))
+    .addRaw(`\n${pr.name}#${pr.number} · ${pr.base} → ${pr.head}\n\n${json}\n`).write();
+  if (review.verdict === "INCOMPLETE") return core.setFailed("Essential review evidence was unavailable.");
+  if (brief.unavailable) return core.setFailed(brief.unavailable);
+  if (review.verdict === "APPROVE" && env.ELIGIBLE !== "true") {
+    return core.setFailed("The upstream checks do not permit approval.");
   }
+
+  if (env.PUBLISH === "true") {
+    const login = env.APP_SLUG + "[bot]";
+    if (!/^[a-z0-9][a-z0-9-]*$/.test(env.APP_SLUG || "") || login === pr.author) {
+      throw new Error("Missing or ineligible publishing identity.");
+    }
+    const target = pullRequestParams(context);
+    const marker = `<!-- agent-hub-run:${context.runId}:${pr.head}:${context.runAttempt || env.GITHUB_RUN_ATTEMPT} -->`;
+    const body = [review.summary, brief.details?.join("\n"), marker].filter(Boolean).join("\n\n");
+    const comments = review.findings.map(({ path, line, body }) => ({ path, line, body, side: "RIGHT" }));
+    await revisions(client);
+    const { data } = await github.rest.pulls.createReview({ ...target, commit_id: pr.head,
+      event: review.verdict, body, comments });
+    const state = review.verdict === "APPROVE" ? "APPROVED" : "CHANGES_REQUESTED";
+    if (data.commit_id !== pr.head || data.user?.login !== login || data.state !== state) {
+      throw new Error("GitHub did not confirm the expected review.");
+    }
+  }
+  if (review.verdict === "REQUEST_CHANGES") core.setFailed(name + " requested changes.");
 }
 
-module.exports = { publishAiReview };
+module.exports = report;

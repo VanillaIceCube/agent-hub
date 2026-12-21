@@ -8,11 +8,10 @@ See [agent switches](SETUP.md#agent-switches) to enable issue triage, alert tria
 
 | Workflow | When it runs | What it does |
 | --- | --- | --- |
-| [`triage-project.yml`](../.github/workflows/triage-project.yml) | Issue opened or reopened, or manual run by number | [Infrastructure](https://github.com/VanillaIceCube/infrastructure/blob/main/.github/workflows/triage-project.yml) adds opened and reopened issues to the JudeVerse board. It calls Clerk Kent for opened issues and manual runs. |
-| [`triage-issues.yml`](../.github/workflows/triage-issues.yml) | Called by Triage Project | Clerk Kent classifies one eligible issue, fills missing fields and links related work. All model calls use the source repository’s reviewer project, including app and MCP feedback. |
+| [`triage-issues.yml`](../.github/workflows/triage-issues.yml) | Opened or reopened issue, manual run by number or direct call from another repository | Clerk Kent adds opened and reopened issues to JudeVerse with the [Infrastructure helper](https://github.com/VanillaIceCube/infrastructure/blob/main/.github/scripts/judeverse-project.js). Eligible new issues and manual runs can receive classification, missing fields and related links. |
 | [`triage-security.yml`](../.github/workflows/triage-security.yml) | Called by scheduled or manual alert workflows | RoboCop groups CodeQL and Dependabot alerts, updates remediation tickets, links related fixes and closes resolved tickets. |
 
-RoboCop tickets still reach the board. Clerk Kent skips their field updates but can link them to other issues. A generated parent gets a project status check. Neither path needs a model call. [Setup and manual retries](SETUP.md#github-issue-intake)
+The board job runs even when AI triage is off. RoboCop tickets still reach the board. Clerk Kent skips their field updates but can link them to other issues. A generated parent gets a project status check. Neither path needs a model call. [Setup and manual retries](SETUP.md#github-issue-intake)
 
 ## Codex reviews
 
@@ -91,10 +90,10 @@ flowchart TD
 
 ```mermaid
 flowchart TD
-    midnight["Midnight Pacific every day"] --> codeql["CodeQL Alert"]
-    midnight --> vuln["Vulnerability Alert"]
-    midnight --> malware["Malware Alert"]
-    codeql --> scan["Full CodeQL scan and upload"]
+    midnight["Midnight Pacific every day"] --> codeql["Alert · CodeQL"]
+    midnight --> vuln["Alert · Vulnerability"]
+    midnight --> malware["Alert · Malware"]
+    codeql --> scan["Gate · CodeQL<br/>Full scan and upload"]
     codeql --> feed["Read open code-scanning alerts"]
     vuln --> deps["Read Dependabot vulnerabilities"]
     malware --> advisory["Classify malware advisories"]

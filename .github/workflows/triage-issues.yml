@@ -1,14 +1,22 @@
-name: Clerk Kent issue intake
+name: Triage · Issues · Clerk Kent
 
 on:
+  workflow_dispatch:
+    inputs:
+      number:
+        description: Existing issue number to triage in this repository
+        type: string
+        required: true
+  issues:
+    types: [opened, reopened]
   workflow_call:
     secrets:
       JUDEVERSE_PROJECT_TOKEN:
         required: true
       CLERK_KENT_PRIVATE_KEY:
-        required: true
+        required: false
       CLERK_KENT_OPENAI_API_KEY:
-        required: true
+        required: false
 
 permissions:
   contents: read
@@ -18,10 +26,40 @@ concurrency:
   cancel-in-progress: false
 
 jobs:
-  intake:
+  board:
+    name: Add issue to JudeVerse
     if: >-
-      vars.AGENT_HUB_ISSUE_TRIAGE_ENABLED == 'true' &&
-      github.repository_owner == 'VanillaIceCube' && github.ref == 'refs/heads/main'
+      github.repository_owner == 'VanillaIceCube' && github.ref == 'refs/heads/main' &&
+      github.event_name == 'issues' &&
+      (github.event.action == 'opened' || github.event.action == 'reopened')
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      contents: read
+    steps:
+      - name: Check out the board helper
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          repository: VanillaIceCube/infrastructure
+          ref: main
+          path: policy
+          sparse-checkout: .github/scripts
+          persist-credentials: false
+      - name: Add the issue without changing its lane
+        env:
+          GH_TOKEN: ${{ secrets.JUDEVERSE_PROJECT_TOKEN }}
+          ISSUE_ID: ${{ github.event.issue.node_id }}
+        run: node policy/.github/scripts/judeverse-project.js
+
+  intake:
+    name: Triage · Issues · Clerk Kent
+    needs: board
+    # Manual runs skip the board job. Eligible issues can also repair a failed board write.
+    if: >-
+      !cancelled() && vars.AGENT_HUB_ISSUE_TRIAGE_ENABLED == 'true' &&
+      github.repository_owner == 'VanillaIceCube' && github.ref == 'refs/heads/main' &&
+      (github.event_name == 'workflow_dispatch' ||
+      (github.event_name == 'issues' && github.event.action == 'opened'))
     runs-on: ubuntu-latest
     timeout-minutes: 15
     steps:

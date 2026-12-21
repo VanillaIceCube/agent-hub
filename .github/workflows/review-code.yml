@@ -1,4 +1,4 @@
-name: AI Code Review
+name: Review · Code · Obi-Wan
 
 on:
   workflow_call:
@@ -24,14 +24,19 @@ concurrency:
 permissions:
   contents: read
   pull-requests: read
+  actions: read
   checks: read
-  statuses: read
 
 jobs:
-  review:
+  investigate:
     if: github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name == github.repository
-    name: Obi-Wan Code-nobi code review
+    name: Investigate with Obi-Wan Code-nobi
     runs-on: ubuntu-latest
+    timeout-minutes: 25
+    outputs:
+      review: ${{ steps.codex.outputs.review }}
+      eligible: ${{ steps.codex.outputs.eligible }}
+      major: ${{ steps.dependabot-metadata.outputs.update-type == 'version-update:semver-major' }}
     steps:
       - name: Check out the workflow implementation
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
@@ -39,132 +44,51 @@ jobs:
           repository: ${{ job.workflow_repository }}
           ref: ${{ job.workflow_sha }}
           persist-credentials: false
-
-      - name: Get pull request diff
-        id: pr-diff
-        uses: ./.github/actions/get-pr-diff
-        with:
-          base_sha: ${{ github.event.pull_request.base.sha }}
-          head_sha: ${{ github.event.pull_request.head.sha }}
-          omit_frontend_npm_lockfile: ${{ github.event.repository.name != 'infrastructure' }}
-
-      - name: Create Obi-Wan Code-nobi GitHub App token
-        id: app-token
-        uses: actions/create-github-app-token@f418cff399f7aef4c2f0ad47e25ca7a6abbdd6fc # v3.4.0
-        with:
-          app-id: ${{ vars.OBI_WAN_CODE_NOBI_APP_ID }}
-          private-key: ${{ secrets.OBI_WAN_CODE_NOBI_PRIVATE_KEY }}
-          owner: ${{ github.repository_owner }}
-          repositories: ${{ github.event.repository.name }}
-          permission-contents: read
-          permission-pull-requests: read
-
-      - name: Get prior Obi-Wan Code-nobi reviews
-        uses: ./.github/actions/get-prior-ai-reviews
-        with:
-          github_token: ${{ steps.app-token.outputs.token }}
-          app_slug: ${{ steps.app-token.outputs.app-slug }}
-          persona_name: "Obi-Wan Code-nobi"
-          output_path: ${{ runner.temp }}/code-prior-reviews.json
-
       - name: Fetch Dependabot metadata
         id: dependabot-metadata
         if: github.event.pull_request.user.login == 'dependabot[bot]'
         uses: dependabot/fetch-metadata@25dd0e34f4fe68f24cc83900b1fe3fe149efef98 # v3.1.0
         with:
           github-token: ${{ github.token }}
-
-      - name: Get major-upgrade evidence
-        if: steps.dependabot-metadata.outputs.update-type == 'version-update:semver-major'
-        uses: actions/github-script@3a2844b7e9c422d3c10d287c895573f7108da1b3 # v9.0.0
-        env:
-          UPDATED_DEPENDENCIES_JSON: ${{ steps.dependabot-metadata.outputs.updated-dependencies-json }}
+      - name: Run independent Codex review
+        id: codex
+        uses: ./.github/actions/run-codex-review
         with:
-          script: |
-            await require(process.env.GITHUB_WORKSPACE + '/agents/obi-wan/review/scripts/get-major-upgrade-evidence.js').writeUpstreamMajorUpgradeEvidence({ github, context }, process.env)
+          reviewer: obi-wan
+          model_key: ${{ secrets.OBI_WAN_OPENAI_API_KEY }}
+          diagnostics: ${{ vars.REVIEW_DIAGNOSTICS }}
+          gates: ${{ toJSON(inputs) }}
+          sandbox: ${{ vars.AGENT_HUB_REVIEW_SANDBOX_ENABLED == 'true' && github.event.pull_request.base.ref == 'main' }}
+          upgrade: ${{ steps.dependabot-metadata.outputs.update-type == 'version-update:semver-major' && steps.dependabot-metadata.outputs.updated-dependencies-json || '' }}
 
-      - name: Collect read-only auto-merge API evidence
-        if: steps.pr-diff.outputs.truncated != 'true' && github.event.repository.name != 'infrastructure'
-        uses: actions/github-script@3a2844b7e9c422d3c10d287c895573f7108da1b3 # v9.0.0
+  review:
+    needs: investigate
+    if: >-
+      !cancelled() && github.event_name == 'pull_request' &&
+      github.event.pull_request.head.repo.full_name == github.repository
+    name: Obi-Wan Code-nobi code review
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      contents: read
+      pull-requests: read
+    steps:
+      - name: Require a completed investigation
+        if: needs.investigate.result != 'success' || needs.investigate.outputs.review == ''
+        run: exit 1
+      - name: Check out the workflow implementation
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
         with:
-          script: |
-            await require(process.env.GITHUB_WORKSPACE + '/agents/obi-wan/review/scripts/get-auto-merge-evidence.js')({ github, context, core }, process.env);
-
-      - name: Write code review context
-        if: steps.pr-diff.outputs.truncated != 'true'
-        uses: ./.github/actions/write-review-context
-        with:
-          working_directory: subject
-          context_path: ${{ runner.temp }}/code-review-context.txt
-          prior_reviews_path: ${{ runner.temp }}/code-prior-reviews.json
-          diff_path: ${{ steps.pr-diff.outputs.linediff_path }}
-        env:
-          BASE_SHA: ${{ github.event.pull_request.base.sha }}
-          HEAD_SHA: ${{ github.event.pull_request.head.sha }}
-          EXCLUDED_FILES: ${{ steps.pr-diff.outputs.excluded_files }}
-          SOURCE_DIFF_BYTES: ${{ steps.pr-diff.outputs.diff_bytes }}
-          DEPENDABOT_PR: ${{ github.event.pull_request.user.login == 'dependabot[bot]' }}
-          UPDATED_DEPENDENCIES_JSON: ${{ steps.dependabot-metadata.outputs.updated-dependencies-json }}
-          DEPENDENCY_VULNERABILITY_RESULT: ${{ inputs.dependency_vulnerability_result }}
-          DEPENDENCY_MALWARE_RESULT: ${{ inputs.dependency_malware_result }}
-          DEPENDABOT_UPDATE_TYPE: ${{ steps.dependabot-metadata.outputs.update-type }}
-          DEPENDABOT_DEPENDENCY_NAMES: ${{ steps.dependabot-metadata.outputs.dependency-names }}
-          PR_BODY: ${{ github.event.pull_request.body }}
-          UPSTREAM_EVIDENCE_PATH: ${{ runner.temp }}/upstream-major-upgrade-evidence.json
-
-      - name: Call Obi-Wan Code-nobi
-        if: steps.pr-diff.outputs.truncated != 'true'
-        id: openai
-        uses: ./.github/actions/request-ai-response
-        with:
-          api_key: ${{ secrets.OBI_WAN_OPENAI_API_KEY }}
-          project_id: ${{ vars.OPENAI_REVIEWERS_PROJECT_ID }}
-          diff_path: ${{ runner.temp }}/code-review-context.txt
-          model: ${{ vars.AI_REVIEW_MODEL }}
-          reasoning_effort: ${{ vars.AI_REVIEW_REASONING_EFFORT }}
-          max_output_tokens: ${{ vars.AI_REVIEW_MAX_OUTPUT_TOKENS }}
-          enable_web_search: ${{ steps.dependabot-metadata.outputs.update-type == 'version-update:semver-major' }}
-
-      - name: Create Obi-Wan Code-nobi publishing token
-        if: inputs.publish
-        id: publisher-token
-        uses: actions/create-github-app-token@f418cff399f7aef4c2f0ad47e25ca7a6abbdd6fc # v3.4.0
-        with:
-          app-id: ${{ vars.OBI_WAN_CODE_NOBI_APP_ID }}
-          private-key: ${{ secrets.OBI_WAN_CODE_NOBI_PRIVATE_KEY }}
-          owner: ${{ github.repository_owner }}
-          repositories: ${{ github.event.repository.name }}
-          permission-contents: read
-          permission-pull-requests: write
-
-      - name: Publish Obi-Wan Code-nobi native review
-        if: steps.pr-diff.outputs.truncated != 'true'
+          repository: ${{ job.workflow_repository }}
+          ref: ${{ job.workflow_sha }}
+          persist-credentials: false
+      - name: Validate and deliver the review
         uses: ./.github/actions/publish-ai-review
         with:
+          reviewer: obi-wan
+          review: ${{ needs.investigate.outputs.review }}
+          eligible: ${{ needs.investigate.outputs.eligible }}
+          major: ${{ needs.investigate.outputs.major }}
           publish: ${{ inputs.publish }}
-          github_token: ${{ steps.publisher-token.outputs.token || steps.app-token.outputs.token }}
-          evidence_token: ${{ github.token }}
-          app_slug: ${{ steps.app-token.outputs.app-slug }}
-          review_json: ${{ steps.openai.outputs.content }}
-          persona_name: "Obi-Wan Code-nobi"
-          require_major_upgrade_brief: ${{ steps.dependabot-metadata.outputs.update-type == 'version-update:semver-major' }}
-
-      - name: Publish incomplete Obi-Wan Code-nobi review
-        if: steps.pr-diff.outputs.truncated == 'true'
-        uses: ./.github/actions/publish-ai-review
-        with:
-          publish: ${{ inputs.publish }}
-          github_token: ${{ steps.publisher-token.outputs.token || steps.app-token.outputs.token }}
-          evidence_token: ${{ github.token }}
-          app_slug: ${{ steps.app-token.outputs.app-slug }}
-          persona_name: "Obi-Wan Code-nobi"
-          require_major_upgrade_brief: "false"
-          diff_bytes: ${{ steps.pr-diff.outputs.diff_bytes }}
-          max_bytes: ${{ steps.pr-diff.outputs.max_bytes }}
-
-      - name: Fail incomplete Obi-Wan Code-nobi review
-        if: steps.pr-diff.outputs.truncated == 'true'
-        shell: bash
-        run: |
-          echo "::error::Obi-Wan Code-nobi could not review the complete pull-request diff."
-          exit 1
+          app_id: ${{ vars.OBI_WAN_CODE_NOBI_APP_ID }}
+          private_key: ${{ inputs.publish && secrets.OBI_WAN_CODE_NOBI_PRIVATE_KEY || '' }}

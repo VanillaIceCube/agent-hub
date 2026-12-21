@@ -6,6 +6,9 @@ All notable changes to this project are documented in this file.
 
 ### Changed
 
+- Group workflow names by responsibility in Actions. CI and scheduled CodeQL scans now use Infrastructure’s `gate-codeql.yml`.
+- Clerk Kent’s issue workflow adds opened and reopened issues to JudeVerse even when AI triage is off. Use `triage-issues.yml` for manual retries.
+- GitHub Actions now shows the agent’s name alongside each of the three review tasks and two triage tasks.
 - CI runs three independent Codex reviews. Each reviewer can inspect JudeVerse source and CI artifacts. A separate job verifies the verdict and publishes only when enabled. Reviews skip PR discussions and leave existing threads alone.
 
 ## 2026-12-18

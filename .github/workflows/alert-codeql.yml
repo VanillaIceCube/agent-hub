@@ -1,4 +1,4 @@
-name: CodeQL Alert
+name: Alert · CodeQL
 
 on:
   push:
@@ -19,9 +19,8 @@ jobs:
   scan:
     name: Full CodeQL scan
     if: github.event_name == 'push' || github.event_name == 'schedule' || inputs.scan_only
-    uses: VanillaIceCube/infrastructure/.github/workflows/alert-codeql.yml@main
+    uses: VanillaIceCube/infrastructure/.github/workflows/gate-codeql.yml@main
     with:
-      scan_only: true
       languages_in_tree: true
     permissions:
       actions: read

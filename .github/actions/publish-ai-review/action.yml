@@ -1,73 +1,51 @@
-name: Publish AI Review
-description: Publish a native PR review with valid inline placement and duplicate suppression.
+name: Validate and publish a Codex review
+description: Check the verdict and PR revision on a clean runner before posting
 inputs:
+  reviewer:
+    description: Fixed reviewer identity
+    required: true
+  review:
+    description: Untrusted structured result
+    required: true
+  eligible:
+    description: Trusted approval eligibility
+    required: true
+  major:
+    description: Require a major upgrade brief
+    default: 'false'
   publish:
-    description: Publish the validated review using the caller’s reviewer identity.
+    description: Publish a native review
+    default: 'false'
+  app_id:
+    description: Reviewer's GitHub App ID
     required: true
-  github_token:
-    description: GitHub App installation token for the reviewer persona.
-    required: true
-  review_json:
-    description: Strict JSON returned by the AI reviewer for a complete diff.
-    required: false
-  diff_bytes:
-    description: Actual diff size for an incomplete review.
-    required: false
-  max_bytes:
-    description: Review budget exceeded by an incomplete diff.
-    required: false
-  persona_name:
-    description: Human-readable reviewer persona name.
-    required: true
-  codeql_approval_eligible:
-    description: RoboCop requires verified CodeQL evidence to publish an approval.
-    required: false
-  require_major_upgrade_brief:
-    description: Require a complete major-upgrade brief rather than publishing a partial one.
-    required: false
-    default: "false"
-  evidence_token:
-    description: Existing read-only workflow token for checks/status/source/rules evidence; never used for review writes.
-    required: true
-  app_slug:
-    description: Authenticated app-slug output from the same token step.
-    required: true
+  private_key:
+    description: Reviewer's GitHub App private key, supplied only for live publication
+    default: ''
 runs:
   using: composite
   steps:
-    - name: Publish native review
-      uses: actions/github-script@ed597411d8f924073f98dfc5c65a23a2325f34cd # v8
-      env:
-        EVIDENCE_TOKEN: ${{ inputs.evidence_token }}
-        PUBLISH: ${{ inputs.publish }}
-        REVIEW_BODY: ${{ inputs.review_json }}
-        DIFF_BYTES: ${{ inputs.diff_bytes }}
-        MAX_BYTES: ${{ inputs.max_bytes }}
-        APP_SLUG: ${{ inputs.app_slug }}
-        PERSONA_NAME: ${{ inputs.persona_name }}
-        CODEQL_APPROVAL_ELIGIBLE: ${{ inputs.codeql_approval_eligible }}
-        REQUIRE_MAJOR_UPGRADE_BRIEF: ${{ inputs.require_major_upgrade_brief }}
+    - name: Create repository-scoped publishing token
+      if: inputs.publish == 'true'
+      id: publisher
+      uses: actions/create-github-app-token@acaece7d8da19e4b5d04e168913c70a76932682e # v3.5.0
       with:
-        github-token: ${{ inputs.github_token }}
+        app-id: ${{ inputs.app_id }}
+        private-key: ${{ inputs.private_key }}
+        owner: ${{ github.repository_owner }}
+        repositories: ${{ github.event.repository.name }}
+        permission-contents: read
+        permission-pull-requests: write
+    - uses: actions/github-script@3a2844b7e9c422d3c10d287c895573f7108da1b3 # v9.0.0
+      env:
+        REVIEWER: ${{ inputs.reviewer }}
+        REVIEW: ${{ inputs.review }}
+        ELIGIBLE: ${{ inputs.eligible }}
+        MAJOR: ${{ inputs.major }}
+        PUBLISH: ${{ inputs.publish }}
+        APP_SLUG: ${{ steps.publisher.outputs.app-slug }}
+      with:
+        github-token: ${{ steps.publisher.outputs.token || github.token }}
         script: |
-          const { publishAiReview } = require(
-            `${process.env.GITHUB_WORKSPACE}/.github/actions/publish-ai-review/publish-ai-review.js`,
-          );
-
-          const readGithub = process.env.EVIDENCE_TOKEN
-            ? new github.constructor({ auth: process.env.EVIDENCE_TOKEN, baseUrl: process.env.GITHUB_API_URL })
-            : undefined;
-          await publishAiReview({
-            github,
-            readGithub,
-            context,
-            core,
-            raw: process.env.REVIEW_BODY,
-            diffBytes: process.env.DIFF_BYTES,
-            maxBytes: process.env.MAX_BYTES,
-            publish: process.env.PUBLISH === "true",
-            personaName: process.env.PERSONA_NAME,
-            codeqlApprovalEligible: process.env.CODEQL_APPROVAL_ELIGIBLE === "true",
-            appSlug: process.env.APP_SLUG,
-            requireMajorUpgradeBrief: process.env.REQUIRE_MAJOR_UPGRADE_BRIEF === "true",
-          });
+          const report = require(process.env.GITHUB_WORKSPACE + '/.github/actions/publish-ai-review/publish-ai-review.js')
+          await report({ github, context, core }, process.env)

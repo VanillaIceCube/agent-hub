@@ -3,7 +3,6 @@
 const fs = require("node:fs");
 const path = require("node:path");
 const { randomUUID } = require("node:crypto");
-const { taskFor } = require("../../scripts/reviewers");
 const { requestResponse } = require("../../../agents/shared/core/scripts/openai");
 const { readPrompts, payload, decodeResponse, metrics } = require("../../../agents/shared/review/scripts/request");
 
@@ -18,9 +17,9 @@ function writeContent(content, env, unavailable) {
 }
 
 async function readReviewContext(env) {
-  const name = path.basename(env.DIFF_PATH);
+  const name = "security-alerts.json";
   if (env.DIFF_PATH !== path.join(env.RUNNER_TEMP, name)) throw new Error("Unexpected reviewer context path");
-  const { instructions, prefix } = readPrompts(taskFor(name).directory, env.GITHUB_REPOSITORY);
+  const { instructions, prefix } = readPrompts("robo-cop/triage", env.GITHUB_REPOSITORY);
   const { O_RDONLY, O_NOFOLLOW, O_NONBLOCK } = fs.constants;
   const file = await fs.promises.open(env.DIFF_PATH, O_RDONLY | O_NOFOLLOW | O_NONBLOCK);
   try {
