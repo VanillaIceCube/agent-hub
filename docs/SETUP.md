@@ -57,19 +57,12 @@ The [collector](../.github/scripts/review-evidence.js) limits each job to 80 fil
 
 Leave `REVIEW_DIAGNOSTICS` unset unless an operator separately approves public-safe production observations. This optional Actions variable accepts a JSON array of up to 30 records. Bind each to the exact `service` (owner/repository), `head`, `environment` (`production`), `operation`, UTC `observedAt` and `expires`, `windowMinutes` (1–60) and allowlisted `values`. Records expire within an hour. Only aggregate container, ingress, storage, mail, OAuth, MCP and cost facts are accepted. Reviewers have no live infrastructure or production database credentials.
 
-The optional [sandbox](../.github/scripts/review-sandbox.js) builds a local image using trusted tools and the base revision’s dependency manifests. Only the offline containers see the PR source as a worktree. They use unprivileged users, temporary storage, no external network, no host Docker socket and no live credentials. The browser and test processes have separate filesystems. Dependencies introduced by the PR may be unavailable. Test profiles use disposable data and app test suites. Neither the browser nor the SQL tool connects to production.
-
-The sandbox also decodes up to six small PNG, JPEG, MP4 or WebM files per archive and twelve total. The decoder has no host mounts and returns a single image or a strip of video frames. Missing previews indicate a limit or decode failure. Text filtering cannot redact pixels. Enable only for public-safe test data.
-
-For the MCP contract tests, run `npm ci --ignore-scripts --no-audit --no-fund` and `node --test server.test.js` under [the sandbox directory](../agents/shared/review/sandbox/). These verify tool discovery and input handling. Use a same-repository PR with publishing disabled with the sandbox enabled to verify application behavior.
-
 ### Agent switches
 
 Set these repository variables in **Settings → Secrets and variables → Actions → Variables**. The shared workflows use the calling repository’s values. Set a switch to `true` to enable it. An unset or `false` switch has the effects below.
 
 | Variable | When off |
 | --- | --- |
-| `AGENT_HUB_REVIEW_SANDBOX_ENABLED` | Tests, scratch SQLite, browser sessions and media decoding stay off. Enabling this switch applies only to PRs into `main`. |
 | `AGENT_HUB_REVIEW_PUBLISHING_ENABLED` | PR reviews run in preview and can incur model charges. Reviewers do not post verdicts. |
 | `AGENT_HUB_ISSUE_TRIAGE_ENABLED` | Clerk Kent skips automatic and manual triage, including model calls. Board intake and public issue submission continue. |
 | `AGENT_HUB_SECURITY_TRIAGE_ENABLED` | RoboCop skips alert grouping and ticket updates for all three feeds. Security scans and PR reviews continue. |

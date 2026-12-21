@@ -19,7 +19,7 @@ AgentHub owns JudeVerse’s code, build and security reviewers and the workflows
 
 Start with the agent’s README to trace a workflow to its prompts, implementation and tests. Use `review/` for pull requests and `triage/` for tickets. Each agent has one `system.md` for its identity, voice and standing rules. Each responsibility keeps its task in `prompts/prompt.md` and JavaScript in `scripts/`. Both RoboCop jobs use the [same identity](../agents/robo-cop/system.md).
 
-Each repository’s CI orchestrator schedules its three [reviewer workflows](WORKFLOWS.md#codex-reviews). They share the [reviewer registry and revision checks](../.github/scripts/review-context.js), [GitHub evidence](../.github/scripts/review-evidence.js), [artifact reader](../.github/scripts/review-artifacts.js) and [optional sandbox](../.github/scripts/review-sandbox.js). Add a shared data source once here. Keep the reviewer’s permissions and choice of credentials in its workflow.
+Each repository’s CI orchestrator schedules its three [reviewer workflows](WORKFLOWS.md#codex-reviews). They share the [reviewer registry and revision checks](../.github/scripts/review-context.js), [GitHub evidence](../.github/scripts/review-evidence.js) and [artifact reader](../.github/scripts/review-artifacts.js). Add a shared data source once here. Keep the reviewer’s permissions and choice of credentials in its workflow.
 
 The [investigation action](../.github/actions/run-codex-review/action.yml) prepares Git objects under `subject/` and `siblings/`. Codex uses its role, pinned revisions and tools to inspect evidence on demand. A second runner receives the proposed verdict and the approval decision from the trusted preparation step. It never runs proposed code.
 
