@@ -21,6 +21,8 @@ Start with the agent’s README to trace a workflow to its prompts, implementati
 
 The [reviewer registry](../.github/scripts/reviewers.js) pairs each trusted input file with a prompt directory. For PRs it also supplies the reviewer and GitHub job names. The [context action](../.github/actions/write-review-context/action.yml) calls the [shared context writer](../agents/shared/review/scripts/context.js). Each reviewer’s `context.js` supplies evidence, then the writer appends prior reviews and the numbered diff.
 
+The [manual Codex preview](WORKFLOWS.md#manual-codex-preview) runs independently of this pipeline. Each selected reviewer gets a fresh runner. The [preview script](../.github/scripts/preview-code.js) prepares bare repositories, [GitHub evidence](../.github/scripts/preview-evidence.js) and [filtered artifact contents](../.github/scripts/preview-artifacts.js). Codex receives a role, tool instructions and pinned revisions. The optional [sandbox](../.github/scripts/preview-sandbox.js) connects disposable test tools over local sockets. A separate report job validates the findings against PR additions. This path has no publisher or downstream CI consumers.
+
 For [Dependabot reviews](../agents/obi-wan/README.md#code-review), Obi-Wan includes the vulnerability and malware results supplied by the app workflow. When only the frontend npm lockfile changes, Obi-Wan also verifies the package changes in the bare repository. Infrastructure owns the scanners and merge eligibility.
 
 Each `reviewer.js` defines its review sections, incomplete-review message and any extra checks on the verdict. The [shared verdict code](../agents/shared/review/scripts/verdict.js) checks the common response format and places comments.

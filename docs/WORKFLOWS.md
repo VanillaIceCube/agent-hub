@@ -14,6 +14,23 @@ See [agent switches](SETUP.md#agent-switches) to enable issue triage, alert tria
 
 RoboCop tickets still reach the board. Clerk Kent skips their field updates but can link them to other issues. A generated parent gets a project status check. Neither path needs a model call. [Setup and manual retries](SETUP.md#github-issue-intake)
 
+## Manual Codex preview
+
+Run [Codex review preview](../.github/workflows/preview-code.yml) on Agent Hub `main`. Supply the repository name without its owner, PR number and full head SHA. Choose Obi-Wan (default), Lint Eastwood, RoboCop or all three. The optional offline sandbox starts disabled. Use a same-repository PR targeting `main` in one of the six public JudeVerse repositories. A closed PR works for historical comparison.
+
+Each [review job](../.github/workflows/preview-review.yml) runs independently on a fresh runner. It uses the selected persona’s key and allows 15 minutes for Codex within a 25-minute job. Selecting all three can incur three model charges. The existing Responses API output-token setting does not cap these sessions. [Credentials and optional inputs](SETUP.md#codex-preview)
+
+| Evidence | How to inspect it |
+| --- | --- |
+| Git | The bare repository under `subject/` has `pr-base` and `pr-head`. Each other repository has a separate `main` snapshot under `siblings/`. Their revisions appear in `evidence.json`. |
+| GitHub | Read the evidence index for the target PR, linked closing issues and fields, rules, protection, Actions permissions, recent releases and deployments. Missing permission is recorded separately from missing data. |
+| Checks | The index lists runs on the same head and the applicable CI jobs across attempts. Look in `evidence/job-*.json` for check summaries, annotations and log tails. Review jobs are excluded. Only RoboCop gets scanner details, and secret scanning exposes status only. |
+| Artifacts | Browse the inventory across matching runs. Approved CI and release workflows can supply digest-verified archives. Read `evidence/artifact-*.json` for filtered text, reports, manifests and nested Playwright trace text. With the sandbox enabled, look for screenshot and video samples under `previewIfAvailable`. Unsupported binaries are inventoried only. Retry artifacts without an attempt ID are historical context. Never infer a passing check from missing evidence. |
+| Public research | Use [domain-limited web search and Context7](../agents/shared/review/prompts/preview.toml) with public technology names and versions. Keep source, log text and credentials out of queries. |
+| Offline tests | When selected, use `run_check` for automation, frontend, backend, lint, build, MCP, database, Compose or Nginx checks. Run the database profile before using `scratch_sql`. Playwright gets its own disposable app at `http://127.0.0.1:3000`. See [sandbox limits](SETUP.md#codex-preview). |
+
+A separate job checks the revisions, result format and finding locations, then renders the proposed review as text in the Actions summary. A successful preview can contain a request for changes. Incomplete reviews, invalid results and changed revisions fail the preview. Compare the live reviewer and the preview on the same revisions. Record actual defects, false positives, runtime and usage on [Agent Hub #7](https://github.com/VanillaIceCube/agent-hub/issues/7). Cancel a manual run to stop it. The preview cannot publish, satisfy Required CI or change the live publishing switch.
+
 <a id="on-pull-requests"></a>
 
 ## 🔍 On pull requests

@@ -47,6 +47,22 @@ Restart Codex and type `/mcp` to confirm `playwright` is connected. Start the af
 - **RoboCop sister links.** Give the RoboCop installation access to all [six JudeVerse repositories](../agents/shared/core/scripts/judeverse.js). After local publication, a read token covers Issues and either Dependabot alerts or Code scanning alerts and Contents. A separate Issues write token covers only repositories with missing links. Previews and empty feeds skip both tokens. [Matching and recovery](MAINTENANCE.md#alert-tickets-and-recovery)
 - **Connecting a caller.** The calling repo supplies the selected workflow's named inputs and credentials. Preview a review on the same PR head before enabling publication in that caller. [Workflow interfaces](MAINTENANCE.md#-reviewers-and-alert-triage) · [Preview and cutover](MAINTENANCE.md#-preview-and-cutover)
 
+### Codex preview
+
+The [manual workflow](WORKFLOWS.md#manual-codex-preview) uses the existing Agent Hub secret for each selected reviewer. The three keys are `OBI_WAN_OPENAI_API_KEY`, `LINT_EASTWOOD_OPENAI_API_KEY` and `ROBOCOP_OPENAI_API_KEY`. It never asks for a publishing key.
+
+The built-in read token is the default. Cross-repository log and artifact reads may require a separately provisioned `REVIEW_EVIDENCE_TOKEN` restricted to the six public repositories and read-only access to Actions, checks, contents, PRs and issues. Leave unavailable administrative metadata unknown. The evidence step uses this token before Codex starts. Only enable this workflow where filtered evidence can be processed by the model and the run summary can be public.
+
+The [collector](../.github/scripts/preview-evidence.js) limits each job to 80 file requests and 64 MiB of successful downloads. Job logs have a 4 MiB download limit and retain the final 96,000 characters after filtering. An archive can be up to 16 MiB, with up to 256 entries, 2 MiB per member and 8 MiB of expanded content. No archive paths are extracted. Previously generated review material, private keys and unsupported file formats are withheld. Automated filtering cannot guarantee that arbitrary test output is safe to disclose.
+
+Leave `REVIEW_DIAGNOSTICS` unset unless an operator separately approves public-safe production observations. This optional Actions variable accepts a JSON array of up to 30 records. Bind each to the exact `service` (owner/repository), `head`, `environment` (`production`), `operation`, UTC `observedAt` and `expires`, `windowMinutes` (1–60) and allowlisted `values`. Records expire within an hour. Only aggregate container, ingress, storage, mail, OAuth, MCP and cost facts are accepted. Reviewers have no live infrastructure or production database credentials.
+
+The optional [sandbox](../.github/scripts/preview-sandbox.js) builds a local image using trusted tools and the base revision’s dependency manifests. Only the offline containers see the PR source as a worktree. They use unprivileged users, temporary storage, no external network, no host Docker socket and no live credentials. The browser and test processes have separate filesystems. Dependencies introduced by the PR may be unavailable. Test profiles use disposable data and app test suites. Neither the browser nor the SQL tool connects to production.
+
+The sandbox also decodes up to six small PNG, JPEG, MP4 or WebM files per archive and twelve total. The decoder has no host mounts and returns a single image or a strip of video frames. Missing previews indicate a limit or decode failure. Text filtering cannot redact pixels. Enable only for public-safe test data.
+
+For the MCP contract tests, run `npm ci --ignore-scripts --no-audit --no-fund` and `node --test server.test.js` under [the sandbox directory](../agents/shared/review/sandbox/). These verify tool discovery and input handling. Use a hosted preview with the sandbox enabled to verify application behavior.
+
 ### Agent switches
 
 Set these repository variables in **Settings → Secrets and variables → Actions → Variables**. The shared workflows use the calling repository’s values. Set a switch to `true` to enable it. An unset or `false` switch has the effects below.
