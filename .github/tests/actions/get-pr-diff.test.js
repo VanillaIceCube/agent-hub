@@ -18,6 +18,23 @@ const script = path.join(actionDir, entry[1]);
 const defaultBudget = Number(action.inputs.max_bytes.default);
 const lockfile = "frontend/package-lock.json";
 
+test("reviewers check out only the workflow implementation before fetching PR objects", () => {
+  for (const persona of ["build", "code", "security"]) {
+    const file = path.join(github, "workflows", `review-${persona}.yml`);
+    const { steps } = YAML.parse(fs.readFileSync(file, "utf8")).jobs.review;
+    const checkouts = steps.filter(step => step.uses?.startsWith("actions/checkout@"));
+    assert.deepEqual(checkouts, [steps[0]]);
+    assert.deepEqual(steps[0].with, {
+      repository: "${{ job.workflow_repository }}",
+      ref: "${{ job.workflow_sha }}",
+      "persist-credentials": false,
+    });
+    assert.equal(steps[1].uses, "./.github/actions/get-pr-diff");
+    assert.equal(steps[1].with.base_sha, "${{ github.event.pull_request.base.sha }}");
+    assert.equal(steps[1].with.head_sha, "${{ github.event.pull_request.head.sha }}");
+  }
+});
+
 function fixture(t) {
   const temp = temporaryDirectory(t);
   const repo = path.join(temp, "repo");
@@ -77,7 +94,7 @@ function fixture(t) {
   return { repo, runner, git, write, commit, diff, base };
 }
 
-test("a large generated lockfile preserves source, right-side lines and exclusion notices", t => {
+test("a large generated lockfile preserves source, right-side lines and auxiliary context", t => {
   const { repo, runner, write, commit, diff, base } = fixture(t);
   write(lockfile, JSON.stringify({ padding: "x".repeat(700_000) }));
   write("frontend/package.json", '{"name":"updated"}\n');
@@ -115,7 +132,24 @@ test("a large generated lockfile preserves source, right-side lines and exclusio
     "have NOT been inspected", "Dependency Review and dependency malware review"]) assert.ok(lined.includes(expected), expected);
   assert.match(summary, /Generated lockfile payloads excluded/);
 
-  assert.doesNotMatch(lined, /x{100}/);
+  const prior = path.join(runner, "prior.json");
+  const context = path.join(runner, "code-review-context.txt");
+  fs.writeFileSync(prior, "[]");
+  const upstream = path.join(runner, "upstream.json");
+  fs.writeFileSync(upstream, "{}");
+  const result = spawnSync(process.execPath, [path.join(github, "actions/write-review-context/write-review-context.js")], {
+    cwd: subject, encoding: "utf8", env: { ...env, CONTEXT_PATH: context, EXCLUDED_FILES: outputs.excluded_files,
+      PRIOR_REVIEWS_PATH: prior, DIFF_PATH: outputs.linediff_path, DEPENDABOT_UPDATE_TYPE: "version-update:semver-major",
+      DEPENDABOT_DEPENDENCY_NAMES: "third", UPSTREAM_EVIDENCE_PATH: upstream, PR_BODY: "" },
+  });
+  assert.equal(result.status, 0, result.stderr);
+  const contents = fs.readFileSync(context, "utf8");
+  assert.doesNotMatch(contents, /x{100}/);
+  assert.match(contents, /generated lockfile payload excluded/);
+  assert.match(contents, /--- src\/café\.js ---\ncommitted source/);
+  assert.match(contents, /\[truncated: \d+ bytes total, showed 30000 bytes\]/);
+  assert.match(contents, /exact matches for third ---\nsrc\/example\.js:3:third/);
+  assert.match(contents, /A2: new/);
 });
 
 test("lockfile-only changes disclose the empty source and dependency evidence policy", t => {

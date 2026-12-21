@@ -1,44 +1,42 @@
 "use strict";
 
 const tasks = new Map([
-  ["code", {
-    app: 4276219,
-    agent: "obi-wan",
+  ["code-review-context.txt", {
+    directory: "obi-wan/review",
     workflow: "AI Code Review",
     job: "Obi-Wan Code-nobi code review",
     reviewer: require("../../agents/obi-wan/review/scripts/reviewer"),
   }],
-  ["build", {
-    app: 4271110,
-    agent: "lint-eastwood",
+  ["build-review-context.txt", {
+    directory: "lint-eastwood/review",
     workflow: "AI Build Sheriff Review",
     job: "Lint Eastwood build sheriff review",
     reviewer: require("../../agents/lint-eastwood/review/scripts/reviewer"),
   }],
-  ["security", {
-    app: 4271112,
-    agent: "robo-cop",
+  ["security-review-context.txt", {
+    directory: "robo-cop/review",
     workflow: "AI Security Review",
     job: "RoboCop security review",
     reviewer: require("../../agents/robo-cop/review/scripts/reviewer"),
   }],
+  ["security-alerts.json", { directory: "robo-cop/triage" }],
 ]);
 
 // GitHub can report a standalone job or a reusable workflow's full check name.
 const reviewChecks = {};
 for (const { reviewer, workflow, job } of tasks.values()) {
-  reviewChecks[reviewer.name] = [job, `${workflow} / ${job}`];
+  if (reviewer) reviewChecks[reviewer.name] = [job, `${workflow} / ${job}`];
 }
 
-function taskFor(role) {
-  const task = tasks.get(role);
-  if (!task) throw new Error("Expected a PR reviewer");
+function taskFor(filename) {
+  const task = tasks.get(filename);
+  if (!task) throw new Error("Unexpected reviewer context path");
   return task;
 }
 
 function reviewerFor(name) {
   for (const { reviewer } of tasks.values()) {
-    if (reviewer.name === name) return reviewer;
+    if (reviewer && reviewer.name === name) return reviewer;
   }
   throw new Error("Unknown reviewer identity.");
 }

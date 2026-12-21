@@ -17,57 +17,21 @@ on:
       OBI_WAN_CODE_NOBI_PRIVATE_KEY:
         required: true
 
-  workflow_dispatch:
-    inputs:
-      pr:
-        description: Open pull request number in this repository
-        required: true
-        type: number
-      run:
-        description: CI run ID for this exact PR head
-        required: true
-        type: number
-      mode:
-        description: Review mode
-        type: choice
-        options: [preview, deep, reply]
-        default: preview
-      profile:
-        description: Optional isolated, offline test profile
-        type: choice
-        default: none
-        options: [none, node, python, build, lint, compose, nginx, playwright]
-      question:
-        description: For reply mode, comment-123 or inline-123
-        type: string
-      publish:
-        description: Allow deep review or reply delivery
-        type: boolean
-        default: false
-
 concurrency:
-  group: agent-hub-code-${{ github.repository_id }}-${{ github.event.pull_request.number || inputs.pr }}
+  group: agent-hub-code-review-${{ github.ref }}${{ !inputs.publish && '-preview' || '' }}
   cancel-in-progress: false
 
 permissions:
   contents: read
   pull-requests: read
-  issues: read
   checks: read
-  actions: read
   statuses: read
 
 jobs:
-  sandbox:
-    if: github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/main' && inputs.profile != 'none' && inputs.mode != 'reply'
-    permissions:
-      contents: read
-      actions: read
-      pull-requests: read
+  review:
+    if: github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name == github.repository
+    name: Obi-Wan Code-nobi code review
     runs-on: ubuntu-latest
-    timeout-minutes: 4
-    outputs:
-      result: ${{ steps.test.outputs.evidence }}
     steps:
       - name: Check out the workflow implementation
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
@@ -76,51 +40,13 @@ jobs:
           ref: ${{ job.workflow_sha }}
           persist-credentials: false
 
-      - id: target
-        uses: ./.github/actions/resolve-review
+      - name: Get pull request diff
+        id: pr-diff
+        uses: ./.github/actions/get-pr-diff
         with:
-          role: code
-          enabled: ${{ vars.AGENT_HUB_REVIEW_PUBLISHING_ENABLED }}
-          replies: ${{ vars.CODEX_REPLIES_ENABLED }}
-          options: ${{ github.event_name == 'workflow_dispatch' && toJSON(inputs) || '{}' }}
-
-      - name: Run isolated profile
-        id: test
-        env:
-          HEAD: ${{ steps.target.outputs.head }}
-          PROFILE: ${{ inputs.profile }}
-          IMAGE: ${{ vars.REVIEW_SANDBOX_IMAGE }}
-        run: node .github/scripts/review-sandbox.js
-
-  evidence:
-    needs: sandbox
-    if: >-
-      !cancelled() && (needs.sandbox.result == 'success' || needs.sandbox.result == 'skipped') &&
-      ((github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name == github.repository) || (github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/main'))
-    runs-on: ubuntu-latest
-    timeout-minutes: 5
-    outputs:
-      base: ${{ steps.target.outputs.base }}
-      head: ${{ steps.target.outputs.head }}
-      implementation: ${{ job.workflow_sha }}
-      session: ${{ steps.snapshot.outputs.session }}
-      mode: ${{ steps.target.outputs.mode }}
-      collaborate: ${{ steps.target.outputs.mode == 'standard' && inputs.publish && vars.CODEX_COLLABORATION_ENABLED == 'true' }}
-    steps:
-      - name: Check out the workflow implementation
-        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
-        with:
-          repository: ${{ job.workflow_repository }}
-          ref: ${{ job.workflow_sha }}
-          persist-credentials: false
-
-      - id: target
-        uses: ./.github/actions/resolve-review
-        with:
-          role: code
-          enabled: ${{ vars.AGENT_HUB_REVIEW_PUBLISHING_ENABLED }}
-          replies: ${{ vars.CODEX_REPLIES_ENABLED }}
-          options: ${{ github.event_name == 'workflow_dispatch' && toJSON(inputs) || '{}' }}
+          base_sha: ${{ github.event.pull_request.base.sha }}
+          head_sha: ${{ github.event.pull_request.head.sha }}
+          omit_frontend_npm_lockfile: ${{ github.event.repository.name != 'infrastructure' }}
 
       - name: Create Obi-Wan Code-nobi GitHub App token
         id: app-token
@@ -133,9 +59,17 @@ jobs:
           permission-contents: read
           permission-pull-requests: read
 
+      - name: Get prior Obi-Wan Code-nobi reviews
+        uses: ./.github/actions/get-prior-ai-reviews
+        with:
+          github_token: ${{ steps.app-token.outputs.token }}
+          app_slug: ${{ steps.app-token.outputs.app-slug }}
+          persona_name: "Obi-Wan Code-nobi"
+          output_path: ${{ runner.temp }}/code-prior-reviews.json
+
       - name: Fetch Dependabot metadata
         id: dependabot-metadata
-        if: steps.target.outputs.author == 'dependabot[bot]'
+        if: github.event.pull_request.user.login == 'dependabot[bot]'
         uses: dependabot/fetch-metadata@25dd0e34f4fe68f24cc83900b1fe3fe149efef98 # v3.1.0
         with:
           github-token: ${{ github.token }}
@@ -147,112 +81,52 @@ jobs:
           UPDATED_DEPENDENCIES_JSON: ${{ steps.dependabot-metadata.outputs.updated-dependencies-json }}
         with:
           script: |
-            require('./.github/scripts/review-session').restore(context)
             await require(process.env.GITHUB_WORKSPACE + '/agents/obi-wan/review/scripts/get-major-upgrade-evidence.js').writeUpstreamMajorUpgradeEvidence({ github, context }, process.env)
 
       - name: Collect read-only auto-merge API evidence
-        if: steps.target.outputs.truncated != 'true' && github.event.repository.name != 'infrastructure'
+        if: steps.pr-diff.outputs.truncated != 'true' && github.event.repository.name != 'infrastructure'
         uses: actions/github-script@3a2844b7e9c422d3c10d287c895573f7108da1b3 # v9.0.0
         with:
           script: |
-            require('./.github/scripts/review-session').restore(context)
             await require(process.env.GITHUB_WORKSPACE + '/agents/obi-wan/review/scripts/get-auto-merge-evidence.js')({ github, context, core }, process.env);
 
-      - name: Index verified evidence
-        id: snapshot
-        uses: actions/github-script@3a2844b7e9c422d3c10d287c895573f7108da1b3 # v9.0.0
+      - name: Write code review context
+        if: steps.pr-diff.outputs.truncated != 'true'
+        uses: ./.github/actions/write-review-context
+        with:
+          working_directory: subject
+          context_path: ${{ runner.temp }}/code-review-context.txt
+          prior_reviews_path: ${{ runner.temp }}/code-prior-reviews.json
+          diff_path: ${{ steps.pr-diff.outputs.linediff_path }}
         env:
-          ROLE: code
-          WORKFLOW_SHA: ${{ job.workflow_sha }}
-          APP_ID: ${{ vars.OBI_WAN_CODE_NOBI_APP_ID }}
-          APP_SLUG: ${{ steps.app-token.outputs.app-slug }}
-          READ_TOKEN: ${{ steps.app-token.outputs.token }}
-          REVIEW_INPUTS: ${{ toJSON(inputs) }}
-          EXCLUDED_FILES: ${{ steps.target.outputs.excluded_files }}
-          SOURCE_DIFF_BYTES: ${{ steps.target.outputs.diff_bytes }}
-          TRUNCATED: ${{ steps.target.outputs.truncated }}
-          SANDBOX: ${{ needs.sandbox.outputs.result }}
-          RESOURCES: ${{ vars.REVIEW_RESOURCES }}
-          DEPENDABOT_PR: ${{ steps.target.outputs.author == 'dependabot[bot]' }}
+          BASE_SHA: ${{ github.event.pull_request.base.sha }}
+          HEAD_SHA: ${{ github.event.pull_request.head.sha }}
+          EXCLUDED_FILES: ${{ steps.pr-diff.outputs.excluded_files }}
+          SOURCE_DIFF_BYTES: ${{ steps.pr-diff.outputs.diff_bytes }}
+          DEPENDABOT_PR: ${{ github.event.pull_request.user.login == 'dependabot[bot]' }}
           UPDATED_DEPENDENCIES_JSON: ${{ steps.dependabot-metadata.outputs.updated-dependencies-json }}
-          MAJOR: ${{ steps.dependabot-metadata.outputs.update-type == 'version-update:semver-major' }}
-        with:
-          script: |
-            require('./.github/scripts/review-session').restore(context)
-            const app = new github.constructor({ auth: process.env.READ_TOKEN })
-            await require('./.github/scripts/prepare-review').prepare({ github, context, core, app }, process.env)
-      - name: Save bounded evidence
-        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
-        with:
-          name: review-input-code-${{ github.run_attempt }}
-          path: snapshot.json
-          if-no-files-found: error
-          retention-days: 1
+          DEPENDENCY_VULNERABILITY_RESULT: ${{ inputs.dependency_vulnerability_result }}
+          DEPENDENCY_MALWARE_RESULT: ${{ inputs.dependency_malware_result }}
+          DEPENDABOT_UPDATE_TYPE: ${{ steps.dependabot-metadata.outputs.update-type }}
+          DEPENDABOT_DEPENDENCY_NAMES: ${{ steps.dependabot-metadata.outputs.dependency-names }}
+          PR_BODY: ${{ github.event.pull_request.body }}
+          UPSTREAM_EVIDENCE_PATH: ${{ runner.temp }}/upstream-major-upgrade-evidence.json
 
-  draft:
-    needs: evidence
-    if: ${{ !cancelled() && needs.evidence.result == 'success' }}
-    permissions:
-      contents: read
-      issues: read
-      actions: read
-      checks: read
-      pull-requests: read
-      id-token: write
-    uses: ./.github/workflows/agent-review.lock.yml
-    with:
-      role: code
-      base: ${{ needs.evidence.outputs.base }}
-      head: ${{ needs.evidence.outputs.head }}
-      implementation: ${{ needs.evidence.outputs.implementation }}
-    secrets:
-      OPENAI_API_KEY: ${{ secrets.OBI_WAN_OPENAI_API_KEY }}
-
-  # The shared workflow consumes intermediate answers. Only the last batch reaches the publisher.
-  handoff:
-    needs: [evidence, draft]
-    if: >-
-      !cancelled() && needs.evidence.result == 'success' && needs.draft.result == 'success' &&
-      needs.evidence.outputs.collaborate == 'true'
-    permissions:
-      contents: read
-      actions: read
-      issues: read
-      checks: read
-      pull-requests: read
-      id-token: write
-    uses: ./.github/workflows/review-handoff.yml
-    with:
-      role: code
-      session: ${{ needs.evidence.outputs.session }}
-      app: ${{ vars.OBI_WAN_CODE_NOBI_APP_ID }}
-    secrets:
-      PRIVATE_KEY: ${{ secrets.OBI_WAN_CODE_NOBI_PRIVATE_KEY }}
-      OPENAI_API_KEY: ${{ secrets.OBI_WAN_OPENAI_API_KEY }}
-
-  review:
-    name: Obi-Wan Code-nobi code review
-    needs: [evidence, draft, handoff]
-    if: always() && !cancelled()
-    runs-on: ubuntu-latest
-    timeout-minutes: 4
-    steps:
-      - name: Require complete draft and detection
-        env:
-          EVIDENCE: ${{ needs.evidence.result }}
-          DRAFT: ${{ needs.draft.result }}
-          HANDOFF: ${{ needs.handoff.result }}
-          EXPECTED: ${{ needs.evidence.outputs.collaborate == 'true' && 'success' || 'skipped' }}
-        run: test "$EVIDENCE" = success && test "$DRAFT" = success && test "$HANDOFF" = "$EXPECTED"
-      - name: Check out the workflow implementation
-        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+      - name: Call Obi-Wan Code-nobi
+        if: steps.pr-diff.outputs.truncated != 'true'
+        id: openai
+        uses: ./.github/actions/request-ai-response
         with:
-          repository: ${{ job.workflow_repository }}
-          ref: ${{ job.workflow_sha }}
-          persist-credentials: false
+          api_key: ${{ secrets.OBI_WAN_OPENAI_API_KEY }}
+          project_id: ${{ vars.OPENAI_REVIEWERS_PROJECT_ID }}
+          diff_path: ${{ runner.temp }}/code-review-context.txt
+          model: ${{ vars.AI_REVIEW_MODEL }}
+          reasoning_effort: ${{ vars.AI_REVIEW_REASONING_EFFORT }}
+          max_output_tokens: ${{ vars.AI_REVIEW_MAX_OUTPUT_TOKENS }}
+          enable_web_search: ${{ steps.dependabot-metadata.outputs.update-type == 'version-update:semver-major' }}
 
       - name: Create Obi-Wan Code-nobi publishing token
-        if: inputs.publish && needs.evidence.outputs.mode != 'preview'
+        if: inputs.publish
         id: publisher-token
         uses: actions/create-github-app-token@f418cff399f7aef4c2f0ad47e25ca7a6abbdd6fc # v3.4.0
         with:
@@ -263,16 +137,34 @@ jobs:
           permission-contents: read
           permission-pull-requests: write
 
-      - name: Finalize and deliver review
+      - name: Publish Obi-Wan Code-nobi native review
+        if: steps.pr-diff.outputs.truncated != 'true'
         uses: ./.github/actions/publish-ai-review
         with:
-          role: code
-          session: ${{ needs.evidence.outputs.session }}
-          implementation: ${{ job.workflow_sha }}
-          publish: ${{ inputs.publish && needs.evidence.outputs.mode != 'preview' }}
-          github_token: ${{ steps.publisher-token.outputs.token || github.token }}
+          publish: ${{ inputs.publish }}
+          github_token: ${{ steps.publisher-token.outputs.token || steps.app-token.outputs.token }}
           evidence_token: ${{ github.token }}
-          app_slug: ${{ steps.publisher-token.outputs.app-slug }}
-          digest: ${{ needs.handoff.outputs.digest }}
-          collaboration: ${{ needs.evidence.outputs.collaborate }}
-          replies: ${{ vars.CODEX_REPLIES_ENABLED }}
+          app_slug: ${{ steps.app-token.outputs.app-slug }}
+          review_json: ${{ steps.openai.outputs.content }}
+          persona_name: "Obi-Wan Code-nobi"
+          require_major_upgrade_brief: ${{ steps.dependabot-metadata.outputs.update-type == 'version-update:semver-major' }}
+
+      - name: Publish incomplete Obi-Wan Code-nobi review
+        if: steps.pr-diff.outputs.truncated == 'true'
+        uses: ./.github/actions/publish-ai-review
+        with:
+          publish: ${{ inputs.publish }}
+          github_token: ${{ steps.publisher-token.outputs.token || steps.app-token.outputs.token }}
+          evidence_token: ${{ github.token }}
+          app_slug: ${{ steps.app-token.outputs.app-slug }}
+          persona_name: "Obi-Wan Code-nobi"
+          require_major_upgrade_brief: "false"
+          diff_bytes: ${{ steps.pr-diff.outputs.diff_bytes }}
+          max_bytes: ${{ steps.pr-diff.outputs.max_bytes }}
+
+      - name: Fail incomplete Obi-Wan Code-nobi review
+        if: steps.pr-diff.outputs.truncated == 'true'
+        shell: bash
+        run: |
+          echo "::error::Obi-Wan Code-nobi could not review the complete pull-request diff."
+          exit 1

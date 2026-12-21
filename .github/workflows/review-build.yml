@@ -25,57 +25,21 @@ on:
       LINT_EASTWOOD_PRIVATE_KEY:
         required: true
 
-  workflow_dispatch:
-    inputs:
-      pr:
-        description: Open pull request number in this repository
-        required: true
-        type: number
-      run:
-        description: CI run ID for this exact PR head
-        required: true
-        type: number
-      mode:
-        description: Review mode
-        type: choice
-        options: [preview, deep, reply]
-        default: preview
-      profile:
-        description: Optional isolated, offline test profile
-        type: choice
-        default: none
-        options: [none, node, python, build, lint, compose, nginx, playwright]
-      question:
-        description: For reply mode, comment-123 or inline-123
-        type: string
-      publish:
-        description: Allow deep review or reply delivery
-        type: boolean
-        default: false
-
 concurrency:
-  group: agent-hub-build-${{ github.repository_id }}-${{ github.event.pull_request.number || inputs.pr }}
+  group: agent-hub-build-review-${{ github.ref }}${{ !inputs.publish && '-preview' || '' }}
   cancel-in-progress: false
 
 permissions:
   contents: read
   pull-requests: read
-  issues: read
   checks: read
-  actions: read
   statuses: read
 
 jobs:
-  sandbox:
-    if: github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/main' && inputs.profile != 'none' && inputs.mode != 'reply'
-    permissions:
-      contents: read
-      actions: read
-      pull-requests: read
+  review:
+    if: github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name == github.repository
+    name: Lint Eastwood build sheriff review
     runs-on: ubuntu-latest
-    timeout-minutes: 4
-    outputs:
-      result: ${{ steps.test.outputs.evidence }}
     steps:
       - name: Check out the workflow implementation
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
@@ -84,51 +48,13 @@ jobs:
           ref: ${{ job.workflow_sha }}
           persist-credentials: false
 
-      - id: target
-        uses: ./.github/actions/resolve-review
+      - name: Get pull request diff
+        id: pr-diff
+        uses: ./.github/actions/get-pr-diff
         with:
-          role: build
-          enabled: ${{ vars.AGENT_HUB_REVIEW_PUBLISHING_ENABLED }}
-          replies: ${{ vars.CODEX_REPLIES_ENABLED }}
-          options: ${{ github.event_name == 'workflow_dispatch' && toJSON(inputs) || '{}' }}
-
-      - name: Run isolated profile
-        id: test
-        env:
-          HEAD: ${{ steps.target.outputs.head }}
-          PROFILE: ${{ inputs.profile }}
-          IMAGE: ${{ vars.REVIEW_SANDBOX_IMAGE }}
-        run: node .github/scripts/review-sandbox.js
-
-  evidence:
-    needs: sandbox
-    if: >-
-      !cancelled() && (needs.sandbox.result == 'success' || needs.sandbox.result == 'skipped') &&
-      ((github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name == github.repository) || (github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/main'))
-    runs-on: ubuntu-latest
-    timeout-minutes: 5
-    outputs:
-      base: ${{ steps.target.outputs.base }}
-      head: ${{ steps.target.outputs.head }}
-      implementation: ${{ job.workflow_sha }}
-      session: ${{ steps.snapshot.outputs.session }}
-      mode: ${{ steps.target.outputs.mode }}
-      collaborate: ${{ steps.target.outputs.mode == 'standard' && inputs.publish && vars.CODEX_COLLABORATION_ENABLED == 'true' }}
-    steps:
-      - name: Check out the workflow implementation
-        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
-        with:
-          repository: ${{ job.workflow_repository }}
-          ref: ${{ job.workflow_sha }}
-          persist-credentials: false
-
-      - id: target
-        uses: ./.github/actions/resolve-review
-        with:
-          role: build
-          enabled: ${{ vars.AGENT_HUB_REVIEW_PUBLISHING_ENABLED }}
-          replies: ${{ vars.CODEX_REPLIES_ENABLED }}
-          options: ${{ github.event_name == 'workflow_dispatch' && toJSON(inputs) || '{}' }}
+          base_sha: ${{ github.event.pull_request.base.sha }}
+          head_sha: ${{ github.event.pull_request.head.sha }}
+          omit_frontend_npm_lockfile: ${{ github.event.repository.name != 'infrastructure' }}
 
       - name: Create Lint Eastwood GitHub App token
         id: app-token
@@ -141,96 +67,41 @@ jobs:
           permission-contents: read
           permission-pull-requests: read
 
-      - name: Index verified evidence
-        id: snapshot
-        uses: actions/github-script@3a2844b7e9c422d3c10d287c895573f7108da1b3 # v9.0.0
+      - name: Get prior Lint Eastwood reviews
+        uses: ./.github/actions/get-prior-ai-reviews
+        with:
+          github_token: ${{ steps.app-token.outputs.token }}
+          app_slug: ${{ steps.app-token.outputs.app-slug }}
+          persona_name: "Lint Eastwood"
+          output_path: ${{ runner.temp }}/build-prior-reviews.json
+
+      - name: Write build review context
+        if: steps.pr-diff.outputs.truncated != 'true'
+        uses: ./.github/actions/write-review-context
+        with:
+          context_path: ${{ runner.temp }}/build-review-context.txt
+          prior_reviews_path: ${{ runner.temp }}/build-prior-reviews.json
+          diff_path: ${{ steps.pr-diff.outputs.linediff_path }}
         env:
-          ROLE: build
-          WORKFLOW_SHA: ${{ job.workflow_sha }}
-          APP_ID: ${{ vars.LINT_EASTWOOD_APP_ID }}
-          APP_SLUG: ${{ steps.app-token.outputs.app-slug }}
-          READ_TOKEN: ${{ steps.app-token.outputs.token }}
-          REVIEW_INPUTS: ${{ toJSON(inputs) }}
-          TRUNCATED: ${{ steps.target.outputs.truncated }}
-          SANDBOX: ${{ needs.sandbox.outputs.result }}
-          RESOURCES: ${{ vars.REVIEW_RESOURCES }}
-        with:
-          script: |
-            require('./.github/scripts/review-session').restore(context)
-            const app = new github.constructor({ auth: process.env.READ_TOKEN })
-            await require('./.github/scripts/prepare-review').prepare({ github, context, core, app }, process.env)
-      - name: Save bounded evidence
-        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
-        with:
-          name: review-input-build-${{ github.run_attempt }}
-          path: snapshot.json
-          if-no-files-found: error
-          retention-days: 1
+          LINT_RESULT: ${{ inputs.lint_result || 'unknown' }}
+          TEST_RESULT: ${{ inputs.test_result || 'unknown' }}
+          LINT_EVIDENCE: ${{ inputs.lint_evidence || '{}' }}
+          TEST_EVIDENCE: ${{ inputs.test_evidence || '{}' }}
 
-  draft:
-    needs: evidence
-    if: ${{ !cancelled() && needs.evidence.result == 'success' }}
-    permissions:
-      contents: read
-      issues: read
-      actions: read
-      checks: read
-      pull-requests: read
-      id-token: write
-    uses: ./.github/workflows/agent-review.lock.yml
-    with:
-      role: build
-      base: ${{ needs.evidence.outputs.base }}
-      head: ${{ needs.evidence.outputs.head }}
-      implementation: ${{ needs.evidence.outputs.implementation }}
-    secrets:
-      OPENAI_API_KEY: ${{ secrets.LINT_EASTWOOD_OPENAI_API_KEY }}
-
-  # The shared workflow consumes intermediate answers. Only the last batch reaches the publisher.
-  handoff:
-    needs: [evidence, draft]
-    if: >-
-      !cancelled() && needs.evidence.result == 'success' && needs.draft.result == 'success' &&
-      needs.evidence.outputs.collaborate == 'true'
-    permissions:
-      contents: read
-      actions: read
-      issues: read
-      checks: read
-      pull-requests: read
-      id-token: write
-    uses: ./.github/workflows/review-handoff.yml
-    with:
-      role: build
-      session: ${{ needs.evidence.outputs.session }}
-      app: ${{ vars.LINT_EASTWOOD_APP_ID }}
-    secrets:
-      PRIVATE_KEY: ${{ secrets.LINT_EASTWOOD_PRIVATE_KEY }}
-      OPENAI_API_KEY: ${{ secrets.LINT_EASTWOOD_OPENAI_API_KEY }}
-
-  review:
-    name: Lint Eastwood build sheriff review
-    needs: [evidence, draft, handoff]
-    if: always() && !cancelled()
-    runs-on: ubuntu-latest
-    timeout-minutes: 4
-    steps:
-      - name: Require complete draft and detection
-        env:
-          EVIDENCE: ${{ needs.evidence.result }}
-          DRAFT: ${{ needs.draft.result }}
-          HANDOFF: ${{ needs.handoff.result }}
-          EXPECTED: ${{ needs.evidence.outputs.collaborate == 'true' && 'success' || 'skipped' }}
-        run: test "$EVIDENCE" = success && test "$DRAFT" = success && test "$HANDOFF" = "$EXPECTED"
-      - name: Check out the workflow implementation
-        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+      - name: Call Lint Eastwood
+        if: steps.pr-diff.outputs.truncated != 'true'
+        id: openai
+        uses: ./.github/actions/request-ai-response
         with:
-          repository: ${{ job.workflow_repository }}
-          ref: ${{ job.workflow_sha }}
-          persist-credentials: false
+          api_key: ${{ secrets.LINT_EASTWOOD_OPENAI_API_KEY }}
+          project_id: ${{ vars.OPENAI_REVIEWERS_PROJECT_ID }}
+          diff_path: ${{ runner.temp }}/build-review-context.txt
+          model: ${{ vars.AI_REVIEW_MODEL }}
+          reasoning_effort: ${{ vars.AI_REVIEW_REASONING_EFFORT }}
+          max_output_tokens: ${{ vars.AI_REVIEW_MAX_OUTPUT_TOKENS }}
 
       - name: Create Lint Eastwood publishing token
-        if: inputs.publish && needs.evidence.outputs.mode != 'preview'
+        if: inputs.publish
         id: publisher-token
         uses: actions/create-github-app-token@f418cff399f7aef4c2f0ad47e25ca7a6abbdd6fc # v3.4.0
         with:
@@ -241,16 +112,32 @@ jobs:
           permission-contents: read
           permission-pull-requests: write
 
-      - name: Finalize and deliver review
+      - name: Publish Lint Eastwood native review
+        if: steps.pr-diff.outputs.truncated != 'true'
         uses: ./.github/actions/publish-ai-review
         with:
-          role: build
-          session: ${{ needs.evidence.outputs.session }}
-          implementation: ${{ job.workflow_sha }}
-          publish: ${{ inputs.publish && needs.evidence.outputs.mode != 'preview' }}
-          github_token: ${{ steps.publisher-token.outputs.token || github.token }}
+          publish: ${{ inputs.publish }}
+          github_token: ${{ steps.publisher-token.outputs.token || steps.app-token.outputs.token }}
           evidence_token: ${{ github.token }}
-          app_slug: ${{ steps.publisher-token.outputs.app-slug }}
-          digest: ${{ needs.handoff.outputs.digest }}
-          collaboration: ${{ needs.evidence.outputs.collaborate }}
-          replies: ${{ vars.CODEX_REPLIES_ENABLED }}
+          app_slug: ${{ steps.app-token.outputs.app-slug }}
+          review_json: ${{ steps.openai.outputs.content }}
+          persona_name: "Lint Eastwood"
+
+      - name: Publish incomplete Lint Eastwood review
+        if: steps.pr-diff.outputs.truncated == 'true'
+        uses: ./.github/actions/publish-ai-review
+        with:
+          publish: ${{ inputs.publish }}
+          github_token: ${{ steps.publisher-token.outputs.token || steps.app-token.outputs.token }}
+          evidence_token: ${{ github.token }}
+          app_slug: ${{ steps.app-token.outputs.app-slug }}
+          persona_name: "Lint Eastwood"
+          diff_bytes: ${{ steps.pr-diff.outputs.diff_bytes }}
+          max_bytes: ${{ steps.pr-diff.outputs.max_bytes }}
+
+      - name: Fail incomplete Lint Eastwood review
+        if: steps.pr-diff.outputs.truncated == 'true'
+        shell: bash
+        run: |
+          echo "::error::Lint Eastwood could not review the complete pull-request diff."
+          exit 1

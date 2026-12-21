@@ -1,1 +1,3 @@
-Prefer the same cause and component together. Combine related work on the same component or manifest only when useful. Include each index exactly once. Return JSON of the form {"groups":[[1,2],[3]]} using only the supplied indices. Never supply issue text, URLs or commands.
+Group every alert below into a small number of actionable remediation issues. Do not invent alerts, package versions, or fixes. Every source ref must appear exactly once. Return this exact JSON shape:
+{"groups":[{"title":"short imperative title (120 chars max)","summary":"one concise paragraph","recommendation":"practical next step","alert_refs":["source-ref"]}]}
+Source alerts:

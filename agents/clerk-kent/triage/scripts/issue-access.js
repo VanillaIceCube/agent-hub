@@ -77,7 +77,15 @@ async function readSource(report) {
   return openIssue(issue) && matchesSource(report, issue) ? issue : null;
 }
 
+async function findComment({ github, path }, marker) {
+  for (let page = 1; ; page++) {
+    const comments = await github.rest(`${path}/comments?per_page=100&page=${page}`);
+    const match = comments.find(c => fromClerk(c) && c.body.startsWith(marker));
+    if (match || comments.length < 100) return match;
+  }
+}
+
 module.exports = {
   allowed, appSlug, clerkId, fromClerk, feedbackId, openIssue, eligible, issueDetails,
-  readIssue, readSource,
+  readIssue, readSource, findComment,
 };

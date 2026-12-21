@@ -1,6 +1,6 @@
 "use strict";
 
-const { saveEvidence } = require("../../../shared/review/scripts/evidence");
+const { saveEvidence } = require("../../../shared/review/scripts/context");
 const { apiHeaders, apiVersion, listPullFiles } = require("../../../shared/core/scripts/github");
 
 module.exports = async function getAutoMergeEvidence({ github, context, core }, env) {

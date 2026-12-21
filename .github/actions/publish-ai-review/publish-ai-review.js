@@ -1,29 +1,64 @@
 "use strict";
 
-const { verifyPull } = require("../../scripts/review-session");
-const { limits } = require("../../../agents/shared/core/scripts/policy");
 const { listPullFiles, pullRequestParams } = require("../../../agents/shared/core/scripts/github");
 const { reviewBotLogin } = require("../../../agents/shared/review/scripts/discussion");
 const { reconcile } = require("../../../agents/shared/review/scripts/threads");
 const { probeReadEvidence } = require("../../../agents/shared/review/scripts/checks");
-const { reviewerFor, reviewChecks, taskFor } = require("../../scripts/reviewers");
+const { reviewerFor, reviewChecks } = require("../../scripts/reviewers");
 const {
-  parseReview, prepareReview,
+  parseReview, prepareReview, incompleteReview, unavailableReviewMarker, unavailableReviewBody,
   reviewDeliveryPattern, reviewStateForEvent,
 } = require("../../../agents/shared/review/scripts/verdict");
 
-async function deliver({ github, context, core }, env) {
-  const { role, target, reviewer, major, codeql, mode, started } = JSON.parse(env.SESSION);
-  if (!env.EVIDENCE_TOKEN) throw new Error("Missing independent evidence token");
-  const deadline = started + limits.reviewMs;
-  context.payload.pull_request = await verifyPull(github, context, target, deadline);
-  const readGithub = new github.constructor({ auth: env.EVIDENCE_TOKEN, baseUrl: env.GITHUB_API_URL });
-  await publishAiReview({
-    github, readGithub, context, core, deadline, raw: env.REVIEW_BODY,
-    publish: env.PUBLISH === "true" && mode !== "preview",
-    personaName: taskFor(role).reviewer.name, appSlug: reviewer.login.replace(/\[bot\]$/, ""),
-    codeqlApprovalEligible: codeql === true, requireMajorUpgradeBrief: major === true,
-  });
+async function publishUnavailableReview({
+  github,
+  context,
+  core,
+  reviewer,
+  reason,
+  publish,
+}) {
+  if (!publish) {
+    core.setFailed(reason);
+    return;
+  }
+  const { owner, repo, pull_number } = pullRequestParams(context);
+  const pull = context.payload.pull_request;
+  const personaName = reviewer.name;
+  const marker = unavailableReviewMarker(
+    personaName,
+    pull.head?.sha || context.sha || "unknown",
+    repo,
+  );
+
+  try {
+    const priorReviews = await github.paginate(github.rest.pulls.listReviews, {
+      owner,
+      repo,
+      pull_number,
+      per_page: 100,
+    });
+    if (!priorReviews.some((review) => review.body?.includes(marker))) {
+      await github.rest.pulls.createReview({
+        owner,
+        repo,
+        pull_number,
+        commit_id: pull.head?.sha,
+        event: "COMMENT",
+        body: unavailableReviewBody(reviewer, marker),
+      });
+    } else {
+      core.warning(
+        `${personaName} already posted an unavailable notice for this commit.`,
+      );
+    }
+  } catch (error) {
+    core.warning(
+      `${personaName} could not publish its unavailable notice: ${error.message}`,
+    );
+  }
+
+  core.setFailed(reason);
 }
 
 async function publishAiReview({
@@ -32,19 +67,25 @@ async function publishAiReview({
   core,
   raw,
   personaName,
+  diffBytes,
+  maxBytes,
   codeqlApprovalEligible,
   requireMajorUpgradeBrief = false,
   appSlug,
   readGithub,
-  deadline,
   publish = false,
   runAttempt = Number(process.env.GITHUB_RUN_ATTEMPT ?? 1),
 }) {
   const reviewer = reviewerFor(personaName);
   if (readGithub) await probeReadEvidence({ readGithub, context, core });
-  const review = parseReview(raw, reviewer, { codeqlApprovalEligible, requireMajorUpgradeBrief });
-  if (review.unavailable || review.blocked) {
-    core.setFailed(review.unavailable || review.blocked);
+  const review = diffBytes || maxBytes
+    ? incompleteReview(reviewer, diffBytes, maxBytes)
+    : parseReview(raw, reviewer, { codeqlApprovalEligible, requireMajorUpgradeBrief });
+  if (review.unavailable) {
+    return publishUnavailableReview({ github, context, core, reviewer, publish, reason: review.unavailable });
+  }
+  if (review.blocked) {
+    core.setFailed(review.blocked);
     return;
   }
   const { parsed } = review;
@@ -52,13 +93,21 @@ async function publishAiReview({
   const { owner, repo, pull_number } = pullRequestParams(context);
   const files = await listPullFiles(github, context);
 
-  const botLogin = reviewBotLogin(appSlug);
-  if (event === "APPROVE" && context.payload.pull_request.user?.login === botLogin) {
+  let botLogin;
+  try {
+    botLogin = await reviewBotLogin(github, appSlug);
+  } catch (error) {
+    core.warning(
+      `Could not resolve authenticated GitHub App slug: ${error.message}`,
+    );
+  }
+
+  if (event === "APPROVE" && botLogin && context.payload.pull_request.user?.login === botLogin) {
     core.setFailed(`${personaName} cannot approve its own pull request.`);
     return;
   }
 
-  const isOwnReviewItem = item => item.user?.login === botLogin;
+  const isOwnReviewItem = (item) => Boolean(botLogin) && item.user?.login === botLogin;
 
   const reviewParams = { owner, repo, pull_number, per_page: 100 };
   const priorReviews = await github.paginate(github.rest.pulls.listReviews, reviewParams);
@@ -72,10 +121,8 @@ async function publishAiReview({
   if (malformed) core.warning(`${malformed} malformed ${personaName} inline comment(s) were omitted.`);
 
   const { data: currentPull } = await github.rest.pulls.get({ owner, repo, pull_number });
-  if (!(Date.now() < deadline)) throw new Error("Review deadline passed");
-  if (currentPull.state !== "open" || currentPull.head.sha !== context.payload.pull_request.head.sha ||
-      currentPull.base.sha !== context.payload.pull_request.base.sha) {
-    core.setFailed("PR closed or the base or head changed. Rerun on the current revision.");
+  if (currentPull.head.sha !== context.payload.pull_request.head.sha) {
+    core.setFailed("PR head changed; rerun review on the current revision.");
     return;
   }
   if (publish) {
@@ -91,21 +138,14 @@ async function publishAiReview({
       const marker = review.body?.match(reviewDeliveryPattern);
       if (!marker || marker[1] !== runId || marker[2] !== head) continue;
 
-      const publishedAttempt = Number(marker[3]);
+      // Reviews published before attempt tracking use the original delivery key.
+      const publishedAttempt = Number(marker[3] ?? 1);
       if (publishedAttempt > runAttempt) {
         core.setFailed("A newer attempt already published a verdict for this head.");
         return;
       }
       if (publishedAttempt === runAttempt) previous ??= review;
     }
-    // A fresh workflow run can follow a lost acknowledgement. Do not repeat an
-    // identical verdict or a clean approval just because the wording changed.
-    const latest = ownPriorReviews.filter(item => item.commit_id === head &&
-      reviewDeliveryPattern.test(item.body || "")).at(-1);
-    if (!previous && latest?.state === reviewStateForEvent(event) && !comments.length &&
-        (latest.body.replace(reviewDeliveryPattern, "").trim() === body.trim() ||
-          (event === "APPROVE" && !review.details))) previous = latest;
-
     // Reconciliation can be retried after the native review write succeeds.
     if (!previous) {
       const delivery = `<!-- agent-hub-run:${runId}:${head}:${runAttempt} -->`;
@@ -131,4 +171,4 @@ async function publishAiReview({
   }
 }
 
-module.exports = { deliver, publishAiReview };
+module.exports = { publishAiReview };

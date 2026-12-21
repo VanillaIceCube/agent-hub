@@ -1,0 +1,25 @@
+name: Write review context
+description: Combine reviewer evidence, prior discussion and the numbered PR diff.
+inputs:
+  context_path:
+    description: Destination whose filename identifies the reviewer.
+    required: true
+  prior_reviews_path:
+    description: Prior discussion for this reviewer.
+    required: true
+  diff_path:
+    description: Line-numbered diff for the exact PR head.
+    required: true
+  working_directory:
+    description: The code reviewer reads Git objects in the bare subject repository.
+    default: "."
+runs:
+  using: composite
+  steps:
+    - shell: bash
+      working-directory: ${{ inputs.working_directory }}
+      env:
+        CONTEXT_PATH: ${{ inputs.context_path }}
+        PRIOR_REVIEWS_PATH: ${{ inputs.prior_reviews_path }}
+        DIFF_PATH: ${{ inputs.diff_path }}
+      run: node "$GITHUB_ACTION_PATH/write-review-context.js"
