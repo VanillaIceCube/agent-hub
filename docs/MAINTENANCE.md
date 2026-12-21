@@ -14,7 +14,7 @@ Flag shared changes in the owning repository and identify affected callers befor
 
 The three PR review workflows and both triage workflows accept `workflow_call`. [Agent roster and workflow files](AGENT_ROSTER.md)
 
-A PR reviewer uses the caller’s repository, PR number and exact head SHA. Callers follow AgentHub’s `main`. Each run loads its code and prompts from the commit GitHub selected for the workflow. The reviewer reads PR source from Git objects in the bare repository at `subject/`. Keep each persona’s GitHub App and OpenAI credentials in the caller, together with its model, reasoning and token settings.
+A PR reviewer uses the caller’s repository, PR number and exact head SHA. Callers follow AgentHub’s `main`. Each run loads its code and prompts from the commit GitHub selected for the workflow. The reviewer reads PR source from Git objects in the bare repository at `subject/`. Keep each persona’s GitHub App and OpenAI credentials in the caller. The shared Codex action selects the model and effort.
 
 ### Alert tickets and recovery
 
@@ -33,9 +33,11 @@ After a partial failure, rerun the same feed. Local reconciliation saves the lif
 
 ### Preview and cutover
 
-Call the workflow on `main` with the existing reviewer inputs and named secrets. The optional boolean `publish` defaults to `false`. A review preview uses the read-only App token, writes its proposed verdict and inline comments to the run summary, and fails on a blocking or unusable result. Alert previews validate the configured parent issue when a ticket needs one and report how many issues they would create, update or close. An online preview still uses the caller’s inference budget.
+Land caller permission changes before the updated reusable workflows. Every caller grants `actions: read` to all three reviewers and passes the lint and test results directly. The shared reader fetches the job logs. Verify the three exact required check names on a new PR head. [Evidence and configuration](SETUP.md#codex-reviews)
 
-Compare previews on the same PR head. All JudeVerse repositories use the repository Actions variable `AGENT_HUB_REVIEW_PUBLISHING_ENABLED`. Set it to `true` to publish native PR reviews after verifying the preview. Clear it to return that repository to preview. Keep the caller’s job names, dependencies and fork exclusions. Publication uses a separate token for each repository and persona. A retry can finish reconciliation after a successful review write. Revert a shared behavior change in AgentHub to roll it back for all callers. [Migration and rollback criteria](https://github.com/VanillaIceCube/agent-hub/issues/8)
+Call the workflow on `main` with the existing reviewer inputs and named secrets. The optional boolean `publish` defaults to `false`. A review preview uses the read-only workflow token, writes its proposed verdict and inline comments to the run summary, and fails on a blocking or unusable result. Alert previews validate the configured parent issue when a ticket needs one and report how many issues they would create, update or close. An online preview still uses the caller’s inference budget.
+
+Compare previews on the same PR head. All JudeVerse repositories use the repository Actions variable `AGENT_HUB_REVIEW_PUBLISHING_ENABLED`. Set it to `true` to publish native PR reviews after verifying the preview. Clear it to return that repository to preview. Keep the caller’s job names, dependencies and fork exclusions. Publication uses a separate token for each repository and persona. Rerunning a live review can post a fresh verdict. Earlier conversations are excluded. Revert a shared behavior change in AgentHub to roll it back for all callers. [Migration and rollback criteria](https://github.com/VanillaIceCube/agent-hub/issues/8)
 
 Set `AGENT_HUB_SECURITY_TRIAGE_ENABLED=true` in each caller that should process alerts. AgentHub’s three alert callers pass the feed name to the same triage workflow and use its RoboCop identity. [Scheduled runs](WORKFLOWS.md#-scheduled-runs) · [Caller credentials](SETUP.md#repository-settings)
 
@@ -49,27 +51,21 @@ Run [RoboCop’s triage tests](../agents/robo-cop/tests/triage/) for alert group
 
 | Action | What it does |
 | --- | --- |
-| [get-pr-diff](../.github/actions/get-pr-diff/action.yml) | Fetches the exact PR base and head without creating a worktree, numbers added lines for review and reports whether the complete source diff fits the budget. |
-| [get-prior-ai-reviews](../.github/actions/get-prior-ai-reviews/action.yml) | Verifies the reviewer's bot identity and collects bounded, attributed PR discussion for that reviewer. |
-| [write-review-context](../.github/actions/write-review-context/action.yml) | Combines evidence, prior discussion and the numbered diff for one reviewer. |
-| [request-ai-response](../.github/actions/request-ai-response/action.yml) | Validates the model, effort and token limit, calls the Responses API and records aggregate usage. |
-| [publish-ai-review](../.github/actions/publish-ai-review/action.yml) | Publishes the reviewer’s verdict on the current PR head and reconciles eligible threads owned by that reviewer. |
+| [run-codex-review](../.github/actions/run-codex-review/action.yml) | Assemble the tool configuration and evidence files, then run one read-only Codex session. |
+| [publish-ai-review](../.github/actions/publish-ai-review/action.yml) | Check revisions, verdict, eligibility and added lines. Write a summary and optionally post a native review. |
+| [request-ai-response](../.github/actions/request-ai-response/action.yml) | Handle security alert grouping for RoboCop. |
 | [triage-issues](../.github/actions/triage-issues/action.yml) | Routes issue events and gives Clerk Kent scoped access for one issue. |
 | [track-security-alerts](../.github/actions/track-security-alerts/action.yml) | Validates the native issue schema, fetches one feed, groups open findings and reconciles the tracking issues. |
 
 ## 🔐 Reviewer contract
 
-Each persona has its own GitHub App and OpenAI credentials. A read-only App token collects evidence. The publishing step mints a separate App token when the caller enables publication. The workflow token reads evidence about checks, statuses and branch rules. PR text, prior discussion and scanner output are untrusted inputs. Forks receive the independent gates. The three review workflows have credentials only on eligible same-repository PRs. [Credential setup](#-reviewers-and-alert-triage)
+The investigation uses the caller’s read token and one model key. Its GitHub App private key is supplied only to the separate live publishing job. Each role runs independently.
 
 RoboCop accepts calls to reusable workflows on `main` in VanillaIceCube/infrastructure and VanillaIceCube/agent-hub with their designated credentials. It reviews changes to the workflow implementation, permissions and secret use. Third-party references require a full commit SHA.
 
-**Review checks.** The [registry](../.github/scripts/reviewers.js) supplies the job names that [thread reconciliation](../agents/shared/review/scripts/checks.js) uses to check independent results before resolving a finding. Infrastructure’s [required checks](https://github.com/VanillaIceCube/infrastructure/blob/main/.github/config/required-checks.json) govern merge eligibility. When renaming a job, check both the workflow and its callers.
+**Review checks.** The [shared action](../.github/actions/run-codex-review/action.yml) prepares the current head, base, run and attempt. Only RoboCop can inspect security reports. Lint Eastwood requires successful lint and test gates for approval. Major Dependabot upgrades require a sourced recommendation from Obi-Wan. The [review schema](../agents/shared/review/prompts/review.schema.json) accepts `APPROVE`, `REQUEST_CHANGES` and `INCOMPLETE`. Only a verified approval passes. Findings must point to added lines. There are no replies, prior-review lookups or thread updates.
 
-**Inputs and budgets.** All three reviewers accept a complete source diff up to 2,000,000 bytes. For a larger diff, the workflow skips inference and passes `diff_bytes` and `max_bytes` to the publisher in place of `review_json`. The publisher verifies the size, uses the selected reviewer’s incomplete-review comment and leaves the workflow’s failure step in force. Infrastructure includes all lockfiles. The prior-discussion collector limits pages, entries and UTF-8 bytes and identifies truncated or unavailable history. The code-review context also bounds changed-file content.
-
-**PR reviews and alert grouping.** The defaults are `gpt-6-luna`, medium effort and 16,000 output tokens. Each caller passes its repository’s optional `AI_REVIEW_*` overrides. The shared request action applies the defaults for reviewers and alert triage and records the effective settings with each request. The [request policy](../agents/shared/review/scripts/request.js) rejects unsupported values before a request. Each call records aggregate usage and latency. Web search is available to the code reviewer only for Dependabot major-upgrade evidence.
-
-**Verdicts and threads.** `REQUEST_CHANGES` fails the check even when the same finding appeared earlier. Valid `APPROVE` and `COMMENT` results pass. Missing credentials, malformed output, incomplete major-upgrade evidence or an outdated head prevent an approval. To resolve one of its own threads, the [reviewer](../agents/shared/review/scripts/threads.js) verifies the current head, original author, complete conversation, exact source replacement, approval and successful [independent checks](../agents/shared/review/scripts/checks.js). Threads with another participant or insufficient evidence stay open. It checks the result after mutation and handles head changes without treating stale feedback as resolved. Writers for the same persona and PR are serialized.
+**Budget.** Each PR investigation uses the pinned Codex Action with medium effort. The [Responses API settings](../agents/shared/review/scripts/request.js) govern alert grouping independently.
 
 **Shared ticket handling.** Clerk Kent and RoboCop read back the planning values they write and confirm a new parent on the child. They check sister links on both issues across all pages before and after a write. Clerk Kent checks dependencies in both directions.
 
@@ -79,7 +75,7 @@ GitHub can advance a Backlog issue to Todo when assigning a person. Clerk Kent s
 
 **Alert tracking.** The [alert action](../.github/actions/track-security-alerts/action.yml) reads feeds with RoboCop’s read-only token and uses a separate write token to reconcile issues when publication is enabled. It accounts for every source alert before closing superseded issues. Empty feeds still reconcile existing tickets. [Alert tickets and recovery](#alert-tickets-and-recovery)
 
-The request action accepts four files directly under `RUNNER_TEMP`, named `code-review-context.txt`, `build-review-context.txt`, `security-review-context.txt`, and `security-alerts.json`. Each must be a regular file with a single hard link. The action rejects symbolic links.
+The alert request action accepts only `security-alerts.json` directly under `RUNNER_TEMP`. It must be a regular file with a single hard link.
 
 ### CodeQL evidence
 
@@ -89,4 +85,4 @@ For an expected PR skip, RoboCop verifies that language’s baseline. For the st
 
 The [collector](../agents/robo-cop/review/scripts/get-security-evidence.js) checks the active workflow’s five most recent default-branch runs and the 100 newest CodeQL analyses. It skips only confirmed reconciliation-only dispatches. The latest scan and applicable analyzer jobs must succeed. The [evaluator](../agents/robo-cop/review/scripts/evaluate-codeql-results.js) matches each upload to the branch, workflow job, language category, environment, scan commit and job time window. It allows 48 hours for the daily schedule and runner delays. A later change to the branch tip does not by itself invalidate a scheduled scan.
 
-If coverage is missing, stale, failed or ambiguous, inspect the reported run and the language’s analysis before retrying. The publisher rejects a RoboCop approval when `approval_eligible` is missing or false. A `COMMENT` can pass Required CI while Dependabot Policy still requires all three native approvals on the exact PR head. After a reviewer change reaches `main`, verify both checks on a fresh authorized Dependabot run. An old run can retain its original reviewer revision.
+If coverage is missing, stale, failed or ambiguous, inspect the reported run and the language’s analysis before retrying. The publisher rejects a RoboCop approval when `approval_eligible` is missing or false. Dependabot Policy requires all three native approvals on the exact PR head. After a reviewer change reaches `main`, verify both checks on a fresh authorized Dependabot run. An old run can retain its original reviewer revision.

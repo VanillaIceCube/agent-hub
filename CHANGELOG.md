@@ -4,9 +4,9 @@ All notable changes to this project are documented in this file.
 
 ## 2026-12-21
 
-### Added
+### Changed
 
-- Maintainers can preview one or all three Codex reviewers on a specific JudeVerse PR revision. They can inspect Git history, CI evidence, retained reports and public documentation, and optionally run isolated tests. Findings appear in the Actions summary. PRs and required checks stay unchanged.
+- CI runs three independent Codex reviews. Each reviewer can inspect JudeVerse source and CI artifacts. A separate job verifies the verdict and publishes only when enabled. Reviews skip PR discussions and leave existing threads alone.
 
 ## 2026-12-18
 

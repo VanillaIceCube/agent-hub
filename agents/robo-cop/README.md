@@ -4,7 +4,7 @@ RoboCop reviews security evidence on pull requests and maintains GitHub issues f
 
 ## Security review
 
-The [review workflow](../../.github/workflows/review-security.yml) collects [scan results](review/scripts/get-security-evidence.js) for the current head. The [review prompts](review/prompts/) guide the assessment. The [CodeQL evaluator](review/scripts/evaluate-codeql-results.js) checks analyzer coverage and any required default-branch baseline. The [reviewer](review/scripts/reviewer.js) blocks approval when it cannot verify coverage.
+The [review workflow](../../.github/workflows/review-security.yml) collects [scan results](review/scripts/get-security-evidence.js) for the current head. The [review prompts](review/prompts/) guide the assessment. The [CodeQL evaluator](review/scripts/evaluate-codeql-results.js) checks analyzer coverage and any required default-branch baseline. The [shared publisher](../../.github/actions/publish-ai-review/) blocks approval when it cannot verify coverage.
 
 ## Alert triage
 
