@@ -23,6 +23,8 @@ test("repository variables resolve in the ticket workflow and validated settings
   }
   const fetchStep = manifest.runs.steps.find(step => step.id === "alerts");
   const workflow = load(".github/workflows/triage-security.yml");
+  assert.equal(workflow.name, "Triage · Security · RoboCop");
+  assert.equal(workflow.jobs.aggregate.name, "Triage · Security · RoboCop");
   const call = workflow.jobs.aggregate.steps.find(step => step.uses === "./.github/actions/track-security-alerts");
   assert.equal(call.with.feed, "${{ inputs.feed }}");
   assert.equal(call.with["robocop-token"], "${{ steps.codeql-token.outputs.token || steps.dependabot-token.outputs.token }}");

@@ -9,6 +9,7 @@ const YAML = require("yaml");
 const workflow = YAML.parse(fs.readFileSync(path.join(__dirname, "../../workflows/ci-orchestrator.yml"), "utf8"));
 
 test("Required CI waits for all gates and restricts reviewer credentials to same-repo PRs", () => {
+  assert.equal(workflow.name, "CI · Orchestrator");
   const { jobs } = workflow;
   const gates = ["lint", "codeql", "secrets", "dependencies", "dependency-malware"];
   assert.equal(jobs.result.name, "Required CI");
@@ -18,8 +19,48 @@ test("Required CI waits for all gates and restricts reviewer credentials to same
   assert.deepEqual([...jobs.result.needs].sort(), [...gates, ...reviewers].sort());
   for (const id of reviewers) {
     const job = jobs[id];
+    assert.equal(job.permissions.actions, "read");
+    assert.equal(job.permissions["security-events"], id === "security-review" ? "read" : undefined);
     assert.ok(job.if.includes("github.event.pull_request.head.repo.full_name == github.repository"));
     assert.equal(job.with.publish, "${{ vars.AGENT_HUB_REVIEW_PUBLISHING_ENABLED == 'true' }}");
     assert.equal(Object.keys(job.secrets).filter(key => key.endsWith("_OPENAI_API_KEY")).length, 1);
+  }
+});
+
+test("all reviewers keep separate credentials and run trusted code before and after Codex", () => {
+  for (const kind of ["code", "build", "security"]) {
+    const caller = workflow.jobs[kind + "-review"];
+    assert.equal(caller.with.lint_evidence, undefined);
+    assert.equal(caller.with.test_evidence, undefined);
+    assert.equal(caller.uses, "VanillaIceCube/agent-hub/.github/workflows/review-" + kind + ".yml@main");
+    const flow = YAML.parse(fs.readFileSync(path.join(__dirname, "../../workflows/review-" + kind + ".yml"), "utf8"));
+    assert.deepEqual(Object.keys(flow.on), ["workflow_call"]);
+    assert.equal(flow.on.workflow_call.inputs.publish.default, false);
+    const { investigate, review } = flow.jobs;
+    for (const [key, permission] of Object.entries(flow.permissions)) {
+      assert.equal(permission, "read");
+      assert.equal(caller.permissions[key], permission);
+    }
+    for (const job of [investigate, review]) {
+      assert.match(job.if, /github.event.pull_request.head.repo.full_name == github.repository/);
+      const checkout = job.steps.find(step => step.uses?.startsWith("actions/checkout@"));
+      assert.equal(checkout.with.repository, "${{ job.workflow_repository }}");
+      assert.equal(checkout.with.ref, "${{ job.workflow_sha }}");
+      assert.equal(checkout.with["persist-credentials"], false);
+    }
+    assert.equal(investigate.steps.at(-1).uses, "./.github/actions/run-codex-review");
+    assert.equal(investigate.steps.at(-1).with.gates, "${{ toJSON(inputs) }}");
+    assert.match(investigate.steps.at(-1).with.sandbox, /== 'true'.*base.ref == 'main'/);
+    assert.doesNotMatch(JSON.stringify(investigate), /PRIVATE_KEY|prior-ai|write-review-context/);
+    assert.equal(review.needs, "investigate");
+    assert.equal(review.steps[0].run, "exit 1");
+    assert.match(review.steps[0].if, /result != 'success'/);
+    assert.deepEqual(review.permissions, { contents: "read", "pull-requests": "read" });
+    const publish = review.steps.at(-1);
+    assert.equal(publish.uses, "./.github/actions/publish-ai-review");
+    assert.equal(publish.with.eligible, "${{ needs.investigate.outputs.eligible }}");
+    assert.equal(publish.with.review, "${{ needs.investigate.outputs.review }}");
+    assert.equal(publish.with.publish, "${{ inputs.publish }}");
+    assert.doesNotMatch(JSON.stringify(review), /OPENAI_API_KEY/);
   }
 });

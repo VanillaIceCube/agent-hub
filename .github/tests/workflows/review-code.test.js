@@ -5,31 +5,34 @@ const fs = require("node:fs");
 const path = require("node:path");
 const test = require("node:test");
 const YAML = require("yaml");
+
+test("obi-wan uses the shared investigation and publishes under its own identity", () => {
+  const flow = YAML.parse(fs.readFileSync(path.join(__dirname, "../../workflows/review-code.yml"), "utf8"));
+  const { investigate, review } = flow.jobs;
+  assert.equal(flow.name, "Review · Code · Obi-Wan");
+  assert.equal(investigate.name, "Investigate with Obi-Wan Code-nobi");
+  const run = investigate.steps.at(-1);
+  const deliver = review.steps.at(-1);
+  assert.equal(run.with.reviewer, "obi-wan");
+  assert.equal(deliver.with.reviewer, run.with.reviewer);
+  assert.equal(run.with.model_key, "${{ secrets.OBI_WAN_OPENAI_API_KEY }}");
+  assert.equal(deliver.with.app_id, "${{ vars.OBI_WAN_CODE_NOBI_APP_ID }}");
+  assert.equal(deliver.with.private_key, "${{ inputs.publish && secrets.OBI_WAN_CODE_NOBI_PRIVATE_KEY || '' }}");
+  assert.equal(flow.permissions["security-events"], undefined);
+  assert.equal(review.name, "Obi-Wan Code-nobi code review");
+});
+
 const { temporaryDirectory } = require("../../../agents/shared/tests/fixtures/temporary-directory");
 const { writeUpstreamMajorUpgradeEvidence } = require("../../../agents/obi-wan/review/scripts/get-major-upgrade-evidence");
-
-test("code review uses the existing diff scope, Dependabot metadata and caller scan results", () => {
-  const workflow = YAML.parse(fs.readFileSync(path.join(__dirname, "../../workflows/review-code.yml"), "utf8"));
-  const { steps } = workflow.jobs.review;
-  const { env } = steps.find(step => step.name === "Write code review context");
-  assert.equal(env.DEPENDABOT_PR, "${{ github.event.pull_request.user.login == 'dependabot[bot]' }}");
-  assert.equal(env.SOURCE_DIFF_BYTES, "${{ steps.pr-diff.outputs.diff_bytes }}");
-  assert.equal(env.EXCLUDED_FILES, "${{ steps.pr-diff.outputs.excluded_files }}");
-  assert.equal(env.UPDATED_DEPENDENCIES_JSON, "${{ steps.dependabot-metadata.outputs.updated-dependencies-json }}");
-  assert.equal(env.DEPENDENCY_VULNERABILITY_RESULT, "${{ inputs.dependency_vulnerability_result }}");
-  assert.equal(env.DEPENDENCY_MALWARE_RESULT, "${{ inputs.dependency_malware_result }}");
-});
 
 test("passes evaluated per-dependency metadata intact through the workflow collector", async (t) => {
   const root = temporaryDirectory(t);
   const workflow = YAML.parse(fs.readFileSync(path.join(__dirname, "../../workflows/review-code.yml"), "utf8"));
-  const { steps } = workflow.jobs.review;
-  const collector = steps.find(step => step.name === "Get major-upgrade evidence");
-  const request = steps.find(step => step.id === "openai");
-  assert.match(collector.with.script, /get-major-upgrade-evidence\.js/);
-  assert.equal(collector.if, "steps.dependabot-metadata.outputs.update-type == 'version-update:semver-major'");
-  assert.equal(request.with.enable_web_search, "${{ " + collector.if + " }}");
-  assert.equal(collector.env.UPDATED_DEPENDENCIES_JSON, "${{ steps.dependabot-metadata.outputs.updated-dependencies-json }}");
+  const { steps } = workflow.jobs.investigate;
+  const metadataStep = steps.find(step => step.id === "dependabot-metadata");
+  assert.equal(metadataStep.if, "github.event.pull_request.user.login == 'dependabot[bot]'");
+  assert.match(steps.at(-1).with.upgrade, /version-update:semver-major.*updated-dependencies-json/);
+  assert.equal(workflow.jobs.review.steps.at(-1).with.major, "${{ needs.investigate.outputs.major }}");
   // Captured from the pinned v3.1.0 dist/index.js with a mocked GitHub
   // listCommits response for a signed two-dependency Actions update.
   const metadata = fs.readFileSync(path.join(__dirname, "../fixtures/dependabot-grouped-updates.json"), "utf8");

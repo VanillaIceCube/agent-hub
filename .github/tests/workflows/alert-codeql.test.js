@@ -29,12 +29,12 @@ test("the daily codeql run sends only its own feed and RoboCop credentials to tr
 test("the baseline scan uses Infrastructure and runs independently of issue publication", () => {
   const { scan, aggregate } = workflow.jobs;
   assert.equal(aggregate.needs, undefined);
-  assert.equal(scan.uses, "VanillaIceCube/infrastructure/.github/workflows/alert-codeql.yml@main");
+  assert.equal(scan.uses, "VanillaIceCube/infrastructure/.github/workflows/gate-codeql.yml@main");
   assert.equal(scan.permissions["security-events"], "write");
   assert.deepEqual(workflow.on.push, { branches: ["main"] });
   assert.equal(scan.if, "github.event_name == 'push' || github.event_name == 'schedule' || inputs.scan_only");
   const ci = YAML.parse(fs.readFileSync(path.join(__dirname, "../../workflows/ci-orchestrator.yml"), "utf8"));
-  assert.deepEqual(scan.with, { scan_only: true, languages_in_tree: true });
+  assert.deepEqual(scan.with, { languages_in_tree: true });
   assert.equal(scan.uses, ci.jobs.codeql.uses);
   assert.deepEqual(scan.with, ci.jobs.codeql.with);
 });
