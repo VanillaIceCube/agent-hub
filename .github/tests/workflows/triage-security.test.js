@@ -55,7 +55,7 @@ test("ticket previews and publication use separate repository-scoped tokens", ()
   assert.match(worker.jobs.intake.if, /schedule/);
   assert.match(worker.jobs.intake.if, /workflow_dispatch/);
   const tokens = job.steps.filter(step => step.uses?.startsWith("actions/create-github-app-token@"));
-  assert.equal(tokens.length, 5);
+  assert.equal(tokens.length, 4);
   for (const token of tokens) {
     assert.equal(token.with.owner, "${{ github.repository_owner }}");
     if (!token.id.startsWith("sister-")) {
@@ -67,12 +67,15 @@ test("ticket previews and publication use separate repository-scoped tokens", ()
   function scopes(token) {
     return Object.fromEntries(Object.entries(token.with).filter(([name]) => name.startsWith("permission-")));
   }
-  const codeql = tokens.find(step => step.id === "codeql-token");
-  assert.equal(codeql.if, "inputs.feed == 'codeql'");
-  assert.deepEqual(scopes(codeql), { "permission-issues": "read", "permission-security-events": "read" });
-  const dependabot = tokens.find(step => step.id === "dependabot-token");
-  assert.equal(dependabot.if, "inputs.feed == 'vulnerability' || inputs.feed == 'malware'");
-  assert.deepEqual(scopes(dependabot), { "permission-issues": "read", "permission-vulnerability-alerts": "read" });
+  for (const phase of [worker.jobs.intake, job]) {
+    const feed = phase.steps.find(step => step.id === "feed-reader");
+    assert.equal(feed.with.repositories, "${{ github.event.repository.name }}");
+    assert.deepEqual(scopes(feed), {
+      "permission-issues": "read",
+      "permission-security-events": "${{ inputs.feed == 'codeql' && 'read' || '' }}",
+      "permission-vulnerability-alerts": "${{ inputs.feed != 'codeql' && 'read' || '' }}",
+    });
+  }
   const writer = tokens.find(step => step.id === "publisher-token");
   assert.equal(writer.if, "inputs.publish");
   assert.deepEqual(scopes(writer), { "permission-issues": "write" });

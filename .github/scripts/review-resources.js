@@ -5,7 +5,7 @@ const { createHash } = require("node:crypto");
 const fs = require("node:fs");
 const path = require("node:path");
 const { clip } = require("../../agents/shared/core/scripts/text");
-const { owner } = require("../../agents/shared/core/scripts/judeverse");
+const { owner, repositoryIds } = require("../../agents/shared/core/scripts/judeverse");
 
 const publicHosts = new Set(["registry.npmjs.org", "pypi.org", "docs.github.com", "developers.openai.com",
   "nodejs.org", "docs.djangoproject.com", "react.dev", "developer.mozilla.org", "api.github.com", "context7.com"]);
@@ -76,22 +76,24 @@ async function reference(grant) {
 }
 
 async function collectSupplement(opts) {
-  const { github, snapshot, ids, role, env, context } = opts;
+  const { github, snapshot, role, env, context } = opts;
   const resources = {};
   const grants = JSON.parse(env.RESOURCES || "[]");
   if (!Array.isArray(grants) || grants.length > 10) throw new Error("Invalid resource policy");
   for (const g of grants) {
-    if (!g.roles.includes(role) || !/^[a-z0-9-]{1,50}$/.test(g.key)) continue;
+    if (!Array.isArray(g?.roles) || !g.roles.includes(role)) continue;
+    if (typeof g.key !== "string" || !/^[a-z0-9-]{1,50}$/.test(g.key)) continue;
     const key = g.kind + "/" + g.key;
+    if (Object.hasOwn(resources, key)) throw new Error("Duplicate resource grant " + key);
     try {
       if (g.kind === "reference") resources[key] = await reference(g);
       else if (g.kind === "artifact") resources[key] = await artifact(opts, g);
       else if (g.kind === "sibling") {
-        if (!Object.hasOwn(ids, g.repo) || !/^[0-9a-f]{40}$/.test(g.sha) ||
+        if (!Object.hasOwn(repositoryIds, g.repo) || !/^[0-9a-f]{40}$/.test(g.sha) ||
             !/^[\w./-]+$/.test(g.path) || g.path.includes("..")) throw new Error("Invalid sibling");
         const repo = { owner, repo: g.repo };
         const info = (await github.rest.repos.get(repo)).data;
-        if (info.id !== ids[g.repo] || info.private !== false) throw new Error("Invalid repository");
+        if (info.id !== repositoryIds[g.repo] || info.private !== false) throw new Error("Invalid repository");
         const entry = (await github.rest.repos.getContent({ ...repo, path: g.path, ref: g.sha })).data;
         if (entry.type !== "file" || entry.size > 32000 || entry.encoding !== "base64") throw new Error("Invalid file");
         resources[key] = { repo: g.repo, revision: g.sha, path: g.path, source: clip(Buffer.from(entry.content, "base64"), 32000) };

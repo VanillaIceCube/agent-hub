@@ -38,7 +38,7 @@ function validateAnswers(evidence, answers) {
         Object.keys(item).some(k => !["decision", "text", "followup", "accept"].includes(k))) {
       throw new Error("Invalid specialist response");
     }
-    const offered = evidence.offers?.[i]?.finding.id;
+    const offered = evidence.questions[i].offer?.finding.id;
     if ("accept" in item && (!offered || item.accept !== offered || item.decision !== "concern" || "followup" in item)) {
       throw new Error("Invalid finding acceptance");
     }
@@ -57,10 +57,7 @@ function acceptedId(message) {
   return /^concern · .* · accepted ([a-z]+-[1-9]\d*)$/.exec(message?.body.split("\n")[0])?.[1];
 }
 
-function applyDiscussion(draft, role, exchanges, pending) {
-  const originalEvent = draft.event;
-  const incoming = [];
-  const outgoing = [];
+function verifiedTransfers(exchanges) {
   const accepted = new Map();
   const offers = new Map();
   for (const { slot, original, result, message } of exchanges) {
@@ -73,6 +70,14 @@ function applyDiscussion(draft, role, exchanges, pending) {
     }
     accepted.set(id, { ...offer, owner: result.role, message });
   }
+  return { offers, accepted };
+}
+
+function applyDiscussion(draft, role, exchanges, pending) {
+  const { offers, accepted } = verifiedTransfers(exchanges);
+  const originalEvent = draft.event;
+  const incoming = [];
+  const outgoing = [];
   for (const { slot, original, result, message } of exchanges) {
     const q = slot.role === role && !slot.parent ? pending.get(slot.key) : null;
     if (q) pending.delete(slot.key);

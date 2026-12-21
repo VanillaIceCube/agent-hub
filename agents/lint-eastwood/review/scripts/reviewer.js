@@ -4,18 +4,17 @@ const { clip } = require("../../../shared/core/scripts/text");
 const name = "Lint Eastwood";
 
 function collect({ repo, inputs }) {
-  const resources = {};
-  for (const key of ["lint_evidence", "test_evidence"]) {
-    const report = JSON.parse(inputs[key] || "{}");
-    resources[key] = Object.fromEntries(Object.entries(report)
-      .filter(([k]) => /_(log|status)$/.test(k)).map(([k, value]) => [k, clip(value, 8000)]));
-  }
-  // Agent Hub runs both sets of checks in one upstream job.
-  if (repo === "agent-hub" && !inputs.test_evidence) {
-    resources.test_evidence = Object.fromEntries(Object.entries(resources.lint_evidence)
-      .filter(([key]) => key.startsWith("test_")));
-  }
-  return resources;
+  const reports = JSON.parse(inputs.lint_evidence || "{}");
+  // Agent Hub reports lint and test output from one job. Never use a test log to explain a lint failure.
+  const combined = repo === "agent-hub" && !inputs.test_evidence;
+  const tests = combined ? reports : JSON.parse(inputs.test_evidence || "{}");
+  const select = (report, prefix) => Object.fromEntries(Object.entries(report)
+    .filter(([key]) => key.startsWith(prefix) && /_(log|status)$/.test(key))
+    .map(([key, value]) => [key, clip(value, 8000)]));
+  return {
+    lint_evidence: select(reports, combined ? "lint_" : ""),
+    test_evidence: select(tests, combined ? "test_" : ""),
+  };
 }
 
 module.exports = {

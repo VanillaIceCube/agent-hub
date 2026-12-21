@@ -32,10 +32,6 @@ jobs:
       (inputs.role == 'code' || inputs.role == 'build' || inputs.role == 'security')
     runs-on: ubuntu-latest
     timeout-minutes: 4
-    env:
-      ROUND: "1"
-      PREVIOUS: ""
-      TASK_DIGEST: ""
     outputs:
       digest: ${{ steps.exchange.outputs.digest }}
       active: ${{ steps.exchange.outputs.active }}
@@ -55,9 +51,9 @@ jobs:
           gateway: ${{ vars.REVIEW_GATEWAY_HOST }}
           private_key: ${{ secrets.PRIVATE_KEY }}
           review_key: ${{ secrets.REVIEW_KEY }}
-          round: ${{ env.ROUND }}
-          previous: ${{ env.PREVIOUS }}
-          digest: ${{ env.TASK_DIGEST }}
+          round: "1"
+          previous: ""
+          digest: ""
 
   consult:
     needs: questions
@@ -72,7 +68,7 @@ jobs:
     uses: ./.github/workflows/agent-triage.lock.yml
     with:
       role: ${{ inputs.role }}
-      implementation: ${{ fromJSON(inputs.session).implementation }}
+      implementation: ${{ fromJSON(inputs.session).target.workflow }}
       suffix: -r1
       digest: ${{ needs.questions.outputs.digest }}
     secrets:
@@ -86,10 +82,6 @@ jobs:
       (needs.consult.result == 'success' || (needs.consult.result == 'skipped' && needs.questions.outputs.digest == ''))
     runs-on: ubuntu-latest
     timeout-minutes: 4
-    env:
-      ROUND: "2"
-      PREVIOUS: "1"
-      TASK_DIGEST: ${{ needs.questions.outputs.digest }}
     outputs:
       digest: ${{ steps.exchange.outputs.digest }}
       active: ${{ steps.exchange.outputs.active }}
@@ -109,9 +101,9 @@ jobs:
           gateway: ${{ vars.REVIEW_GATEWAY_HOST }}
           private_key: ${{ secrets.PRIVATE_KEY }}
           review_key: ${{ secrets.REVIEW_KEY }}
-          round: ${{ env.ROUND }}
-          previous: ${{ env.PREVIOUS }}
-          digest: ${{ env.TASK_DIGEST }}
+          round: "2"
+          previous: "1"
+          digest: ${{ needs.questions.outputs.digest }}
 
   consult2:
     needs: questions2
@@ -126,7 +118,7 @@ jobs:
     uses: ./.github/workflows/agent-triage.lock.yml
     with:
       role: ${{ inputs.role }}
-      implementation: ${{ fromJSON(inputs.session).implementation }}
+      implementation: ${{ fromJSON(inputs.session).target.workflow }}
       suffix: -r2
       digest: ${{ needs.questions2.outputs.digest }}
     secrets:
@@ -140,13 +132,8 @@ jobs:
       (needs.consult2.result == 'success' || (needs.consult2.result == 'skipped' && needs.questions2.outputs.digest == ''))
     runs-on: ubuntu-latest
     timeout-minutes: 4
-    env:
-      ROUND: "3"
-      PREVIOUS: "2"
-      TASK_DIGEST: ${{ needs.questions2.outputs.digest }}
     outputs:
       digest: ${{ steps.exchange.outputs.digest }}
-      active: ${{ steps.exchange.outputs.active }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
         with:
@@ -163,9 +150,9 @@ jobs:
           gateway: ${{ vars.REVIEW_GATEWAY_HOST }}
           private_key: ${{ secrets.PRIVATE_KEY }}
           review_key: ${{ secrets.REVIEW_KEY }}
-          round: ${{ env.ROUND }}
-          previous: ${{ env.PREVIOUS }}
-          digest: ${{ env.TASK_DIGEST }}
+          round: "3"
+          previous: "2"
+          digest: ${{ needs.questions2.outputs.digest }}
 
   consult3:
     needs: questions3
@@ -180,7 +167,7 @@ jobs:
     uses: ./.github/workflows/agent-triage.lock.yml
     with:
       role: ${{ inputs.role }}
-      implementation: ${{ fromJSON(inputs.session).implementation }}
+      implementation: ${{ fromJSON(inputs.session).target.workflow }}
       suffix: -r3
       digest: ${{ needs.questions3.outputs.digest }}
     secrets:

@@ -2,58 +2,18 @@
 
 const { limits } = require("../../agents/shared/core/scripts/policy");
 const fs = require("node:fs");
-const { host, digest, gateway } = require("./metering");
+const { isDeepStrictEqual } = require("node:util");
+const { digest, gateway, finish } = require("./metering");
 const { readDecision } = require("./triage-task");
 const { identity } = require("../../agents/shared/review/scripts/discussion");
 const { validateTarget } = require("../../agents/shared/core/scripts/judeverse");
 const { validate } = require("./submit-review");
-const { respond, humanQuestion, reply } = require("./review-comments");
+const { respond, reply } = require("./review-comments");
 
 async function begin(env) {
-  const { target, mode, role, question } = JSON.parse(fs.readFileSync("snapshot.json"));
-  await gateway(env, "begin", { target, mode, role, started: Number(env.STARTED), run: Number(env.GITHUB_RUN_ID), attempt: Number(env.GITHUB_RUN_ATTEMPT) });
+  const { target, mode, role, question, started } = JSON.parse(fs.readFileSync("snapshot.json"));
+  await gateway(env, "begin", { target, mode, role, started, run: Number(env.GITHUB_RUN_ID), attempt: Number(env.GITHUB_RUN_ATTEMPT) });
   if (mode === "reply") await gateway(env, "claim", { kind: "reply", key: digest(question.key) });
-}
-
-async function resolve({ github, context, core }, env) {
-  if (env.ENABLED !== "true") throw new Error("Codex reviews require operator authorization");
-  host(env);
-  const started = Date.now();
-  const inputs = JSON.parse(env.REVIEW_INPUTS);
-  const manual = context.eventName === "workflow_dispatch";
-  const mode = manual ? inputs.mode : "standard";
-  if (!["standard", "preview", "deep", "reply"].includes(mode) ||
-      (mode === "preview" && inputs.publish) || (manual && (context.ref !== "refs/heads/main" || mode === "standard")) ||
-      (!manual && context.eventName !== "pull_request")) throw new Error("Invalid review mode");
-  let pull = context.payload.pull_request;
-  let run = context.runId;
-  let attempt = Number(env.GITHUB_RUN_ATTEMPT);
-  let tested = context.sha;
-  if (manual) {
-    pull = (await github.rest.pulls.get({ ...context.repo, pull_number: Number(inputs.pr) })).data;
-    const evidence = (await github.rest.actions.getWorkflowRun({ ...context.repo, run_id: Number(inputs.run) })).data;
-    if (evidence.event !== "pull_request" || evidence.head_sha !== pull.head.sha ||
-        evidence.path !== ".github/workflows/ci-orchestrator.yml" ||
-        !evidence.pull_requests?.some(item => item.number === pull.number && item.base.sha === pull.base.sha)) {
-      throw new Error("Manual review requires an exact CI run");
-    }
-    run = evidence.id;
-    attempt = evidence.run_attempt;
-    tested = evidence.head_sha;
-  }
-  const repository = context.payload.repository;
-  if (pull.state !== "open" || pull.head.repo?.id !== repository.id || pull.base.repo?.id !== repository.id ||
-      pull.base.ref !== repository.default_branch) throw new Error("Untrusted pull request");
-  validateTarget({ repository: repository.full_name, id: repository.id, pr: pull.number,
-    base: pull.base.sha, head: pull.head.sha, run, attempt });
-  let question = null;
-  if (mode === "reply") {
-    if (env.REPLIES !== "true" || !inputs.publish) throw new Error("Replies disabled");
-    question = await humanQuestion(github, context.repo, pull, inputs.question, env.ROLE);
-  }
-  fs.writeFileSync("review-target.json", JSON.stringify({ pull, run, attempt, tested, mode, question, started }), { flag: "wx" });
-  for (const [key, value] of Object.entries({ started, mode, pr: pull.number, author: pull.user.login,
-    head: pull.head.sha, base: pull.base.sha })) core.setOutput(key, value);
 }
 
 function restore(context) {
@@ -70,46 +30,50 @@ function nativeReview(draft) {
     path, line, body: "[" + severity + "] " + body + "\n\n" + evidence + "\n\n" + action,
   }));
   if (missing.length) {
-    review.event = "COMMENT";
+    if (review.event === "APPROVE") review.event = "COMMENT";
     review.actions = [...review.actions, ...missing.map(gap => "Review incomplete — " + gap)];
     delete review.reconciliations;
   }
   return review;
 }
 
-async function loadReview({ github, context, core }, env) {
+async function verifyPull(github, context, target, deadline) {
+  const { data } = await github.rest.pulls.get({ ...context.repo, pull_number: target.pr });
+  if (data.state !== "open" || data.number !== target.pr || data.head.sha !== target.head ||
+      data.base.sha !== target.base || target.id !== context.payload.repository.id ||
+      data.head.repo?.id !== target.id || data.base.repo?.id !== target.id) throw new Error("Stale review");
+  if (!(Date.now() < deadline)) throw new Error("Review deadline passed");
+  return data;
+}
+
+async function loadReview({ github, context }, env) {
   const session = JSON.parse(env.SESSION);
-  const { mode, head, base, bot, implementation } = session;
+  const { mode, target, reviewer, started } = session;
+  validateTarget(target);
+  const { workflow: implementation } = target;
   const role = env.ROLE;
-  if (!["standard", "preview", "deep", "reply"].includes(mode) || !/^.+\[bot\]$/.test(bot)) {
+  if (!["standard", "preview", "deep", "reply"].includes(mode) || role !== session.role ||
+      !Number.isSafeInteger(started) ||
+      !/^.+\[bot\]$/.test(reviewer.login)) {
     throw new Error("Invalid review identity");
   }
   const publish = env.PUBLISH === "true" && mode !== "preview";
-  const pr = Number(session.pr);
-  const deadline = Number(session.started) + limits.reviewMs;
-  const current = async () => {
-    const { data } = await github.rest.pulls.get({ ...context.repo, pull_number: pr });
-    if (data.state !== "open" || data.head.sha !== head || data.base.sha !== base ||
-        data.head.repo?.id !== context.payload.repository.id || !(Date.now() < deadline)) throw new Error("Stale review");
-    return data;
-  };
+  const deadline = started + limits.reviewMs;
+  const current = () => verifyPull(github, context, target, deadline);
   const pull = await current();
   if (implementation !== env.WORKFLOW_SHA) throw new Error("Implementation changed");
   if (publish) {
     const writer = await identity(github, env.APP_SLUG);
-    if (writer.login !== bot || writer.id !== Number(session.bot_id)) throw new Error("Publisher identity mismatch");
+    if (writer.login !== reviewer.login || writer.id !== reviewer.id) throw new Error("Publisher identity mismatch");
   }
-  core.setOutput("slug", bot.replace(/\[bot\]$/, ""));
   const result = JSON.parse(fs.readFileSync("candidate/draft.json"));
-  const { target } = result;
-  validateTarget(target);
-  if (result.role !== role || target.id !== context.payload.repository.id || target.pr !== pr ||
-      target.head !== head || target.base !== base || target.workflow !== implementation ||
-      target.run !== Number(session.evidence_run) || target.attempt !== Number(session.evidence_attempt) ||
-      result.reads < 1 || result.reads > limits.evidenceReads || !Number.isSafeInteger(result.reads)) throw new Error("Foreign candidate");
-  const draft = validate(result.draft, { role, head, approve: session.approve === "true",
-    major: session.major === "true", question: mode === "reply" });
-  if (session.complete !== "true" && !draft.missing.length) throw new Error("Incomplete evidence");
+  // Only the evidence job can supply the session. The candidate is untrusted.
+  if (result.role !== role || !isDeepStrictEqual(result.target, target) ||
+      !Number.isSafeInteger(result.reads) || result.reads < 1 || result.reads > limits.evidenceReads) {
+    throw new Error("Foreign candidate");
+  }
+  const draft = validate(result.draft, session);
+  if (session.complete !== true && !draft.missing.length) throw new Error("Incomplete evidence");
   const meter = (action, value) => gateway(env, action, value);
   const channel = { github, repo: context.repo, role, pull, current, meter, digest, deadline };
   const collaboration = mode === "standard" && publish && env.COLLABORATION === "true";
@@ -120,20 +84,19 @@ async function loadReview({ github, context, core }, env) {
 async function finalize(runtime, env) {
   const { core } = runtime;
   const { session, publish, channel, draft, collaboration, answers, reads } = await loadReview(runtime, env);
-  const { role, meter, current } = channel;
-  const { mode, head } = session;
+  const { role, current } = channel;
+  const { mode, target: { head } } = session;
   if (collaboration) {
     await respond(channel, draft, answers);
   } else {
     for (const q of draft.questions || []) if (q.material) draft.missing.push(q.text);
   }
-  const usage = await meter("finish");
-  if (!Number.isSafeInteger(usage.calls) || usage.calls < 1 || usage.calls > limits.modelCalls) throw new Error("Accounting missing");
-  core.info(JSON.stringify({ role, head, calls: usage.calls, reservedMicroUSD: usage.reservedMicroUSD, reads }));
+  const usage = await finish(env);
+  core.info(JSON.stringify({ role, head, reads, ...usage }));
   await current();
   if (mode === "reply") {
     if (!publish || env.REPLIES !== "true" || draft.missing.length) throw new Error("Reply unavailable");
-    await reply(channel, JSON.parse(session.question), draft);
+    await reply(channel, session.question, draft);
     return;
   }
   core.setOutput("incomplete", draft.missing.length > 0);
@@ -145,4 +108,4 @@ if (require.main === module) begin(process.env).catch(error => {
   process.exitCode = 1;
 });
 
-module.exports = { resolve, restore, begin, loadReview, finalize, nativeReview };
+module.exports = { restore, begin, verifyPull, loadReview, finalize, nativeReview };

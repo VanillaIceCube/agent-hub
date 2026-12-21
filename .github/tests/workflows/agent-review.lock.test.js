@@ -32,7 +32,7 @@ test("compiled Codex jobs have no PR write or installation key and use the pinne
 
 test("one publisher per reviewer behind evidence and draft success", () => {
   for (const role of ["build", "security", "code"]) {
-    const { jobs, on } = YAML.parse(read("review-" + role + ".yml"));
+    const { jobs, on, concurrency } = YAML.parse(read("review-" + role + ".yml"));
     assert.deepEqual(Object.keys(on).sort(), ["workflow_call", "workflow_dispatch"]);
     assert.equal(on.workflow_dispatch.inputs.mode.default, "preview");
     assert.match(jobs.evidence.if, /head.repo.full_name == github.repository/);
@@ -43,17 +43,38 @@ test("one publisher per reviewer behind evidence and draft success", () => {
     assert.deepEqual(Object.keys(jobs.draft.secrets), ["REVIEW_KEY"]);
     assert.deepEqual(jobs.review.needs, ["evidence", "draft", "handoff"]);
     assert.equal(jobs.handoff.uses, "./.github/workflows/review-handoff.yml");
-    assert.match(jobs.handoff.if, /inputs.publish && vars.CODEX_COLLABORATION_ENABLED/);
+    assert.equal(concurrency["cancel-in-progress"], false);
+    assert.match(jobs.evidence.outputs.collaborate, /inputs.publish && vars.CODEX_COLLABORATION_ENABLED/);
+    assert.match(jobs.handoff.if, /needs.evidence.outputs.collaborate == 'true'/);
     assert.equal(jobs.handoff.with.role, role);
     assert.equal(jobs.handoff.secrets.REVIEW_KEY, jobs.draft.secrets.REVIEW_KEY);
-    for (const direction of ["input", "output"]) {
-      assert.ok(jobs.review.steps.some(step => step.with?.name ===
-        "triage-" + direction + "-" + role + "-${{ github.run_attempt }}-r3"));
-    }
     const publishers = jobs.review.steps.filter(step => step.uses === "./.github/actions/publish-ai-review");
     assert.equal(publishers.length, 1);
+    assert.equal(publishers[0].with.role, role);
+    assert.equal(publishers[0].with.session, jobs.handoff.with.session);
+    assert.equal(publishers[0].with.review_key, jobs.draft.secrets.REVIEW_KEY);
+    assert.equal(publishers[0].with.digest, "${{ needs.handoff.outputs.digest }}");
+    assert.equal(publishers[0].with.app_slug, "${{ steps.publisher-token.outputs.app-slug }}");
     assert.equal(publishers[0].with.evidence_token, "${{ github.token }}");
     assert.match(publishers[0].with.github_token, /publisher-token/);
     assert.match(jobs.review.steps.find(step => step.id === "publisher-token").if, /inputs.publish.*preview/);
   }
+});
+
+test("publication loads only this attempt and the final consultation before settling the review", () => {
+  const { limits } = require("../../../agents/shared/core/scripts/policy");
+  const { steps } = YAML.parse(read("../actions/publish-ai-review/action.yml")).runs;
+  const suffix = "-${{ inputs.role }}-${{ github.run_attempt }}";
+  const final = suffix + "-r" + limits.rounds;
+  const downloads = steps.filter(s => s.uses?.startsWith("actions/download-artifact@"));
+  assert.deepEqual(downloads.map(s => [s.with.path, s.with.name, s.if]), [
+    ["candidate", "review-output" + suffix, undefined],
+    ["evidence", "triage-input" + final, "inputs.digest != ''"],
+    ["answers", "triage-output" + final, "inputs.digest != ''"],
+  ]);
+  assert.deepEqual(steps.filter(s => s.env?.REVIEW_KEY).map(s => s.id), ["final"]);
+  const delivery = steps.find(s => s.env?.EVIDENCE_TOKEN);
+  assert.equal(delivery.if, "fromJSON(inputs.session).mode != 'reply'");
+  assert.equal(delivery.env.REVIEW_BODY, "${{ steps.final.outputs.review }}");
+  assert.ok(steps.some(s => s.if === "steps.final.outputs.incomplete == 'true'" && s.run === "exit 1"));
 });

@@ -11,7 +11,7 @@ const snapshot = steps.find(step => step.id === "snapshot");
 
 test("build evidence is prepared independently before Codex starts", () => {
   assert.equal(snapshot.env.ROLE, "build");
-  assert.equal(snapshot.env.TRUNCATED, "${{ steps.pr-diff.outputs.truncated }}");
+  assert.equal(snapshot.env.TRUNCATED, "${{ steps.target.outputs.truncated }}");
   assert.equal(snapshot.env.REVIEW_INPUTS, "${{ toJSON(inputs) }}");
   assert.equal(steps.find(step => step.id === "app-token").with["permission-pull-requests"], "read");
   assert.equal(workflow.jobs.draft.needs, "evidence");

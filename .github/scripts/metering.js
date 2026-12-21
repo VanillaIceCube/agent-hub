@@ -1,5 +1,6 @@
 "use strict";
 
+const { limits } = require("../../agents/shared/core/scripts/policy");
 const { createHash } = require("node:crypto");
 
 function host(env) {
@@ -21,8 +22,15 @@ async function gateway(env, operation, body = {}) {
   return response.json();
 }
 
+async function finish(env) {
+  const { calls, reservedMicroUSD } = await gateway(env, "finish");
+  if (!Number.isSafeInteger(calls) || calls < 1 || calls > limits.modelCalls ||
+      !Number.isSafeInteger(reservedMicroUSD) || reservedMicroUSD <= 0) throw new Error("Missing usage accounting");
+  return { calls, reservedMicroUSD };
+}
+
 function digest(text) {
   return createHash("sha256").update(text).digest("hex");
 }
 
-module.exports = { host, digest, gateway };
+module.exports = { host, digest, gateway, finish };

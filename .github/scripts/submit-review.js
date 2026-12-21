@@ -5,16 +5,18 @@ const path = require("node:path");
 const { taskFor } = require("./reviewers");
 const { coverage, validateDraft } = require("../../agents/shared/review/scripts/draft");
 
-function validate(draft, session) {
-  return validateDraft(draft, taskFor(session.role).reviewer, session);
+function validate(draft, { role, target, approve, major, mode }) {
+  return validateDraft(draft, taskFor(role).reviewer, {
+    role, head: target.head, approve: approve === true, major: major === true, question: mode === "reply",
+  });
 }
 
 function submit(root, raw) {
   const read = file => fs.readFileSync(path.join(root, "evidence", file), "utf8");
   const snapshot = JSON.parse(read("snapshot.json"));
+  if (!(Date.now() < snapshot.deadline)) throw new Error("Session expired");
   const reads = read("reads.jsonl").trim().split("\n").map(line => JSON.parse(line));
-  const draft = validate(JSON.parse(raw), { ...snapshot, head: snapshot.target.head,
-    major: !!snapshot.resources["upstream-major-upgrade-evidence"] });
+  const draft = validate(JSON.parse(raw), snapshot);
   if ((!coverage(snapshot, reads) || !snapshot.complete || fs.existsSync(path.join(root, "evidence/exhausted"))) &&
       !draft.missing.length) throw new Error("Incomplete evidence");
   fs.writeFileSync(path.join(root, "draft.json"), JSON.stringify({
@@ -32,4 +34,4 @@ if (require.main === module) {
   }
 }
 
-module.exports = { coverage, submit, validate };
+module.exports = { submit, validate };

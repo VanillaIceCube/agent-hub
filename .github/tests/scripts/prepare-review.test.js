@@ -85,7 +85,8 @@ test("foreign synthetic merge parents are rejected", async () => {
 
 test("a same-repo PR reaches a non-publishing Codex draft with no installation write token", async t => {
   const { temporaryDirectory } = require("../../../agents/shared/tests/fixtures/temporary-directory");
-  const { resolve, restore, finalize } = require("../../scripts/review-session");
+  const { resolveReview } = require("../../actions/resolve-review/resolve-review");
+  const { restore, finalize } = require("../../scripts/review-session");
   const { handle } = require("../../scripts/inspect-review");
   const { submit } = require("../../scripts/submit-review");
   const cwd = process.cwd();
@@ -109,7 +110,7 @@ test("a same-repo PR reaches a non-publishing Codex draft with no installation w
     REVIEW_INPUTS: '{"publish":false}', ROLE: "code", APP_ID: "4276219", APP_SLUG: "code",
     ENABLED: "true", WORKFLOW_SHA: "c".repeat(40), REVIEW_GATEWAY_HOST: "meter.example.org",
     TRUNCATED: "false", RUNNER_TEMP: root, PUBLISH: "false", REVIEW_KEY: "x".repeat(40) };
-  await resolve({ github, context, core }, env);
+  await resolveReview({ github, context, core }, env);
   restore(context);
   await prepare({ github, context, core, app }, env);
   fs.mkdirSync("evidence");
@@ -124,8 +125,12 @@ test("a same-repo PR reaches a non-publishing Codex draft with no installation w
     assert.equal(url, "https://meter.example.org/finish");
     return Response.json({ calls: 2, reservedMicroUSD: 20 });
   });
-  await finalize({ github, context, core }, { ...env, SESSION: JSON.stringify(outputs) });
+  const runtime = { github, context, core };
+  const session = JSON.parse(outputs.session);
+  const changed = { ...session, target: { ...session.target, tested: "d".repeat(40) } };
+  await assert.rejects(finalize(runtime, { ...env, SESSION: JSON.stringify(changed) }), /Foreign candidate/);
+  await finalize(runtime, { ...env, SESSION: outputs.session });
   assert.equal(JSON.parse(outputs.review).event, "APPROVE");
   assert.equal(outputs.incomplete, "false");
-  assert.equal(outputs.slug, "code");
+  assert.equal(session.reviewer.login, "code[bot]");
 });

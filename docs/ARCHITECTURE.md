@@ -19,7 +19,12 @@ AgentHub owns JudeVerse’s code, build and security reviewers and the workflows
 
 Start with the agent’s README to trace a workflow to its prompts, implementation and tests. Use `review/` for pull requests and `triage/` for tickets. Each responsibility keeps JavaScript in `scripts/` and model instructions in `prompts/`. [RoboCop](../agents/robo-cop/README.md) has both responsibilities and one `tests/` directory.
 
-The [reviewer registry](../.github/scripts/reviewers.js) maps a trusted role to its App ID, check name, instructions and verdict policy. The [evidence job](../.github/scripts/prepare-review.js) pins the repository, open PR, base, head and CI attempt. The [reader](../.github/scripts/inspect-review.js) serves bounded pages from a bare Git repository and a redacted evidence index. The [submission tool](../.github/scripts/submit-review.js) uses the [shared draft rules](../agents/shared/review/scripts/draft.js) to check read coverage, the verdict and proposed handoffs.
+The [reviewer registry](../.github/scripts/reviewers.js) connects each role to its GitHub App, check name and agent. Follow a PR through these steps.
+
+1. [Resolve review](../.github/actions/resolve-review/action.yml) verifies the PR and CI run, then fetches the base and head into a bare repository. [Evidence preparation](../.github/scripts/prepare-review.js) produces the redacted snapshot for Codex and a separate trusted session for the publisher.
+2. The [reader](../.github/scripts/inspect-review.js) returns bounded pages. [Submission](../.github/scripts/submit-review.js) checks the draft and which pages the reviewer read.
+3. The optional [handoff workflow](../.github/workflows/review-handoff.yml) exchanges questions through verified GitHub comments. Each question carries its own history and any proposed finding.
+4. [Publication](../.github/actions/publish-ai-review/action.yml) checks the draft against the session and current PR, confirms metering, then previews, replies or posts a native review.
 
 For [Dependabot reviews](../agents/obi-wan/README.md#code-review), Obi-Wan includes the vulnerability and malware results supplied by the app workflow. When only the frontend npm lockfile changes, Obi-Wan also verifies the package changes in the bare repository. Infrastructure owns the scanners and merge eligibility.
 

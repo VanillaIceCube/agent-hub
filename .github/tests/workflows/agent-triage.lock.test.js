@@ -31,7 +31,14 @@ test("the compiled triage workflow only accepts metered workflow calls and retur
     assert.equal(draft.uses, "./.github/workflows/agent-triage.lock.yml");
     assert.deepEqual(Object.keys(draft.secrets), ["TRIAGE_KEY"]);
     assert.equal(draft.needs, "intake");
-    assert.deepEqual((aggregate || publish).needs, ["intake", "draft"]);
+    const delivery = aggregate || publish;
+    assert.deepEqual(delivery.needs, ["intake", "draft"]);
+    assert.equal(intake.outputs.implementation, "${{ job.workflow_sha }}");
+    assert.equal(intake.steps.find(s => s.id === "prepare").env.IMPLEMENTATION, intake.outputs.implementation);
+    assert.equal(draft.with.implementation, "${{ needs.intake.outputs.implementation }}");
+    assert.equal(delivery.env.IMPLEMENTATION, draft.with.implementation);
+    assert.equal(delivery.steps[0].env.ACTUAL, "${{ job.workflow_sha }}");
+    assert.equal(delivery.steps[0].run, 'test "$ACTUAL" = "$IMPLEMENTATION"');
     for (const job of Object.values(lock.jobs)) {
       for (const [key, permission] of Object.entries(job.permissions || {})) {
         assert.equal(draft.permissions[key], permission);

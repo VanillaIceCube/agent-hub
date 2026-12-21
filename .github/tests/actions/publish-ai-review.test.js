@@ -1,14 +1,15 @@
 "use strict";
 
 const assert = require("node:assert/strict");
-const fs = require("node:fs");
-const path = require("node:path");
 const test = require("node:test");
-const YAML = require("yaml");
 const { renderReviewBody: render } = require("../../../agents/shared/review/scripts/verdict");
 const { reviewerFor } = require("../../scripts/reviewers");
-const { publishAiReview } = require("../../actions/publish-ai-review/publish-ai-review");
+const { deliver, publishAiReview: publish } = require("../../actions/publish-ai-review/publish-ai-review");
 const reviewBodies = require("../fixtures/ai-review-bodies.json");
+
+function publishAiReview(args) {
+  return publish({ appSlug: "obi-wan-code-nobi-reviewer", deadline: Date.now() + 60000, ...args });
+}
 
 function renderReviewBody({ personaName, majorUpgradeBrief, ...fields }) {
   const reviewer = reviewerFor(personaName);
@@ -20,11 +21,10 @@ function createGitHubMock({
   files,
   priorReviews,
   priorComments,
-  appSlug = "obi-wan-code-nobi-reviewer",
 } = {}) {
   const createdReviews = [];
   const pulls = {
-    async get() { return { data: { head: { sha: "abc123" } } }; },
+    async get() { return { data: { state: "open", head: { sha: "abc123" }, base: { sha: "base" } } }; },
     listFiles() {},
     listReviews() {},
     listReviewComments() {},
@@ -33,13 +33,8 @@ function createGitHubMock({
       return { data: review };
     },
   };
-  const apps = {
-    async getAuthenticated() {
-      return { data: { slug: appSlug } };
-    },
-  };
   const github = {
-    rest: { apps, pulls },
+    rest: { pulls },
     async paginate(method) {
       if (method === pulls.listFiles) {
         return (
@@ -93,6 +88,7 @@ function context({ number = 626, sha = "abc123" } = {}) {
       pull_request: {
         number,
         head: { sha },
+        base: { sha: "base" },
       },
     },
   };
@@ -687,6 +683,15 @@ test("a verified lockfile review publishes the chosen verdict on the exact head 
   }
 });
 
+test("missing App identity or an expired session stops the write", async () => {
+  const { github, createdReviews } = createGitHubMock();
+  const args = { publish: true, github, context: context(), core: createCore().core,
+    raw: JSON.stringify(review()), personaName: "Obi-Wan Code-nobi" };
+  await assert.rejects(publishAiReview({ ...args, appSlug: "" }), /App identity/);
+  await assert.rejects(publishAiReview({ ...args, deadline: 1 }), /deadline/);
+  assert.deepEqual(createdReviews, []);
+});
+
 test("a changed PR head cannot receive an obsolete model verdict", async () => {
   const { github, createdReviews } = createGitHubMock();
   const { core, failures } = createCore();
@@ -694,33 +699,34 @@ test("a changed PR head cannot receive an obsolete model verdict", async () => {
     publish: true, github, context: context({ sha: "obsolete-head" }), core,
     raw: JSON.stringify(review()), personaName: "Obi-Wan Code-nobi" });
   assert.equal(createdReviews.length, 0);
-  assert.match(failures[0], /PR head changed/);
+  assert.match(failures[0], /base or head changed/);
 });
 
-const root = path.resolve(__dirname, '../../..');
-
-
-const actionDirectory = path.resolve(__dirname, '../../actions/publish-ai-review');
-const actionSteps = YAML.parse(fs.readFileSync(path.join(actionDirectory, 'action.yml'), 'utf8')).runs.steps;
-
-async function executeGitHubScript(script, env, github, load) {
-  const AsyncFunction = Object.getPrototypeOf(async function () {}).constructor;
-  await new AsyncFunction('github', 'context', 'core', 'require', 'process', script)(github, { payload: { repository: { id: 1 } } }, {}, load, { env });
-}
-
-test('publisher wrapper separates the existing read-only evidence token from the App write client', async () => {
-  const step = actionSteps[0];
-  const readClient = {};
-  let captured;
-  const github = { rest: { pulls: { get: async () => ({ data: { state: 'open', head: { repo: { id: 1 }, sha: 'abc' } } }) } },
-    constructor: class { constructor(options) { assert.equal(options.auth, 'synthetic-evidence'); return readClient; } } };
-  await executeGitHubScript(step.with.script, {
-    EXPECTED_HEAD: 'abc', EVIDENCE_TOKEN: 'synthetic-evidence', REVIEW_BODY: '{}', PERSONA_NAME: 'Fixture',
-    APP_SLUG: 'fixture', GITHUB_WORKSPACE: root,
-  }, github, () => ({ publishAiReview: async args => { captured = args; } }));
-  assert.equal(captured.github, github);
-  assert.equal(captured.readGithub, readClient);
-  assert.doesNotMatch(JSON.stringify(captured), /synthetic-evidence/);
+test("delivery reads independent evidence with the workflow token and rechecks the base", async () => {
+  const { github, createdReviews } = createGitHubMock();
+  const pull = { state: "open", head: { repo: { id: 1 }, sha: "abc123" }, base: { sha: "base", ref: "main", repo: { id: 1 } }, number: 2 };
+  github.rest.pulls.get = async () => ({ data: pull });
+  const calls = [];
+  github.constructor = class {
+    constructor({ auth }) {
+      assert.equal(auth, "synthetic-evidence");
+      const read = async () => calls.push(auth);
+      this.rest = { checks: { listForRef: read }, repos: { getCombinedStatusForRef: read, getBranchRules: read } };
+    }
+  };
+  const session = { started: Date.now(), target: { id: 1, pr: 2, head: "abc123", base: "base" }, mode: "preview", role: "code",
+    reviewer: { login: "obi-wan-code-nobi-reviewer[bot]" } };
+  const env = { SESSION: JSON.stringify(session), EVIDENCE_TOKEN: "synthetic-evidence", REVIEW_BODY: JSON.stringify(review()) };
+  const core = { info() {}, warning() {}, setFailed: assert.fail,
+    summary: { addHeading() { return this; }, addCodeBlock() { return this; }, async write() {} } };
+  const runtime = { github, context: { repo: {}, payload: { repository: { id: 1 } } }, core };
+  await deliver(runtime, env);
+  assert.equal(calls.length, 3);
+  assert.deepEqual(createdReviews, []);
+  const expired = JSON.stringify({ ...session, started: 1 });
+  await assert.rejects(deliver(runtime, { ...env, SESSION: expired }), /deadline/);
+  pull.base.sha = "changed";
+  await assert.rejects(deliver(runtime, env), /Stale/);
 });
 
 test("preview preserves blocking, invalid-output and stale-head failures without writing a review", async () => {
@@ -844,15 +850,6 @@ test("a reviewer cannot approve a pull request authored by the same GitHub App",
   });
   assert.deepEqual(createdReviews, []);
   assert.ok(messages.some(message => message.includes("cannot approve its own")));
-});
-
-test("persona workflow writers serialize by PR without altering required review gates", () => {
-  for (const file of ["review-code.yml", "review-build.yml", "review-security.yml"]) {
-    const workflow = path.join(__dirname, "../../workflows", file);
-    const text = fs.readFileSync(workflow, "utf8");
-    assert.match(text, /cancel-in-progress: false/);
-    assert.match(text, /steps.publisher-token.outputs.app-slug/);
-  }
 });
 
 test("inline review placement counts ++ source and ignores Git's missing-newline marker", async () => {

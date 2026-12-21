@@ -7,7 +7,7 @@ const fs = require("node:fs");
 const path = require("node:path");
 const YAML = require("yaml");
 const { temporaryDirectory } = require("../../../agents/shared/tests/fixtures/temporary-directory");
-const { inspect, instructions, handle } = require("../../scripts/inspect-review");
+const { inspect, handle } = require("../../scripts/inspect-review");
 
 function setup(t) {
   const root = temporaryDirectory(t);
@@ -15,8 +15,8 @@ function setup(t) {
   fs.mkdirSync(dir);
   fs.writeFileSync(path.join(dir, "diff.txt"), "A1: " + "x".repeat(12000));
   const target = { base: "a".repeat(40), head: "b".repeat(40) };
-  const save = () => fs.writeFileSync(path.join(dir, "snapshot.json"), JSON.stringify({
-    target, role: "code", checks: [], artifacts: [],
+  const save = (role = "code", deadline = Date.now() + 60000) => fs.writeFileSync(path.join(dir, "snapshot.json"), JSON.stringify({
+    target, role, deadline, resources: { gates: {} }, checks: [], artifacts: [],
     discussion: [{ key: "inline-42", body: "private to this selected item" }],
   }));
   save();
@@ -80,12 +80,18 @@ test("unknown operations, traversal, arbitrary refs, missing comments and invali
   ]) assert.throws(() => inspect(root, args), /Unknown|relative|Invalid|outside/);
 });
 
-test("all three reviewer voices preserve the common evidence and draft contract", () => {
+test("only a current evidence index supplies its registered reviewer instructions", t => {
+  const { root, save } = setup(t);
   for (const [role, name] of [["code", "Obi-Wan"], ["security", "RoboCop"], ["build", "Lint Eastwood"]]) {
-    const prompt = instructions(role);
+    save(role);
+    const { instructions: prompt, data } = inspect(root, { kind: "index" });
+    assert.deepEqual(JSON.parse(data).available, ["gates"]);
     assert.ok(prompt.startsWith("You are " + name));
     assert.match(prompt, /incomplete/);
     assert.match(prompt, /APPROVE/);
   }
-  assert.throws(() => instructions("security-alerts.json"), /PR reviewer/);
+  save("security-alerts.json");
+  assert.throws(() => inspect(root, { kind: "index" }), /PR reviewer/);
+  save("code", 1);
+  assert.throws(() => handle(root, { INPUT_KIND: "index" }), /expired/);
 });

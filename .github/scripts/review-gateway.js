@@ -34,121 +34,136 @@ function transact(db, fn) {
   }
 }
 
+function startSession({ one, run }, policy, id, role, data, now) {
+  const { target, mode, run: runId, attempt, started } = data;
+  const isTriage = triage.includes(role);
+  if (isTriage) {
+    check(mode === "triage" && knownRepository(target.repository, target.id) &&
+      /^[a-f0-9]{64}$/.test(target.digest));
+  } else {
+    validateTarget(target);
+    check(["standard", "preview", "deep", "reply"].includes(mode));
+  }
+  check(data.role === role && positive(started) && started <= now + 5000 && now - started < limits.reviewMs);
+  if (isTriage || mode === "standard") check(target.run === runId && target.attempt === attempt);
+  check(policy.repositories.includes(target.repository) && policy.modes.includes(mode) &&
+    policy[mode] &&
+    id === [role, runId, attempt].join(".") && positive(runId) && positive(attempt));
+  const scope = isTriage ? [target.id, role, target.digest].join("/") : [target.id, target.pr, target.head].join("/");
+  if (mode === "preview") {
+    check(!one("SELECT 1 FROM sessions WHERE mode='preview' AND closed=0 AND start>?", now - limits.reviewMs));
+  }
+  run("INSERT INTO sessions(id,role,scope,mode,start) VALUES(?,?,?,?,?)", id, role, scope, mode, started);
+  return { scope };
+}
+
+function reserveCall({ one, run }, policy, { id, role, mode, start }, usage, fingerprint, now) {
+  check(typeof fingerprint === "string" && fingerprint.length > 0);
+  const { ceiling, perRun, perRole, day, month } = policy[mode];
+  check([ceiling, perRun, perRole, day, month].every(positive));
+  const date = new Date(now);
+  const midnight = date.setUTCHours(0, 0, 0, 0);
+  const first = date.setUTCDate(1);
+  const spent = one(`SELECT SUM(cost) AS month,
+    SUM(CASE WHEN stamp >= ? THEN cost ELSE 0 END) AS day,
+    SUM(CASE WHEN role = ? THEN cost ELSE 0 END) AS persona
+    FROM calls JOIN sessions ON session = id WHERE stamp >= ?`, midnight, role, first);
+  check(usage.count < limits.modelCalls && usage.total + ceiling <= perRun && spent.persona + ceiling <= perRole &&
+    spent.day + ceiling <= day && spent.month + ceiling <= month);
+  const entry = run("INSERT INTO calls(session,stamp,cost,fingerprint) VALUES(?,?,?,?)", id, now, ceiling, fingerprint);
+  return { entry: entry.lastInsertRowid, remaining: limits.reviewMs - (now - start) };
+}
+
+function discussion({ one, run, all }, { id, role, mode, scope, ready }, action, data, now) {
+  check(mode === "standard" || mode === "reply");
+  // Readiness and delivery belong to this attempt. Reservations survive reruns on the same head.
+  const batch = id.slice(role.length);
+  const count = kind => one("SELECT COUNT(*) AS n FROM slots WHERE scope=? AND kind=?", scope, kind).n;
+  const messages = () => all(`SELECT s.*, t.turn, t.parent, t.transfer, t.material, t.location
+    FROM slots s JOIN threads t USING(scope,key)
+    WHERE s.scope=? AND t.batch=? AND s.kind IN ('ask','answer') AND s.comment IS NOT NULL`, scope, batch);
+  const consultation = id + "." + ready;
+  if (action === "consultation") {
+    check(mode === "standard" && ready && messages().some(s =>
+      s.kind === "ask" && s.target === role && s.turn === ready));
+    if (count("consult") >= limits.consultations) return { granted: false };
+    const result = run("INSERT OR IGNORE INTO slots(scope,kind,key,role) VALUES(?,'consult',?,?)", scope, consultation, role);
+    return { granted: result.changes === 1 };
+  }
+  if (action === "claim") {
+    const { kind, key, to } = data;
+    check(["ask", "answer", "reply"].includes(kind) && /^[a-f0-9]{64}$/.test(key));
+    check((mode === "reply") === (kind === "reply"));
+    check(count(kind) < (kind === "reply" ? limits.humanReplies : limits.questions));
+    if (kind === "ask") {
+      const { turn, parent, transfer, material, location } = data;
+      check(turn === ready + 1 && turn <= limits.rounds && reviewers.includes(to) && to !== role &&
+        typeof transfer === "boolean" && typeof material === "boolean" && /^[a-f0-9]{64}$/.test(location));
+      // Only rounds with a question consume the shared allowance, including on a new attempt.
+      check(one("SELECT 1 FROM threads WHERE scope=? AND batch=? AND turn=?", scope, batch, turn) ||
+        one("SELECT COUNT(*) AS n FROM (SELECT DISTINCT batch,turn FROM threads WHERE scope=?)", scope).n < limits.rounds);
+      if (turn === 1) check(parent === null);
+      else check(messages().some(s => s.kind === "answer" && s.key === parent && s.role === role &&
+        s.turn === turn - 1 && s.location === location));
+      if (transfer) {
+        // A clarification may go back to its author. Ownership cannot circle back.
+        check(!one(`WITH RECURSIVE chain(person) AS (
+          SELECT ? UNION SELECT s.target FROM slots s JOIN threads t USING(scope,key)
+          JOIN chain c ON s.role=c.person WHERE s.scope=? AND s.kind='ask' AND t.transfer=1
+        ) SELECT 1 FROM chain WHERE person=?`, to, scope, role));
+      }
+      run("INSERT INTO threads(scope,key,batch,turn,parent,transfer,material,location) VALUES(?,?,?,?,?,?,?,?)",
+        scope, key, batch, turn, parent, Number(transfer), Number(material), location);
+    }
+    if (kind === "answer") {
+      check(one("SELECT 1 FROM slots WHERE scope=? AND kind='consult' AND key=?", scope, consultation) &&
+        messages().some(s => s.kind === "ask" && s.key === key && s.target === role && s.turn === ready));
+    }
+    run("INSERT INTO slots(scope,kind,key,role,target) VALUES(?,?,?,?,?)", scope, kind, key, role, to || null);
+    return { granted: true };
+  }
+  if (action === "record") {
+    check(mode === "standard" && ["ask", "answer"].includes(data.kind));
+    check(one("SELECT 1 FROM threads WHERE scope=? AND key=? AND batch=?", scope, data.key, batch));
+    check(positive(data.comment) && /^[a-f0-9]{64}$/.test(data.digest));
+    check(run("UPDATE slots SET comment=?, digest=? WHERE scope=? AND kind=? AND key=? AND role=? AND comment IS NULL",
+      data.comment, data.digest, scope, data.kind, data.key, role).changes === 1);
+    return {};
+  }
+  check(mode === "standard");
+  if (action === "discussion") return { slots: messages() };
+  const { turn } = data;
+  check(action === "ready" && positive(turn) && turn <= limits.rounds && (turn === ready || turn === ready + 1));
+  run("UPDATE sessions SET ready=? WHERE id=?", turn, id);
+  return {
+    ready: one("SELECT COUNT(*) AS n FROM sessions WHERE scope=? AND mode='standard' AND id=role || ? AND ready>=? AND start>?",
+      scope, batch, turn, now - limits.reviewMs).n,
+    slots: messages(),
+  };
+}
+
 function control(db, policy, id, role, action, data, now = Date.now()) {
-  const one = (sql, ...params) => db.prepare(sql).get(...params);
-  const run = (sql, ...params) => db.prepare(sql).run(...params);
+  const sql = {
+    one: (query, ...args) => db.prepare(query).get(...args),
+    run: (query, ...args) => db.prepare(query).run(...args),
+    all: (query, ...args) => db.prepare(query).all(...args),
+  };
+  // Eligibility, spending and discussion reservations must be decided under the same write lock.
   return transact(db, () => {
     check(roles.includes(role) && policy.enabled === true && Number.isFinite(policy.expires) && now < policy.expires);
-    if (action === "begin") {
-      const { target, mode } = data;
-      const isTriage = triage.includes(role);
-      if (isTriage) {
-        check(mode === "triage" && knownRepository(target.repository, target.id) &&
-          target.run === data.run && target.attempt === data.attempt &&
-          /^[a-f0-9]{64}$/.test(target.digest));
-      } else {
-        validateTarget(target);
-        check(["standard", "preview", "deep", "reply"].includes(mode));
-      }
-      check(data.role === role && positive(data.started) && data.started <= now + 5000 && now - data.started < limits.reviewMs);
-      if (mode === "standard") check(target.run === data.run && target.attempt === data.attempt);
-      check(policy.repositories.includes(target.repository) && policy.modes.includes(mode) &&
-        policy[mode] &&
-        id === [role, data.run, data.attempt].join(".") && positive(data.run) && positive(data.attempt));
-      const scope = isTriage ? [target.id, role, target.digest].join("/") : [target.id, target.pr, target.head].join("/");
-      if (mode === "preview") {
-        check(!one("SELECT 1 FROM sessions WHERE mode='preview' AND closed=0 AND start>?", now - limits.reviewMs));
-      }
-      run("INSERT INTO sessions(id,role,scope,mode,start) VALUES(?,?,?,?,?)", id, role, scope, mode, data.started);
-      return { scope };
-    }
+    if (action === "begin") return startSession(sql, policy, id, role, data, now);
 
-    const session = one("SELECT * FROM sessions WHERE id=? AND role=?", id, role);
+    const session = sql.one("SELECT * FROM sessions WHERE id=? AND role=?", id, role);
     check(session && !session.closed && now - session.start < limits.reviewMs && policy.modes.includes(session.mode));
-    const { scope, mode } = session;
-    const usage = one("SELECT COUNT(*) AS count, SUM(usage IS NULL) AS pending, SUM(cost) AS total FROM calls WHERE session=?", id);
+    const usage = sql.one("SELECT COUNT(*) AS count, SUM(usage IS NULL) AS pending, SUM(cost) AS total FROM calls WHERE session=?", id);
     check(!usage.pending);
-    if (action === "reserve") {
-      check(data.fingerprint && typeof data.fingerprint === "string");
-      const { ceiling, perRun, perRole, day, month } = policy[mode];
-      check([ceiling, perRun, perRole, day, month].every(positive));
-      const date = new Date(now);
-      const midnight = date.setUTCHours(0, 0, 0, 0);
-      const first = date.setUTCDate(1);
-      const spent = one("SELECT SUM(cost) AS month, SUM(CASE WHEN stamp>=? THEN cost ELSE 0 END) AS day, SUM(CASE WHEN role=? THEN cost ELSE 0 END) AS persona FROM calls JOIN sessions ON session=id WHERE stamp>=?", midnight, role, first);
-      check(usage.count < limits.modelCalls && usage.total + ceiling <= perRun && spent.persona + ceiling <= perRole &&
-        spent.day + ceiling <= day && spent.month + ceiling <= month);
-      const entry = run("INSERT INTO calls(session,stamp,cost,fingerprint) VALUES(?,?,?,?)", id, now, ceiling, data.fingerprint);
-      return { entry: entry.lastInsertRowid, remaining: limits.reviewMs - (now - session.start) };
-    }
+    if (action === "reserve") return reserveCall(sql, policy, session, usage, data.fingerprint, now);
     if (action === "finish") {
       check(usage.count > 0);
-      run("UPDATE sessions SET closed=1 WHERE id=?", id);
+      sql.run("UPDATE sessions SET closed=1 WHERE id=?", id);
       return { calls: usage.count, reservedMicroUSD: usage.total, elapsedMs: now - session.start };
     }
-    check(mode === "standard" || mode === "reply");
-    // Readiness and delivery belong to this attempt. Reservations survive reruns on the same head.
-    const batch = id.slice(role.length);
-    const count = kind => one("SELECT COUNT(*) AS n FROM slots WHERE scope=? AND kind=?", scope, kind).n;
-    const messages = () => db.prepare(`SELECT s.*, t.turn, t.parent, t.transfer, t.material, t.location
-      FROM slots s JOIN threads t USING(scope,key)
-      WHERE s.scope=? AND t.batch=? AND s.kind IN ('ask','answer') AND s.comment IS NOT NULL`).all(scope, batch);
-    const consultation = role + batch + "." + session.ready;
-    if (action === "consultation") {
-      check(mode === "standard" && session.ready && messages().some(s =>
-        s.kind === "ask" && s.target === role && s.turn === session.ready));
-      if (count("consult") >= limits.consultations) return { granted: false };
-      const result = run("INSERT OR IGNORE INTO slots(scope,kind,key,role) VALUES(?,'consult',?,?)", scope, consultation, role);
-      return { granted: result.changes === 1 };
-    }
-    if (action === "claim") {
-      const { kind, key, to } = data;
-      check(["ask", "answer", "reply"].includes(kind) && /^[a-f0-9]{64}$/.test(key));
-      check((mode === "reply") === (kind === "reply"));
-      check(count(kind) < (kind === "reply" ? limits.humanReplies : limits.questions));
-      if (kind === "ask") {
-        const { turn, parent, transfer, material, location } = data;
-        check(turn === session.ready + 1 && turn <= limits.rounds && reviewers.includes(to) && to !== role &&
-          typeof transfer === "boolean" && typeof material === "boolean" && /^[a-f0-9]{64}$/.test(location));
-        // Only rounds with a question consume the shared allowance, including on a new attempt.
-        check(one("SELECT 1 FROM threads WHERE scope=? AND batch=? AND turn=?", scope, batch, turn) ||
-          one("SELECT COUNT(*) AS n FROM (SELECT DISTINCT batch,turn FROM threads WHERE scope=?)", scope).n < limits.rounds);
-        if (turn === 1) check(parent === null);
-        else check(messages().some(s => s.kind === "answer" && s.key === parent && s.role === role &&
-          s.turn === turn - 1 && s.location === location));
-        if (transfer) {
-          // A clarification may go back to its author. Ownership cannot circle back.
-          check(!one(`WITH RECURSIVE chain(person) AS (
-            SELECT ? UNION SELECT s.target FROM slots s JOIN threads t USING(scope,key)
-            JOIN chain c ON s.role=c.person WHERE s.scope=? AND s.kind='ask' AND t.transfer=1
-          ) SELECT 1 FROM chain WHERE person=?`, to, scope, role));
-        }
-        run("INSERT INTO threads(scope,key,batch,turn,parent,transfer,material,location) VALUES(?,?,?,?,?,?,?,?)",
-          scope, key, batch, turn, parent, Number(transfer), Number(material), location);
-      }
-      if (kind === "answer") {
-        check(one("SELECT 1 FROM slots WHERE scope=? AND kind='consult' AND key=?", scope, consultation) &&
-          messages().some(s => s.kind === "ask" && s.key === key && s.target === role && s.turn === session.ready));
-      }
-      run("INSERT INTO slots(scope,kind,key,role,target) VALUES(?,?,?,?,?)", scope, kind, key, role, to || null);
-      return { granted: true };
-    }
-    if (action === "record") {
-      check(positive(data.comment) && /^[a-f0-9]{64}$/.test(data.digest));
-      check(run("UPDATE slots SET comment=?, digest=? WHERE scope=? AND kind=? AND key=? AND role=? AND comment IS NULL",
-        data.comment, data.digest, scope, data.kind, data.key, role).changes === 1);
-      return {};
-    }
-    check(mode === "standard");
-    if (action === "discussion") return { slots: messages() };
-    const { turn } = data;
-    check(action === "ready" && positive(turn) && turn <= limits.rounds && (turn === session.ready || turn === session.ready + 1));
-    run("UPDATE sessions SET ready=? WHERE id=?", turn, id);
-    return {
-      ready: one("SELECT COUNT(*) AS n FROM sessions WHERE scope=? AND mode='standard' AND id=role || ? AND ready>=? AND start>?",
-        scope, batch, turn, now - limits.reviewMs).n,
-      slots: messages(),
-    };
+    return discussion(sql, session, action, data, now);
   });
 }
 

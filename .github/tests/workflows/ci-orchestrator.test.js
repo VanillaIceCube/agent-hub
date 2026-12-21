@@ -15,6 +15,7 @@ test("Required CI waits for all gates and restricts reviewer credentials to same
   assert.equal(jobs.result.if, "always()");
   assert.deepEqual(jobs.result.permissions, {});
   assert.equal(jobs.result.steps.at(-1).run, "node policy/.github/scripts/require-ci.js");
+  assert.deepEqual(jobs.result.steps.at(-1).env, { RESULTS: "${{ toJSON(needs) }}" });
   assert.equal(jobs.result.steps[0].with.repository, "VanillaIceCube/infrastructure");
   for (const stage of ["lint", "test"]) {
     assert.ok(jobs.lint.steps.some(step => step.run?.includes("policy/.github/scripts/check-agent-hub.js " + stage)));

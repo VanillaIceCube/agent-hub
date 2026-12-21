@@ -195,3 +195,15 @@ test("direct and indirect delegation cycles and duplicate questions are blocked"
   assert.throws(() => build.call("claim", question("d".repeat(64), "security",
     { turn: 2, transfer: false, parent: "b".repeat(64) })));
 });
+
+test("a later attempt cannot record another run's reserved GitHub comment", t => {
+  const { session } = fixture(t);
+  const first = session(), later = session("code", 83);
+  const key = "c".repeat(64);
+  first.call("claim", question(key));
+  const receipt = { kind: "ask", key, comment: 42, digest: key };
+  assert.throws(() => later.call("record", receipt));
+  first.call("record", receipt);
+  assert.equal(first.call("discussion").slots.length, 1);
+  assert.deepEqual(later.call("discussion").slots, []);
+});

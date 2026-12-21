@@ -20,16 +20,17 @@ test("only authenticated, reserved questions can trigger bounded gh-aw consultat
     const suffix = turn === 1 ? "" : turn;
     const exchange = workflow.jobs["questions" + suffix];
     const worker = workflow.jobs["consult" + suffix];
-    assert.equal(exchange.env.ROUND, String(turn));
+    const action = exchange.steps.find(s => s.id === "exchange");
+    assert.equal(action.with.round, String(turn));
     assert.equal(worker.with.suffix, "-r" + turn);
     assert.equal(worker.needs, "questions" + suffix);
     assert.equal(worker.uses, consult.uses);
     assert.deepEqual(worker.permissions, consult.permissions);
-    assert.equal(exchange.steps.find(s => s.id === "exchange").uses, "./.github/actions/exchange-review");
+    assert.equal(action.uses, "./.github/actions/exchange-review");
     if (turn > 1) {
       assert.match(exchange.if, /outputs.active == 'true'/);
-      assert.equal(exchange.env.PREVIOUS, String(turn - 1));
-      assert.ok(exchange.env.TASK_DIGEST.includes(exchange.needs[0] + ".outputs.digest"));
+      assert.equal(action.with.previous, String(turn - 1));
+      assert.ok(action.with.digest.includes(exchange.needs[0] + ".outputs.digest"));
     }
   }
 });

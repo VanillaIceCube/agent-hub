@@ -17,13 +17,13 @@ const draft = findings => ({ findings, evidence: [], missing: [], event: finding
 
 test("the specialist must explicitly accept the exact offered finding", () => {
   assert.deepEqual(readProposal(slot, original), offered);
-  const evidence = { role: "security", questions: [original.body], offers: [offered], turn: 1 };
+  const evidence = { role: "security", questions: [{ body: original.body, offer: offered }], turn: 1 };
   const answer = { text: "Agreed.", decision: "concern", accept: "code-1" };
   validateAnswers(evidence, [answer]);
   for (const change of [{ decision: "unknown" }, { accept: "code-2" }, { followup: {} }]) {
     assert.throws(() => validateAnswers(evidence, [{ ...answer, ...change }]));
   }
-  assert.throws(() => validateAnswers({ ...evidence, offers: [null] }, [answer]));
+  assert.throws(() => validateAnswers({ ...evidence, questions: [{ body: original.body, offer: null }] }, [answer]));
   assert.throws(() => readProposal(slot, { body: "missing" }));
 });
 

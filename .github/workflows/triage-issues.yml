@@ -28,7 +28,7 @@ jobs:
     timeout-minutes: 15
     outputs:
       digest: ${{ steps.prepare.outputs.digest }}
-      implementation: ${{ steps.revision.outputs.sha }}
+      implementation: ${{ job.workflow_sha }}
       route: ${{ steps.prepare.outputs.route }}
     env:
       ROLE: issues
@@ -47,12 +47,6 @@ jobs:
       - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7
         with:
           node-version-file: .github/package.json
-      - id: revision
-        env:
-          IMPLEMENTATION: ${{ job.workflow_sha }}
-        run: |
-          echo "sha=$IMPLEMENTATION" >> "$GITHUB_OUTPUT"
-          echo "IMPLEMENTATION=$IMPLEMENTATION" >> "$GITHUB_ENV"
       - name: Check the new issue before granting Clerk Kent access
         id: route
         if: github.event_name == 'issues'
@@ -62,6 +56,8 @@ jobs:
           project_token: ${{ secrets.JUDEVERSE_PROJECT_TOKEN }}
       - name: Prepare public issue evidence
         id: prepare
+        env:
+          IMPLEMENTATION: ${{ job.workflow_sha }}
         if: github.event_name == 'workflow_dispatch' || steps.route.outputs.triage == 'true'
         uses: ./.github/actions/triage-issues
         with:
@@ -72,6 +68,7 @@ jobs:
       - name: Open metered session
         if: steps.prepare.outputs.digest != ''
         env:
+          IMPLEMENTATION: ${{ job.workflow_sha }}
           TASK_DIGEST: ${{ steps.prepare.outputs.digest }}
           REVIEW_GATEWAY_HOST: ${{ vars.REVIEW_GATEWAY_HOST }}
           REVIEW_KEY: ${{ secrets.CLERK_KENT_TRIAGE_KEY }}
@@ -116,7 +113,12 @@ jobs:
     env:
       ROLE: issues
       TASK_DIGEST: ${{ needs.intake.outputs.digest }}
+      IMPLEMENTATION: ${{ needs.intake.outputs.implementation }}
     steps:
+      - name: Verify workflow revision
+        env:
+          ACTUAL: ${{ job.workflow_sha }}
+        run: test "$ACTUAL" = "$IMPLEMENTATION"
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
         with:
           repository: ${{ job.workflow_repository }}
@@ -131,13 +133,6 @@ jobs:
       - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7
         with:
           node-version-file: .github/package.json
-      - name: Verify workflow revision
-        env:
-          EXPECTED: ${{ needs.intake.outputs.implementation }}
-          IMPLEMENTATION: ${{ job.workflow_sha }}
-        run: |
-          test "$EXPECTED" = "$IMPLEMENTATION"
-          echo "IMPLEMENTATION=$IMPLEMENTATION" >> "$GITHUB_ENV"
       - name: Load trusted input
         if: needs.intake.outputs.digest != ''
         uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2

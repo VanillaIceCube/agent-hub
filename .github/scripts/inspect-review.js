@@ -4,13 +4,8 @@ const { execFileSync } = require("node:child_process");
 const fs = require("node:fs");
 const path = require("node:path");
 const { taskFor } = require("./reviewers");
-
 const { instructionsFor } = require("../../agents/shared/core/scripts/instructions");
 const { limits } = require("../../agents/shared/core/scripts/policy");
-
-function instructions(role) {
-  return instructionsFor(taskFor(role).directory, "review", role);
-}
 
 function source(subject, sha, kind, selector, startLine) {
   if (!/^[a-f0-9]{40}$/.test(sha) || typeof selector !== "string" || !selector ||
@@ -43,12 +38,14 @@ function inspect(root, { kind, selector, revision = "head", page = 1, startLine 
     throw new Error("Invalid revision or page");
   const folder = path.join(root, "evidence");
   const snapshot = JSON.parse(fs.readFileSync(path.join(folder, "snapshot.json"), "utf8"));
-  const { target, discussion, role, pull, mode, question, available, reviewer } = snapshot;
+  if (!(Date.now() < snapshot.deadline)) throw new Error("Session expired");
+  const { target, discussion, role, pull, mode, question, resources, reviewer } = snapshot;
   let text;
   switch (kind) {
     case "index":
-      text = JSON.stringify({ target, role, pull, mode, question, available, reviewer,
-        required: snapshot.required, prior: snapshot.prior, approve: snapshot.approve, complete: snapshot.complete, discussion: discussion.map(({ body, ...meta }) => meta) });
+      text = JSON.stringify({ target, role, pull, mode, question, available: Object.keys(resources), reviewer,
+        required: snapshot.required, prior: snapshot.prior, approve: snapshot.approve, complete: snapshot.complete,
+        discussion: discussion.map(({ body, ...meta }) => meta) });
       break;
     case "discussion": {
       const item = discussion.find(entry => entry.key === selector);
@@ -87,13 +84,11 @@ function inspect(root, { kind, selector, revision = "head", page = 1, startLine 
   if (page > pages) throw new Error("Page outside result");
   const result = { kind, page, pages, head: target.head, revision: target[revision],
     data: text.slice((page - 1) * size, page * size) };
-  if (kind === "index") result.instructions = instructions(snapshot.role);
+  if (kind === "index") result.instructions = instructionsFor(taskFor(role).agent, "review", role);
   return result;
 }
 
 function handle(root, env) {
-  const { deadline } = JSON.parse(fs.readFileSync(path.join(root, "evidence", "snapshot.json")));
-  if (deadline && Date.now() >= deadline) throw new Error("Session expired");
   // Reserve before reading so simultaneous or invalid requests also count.
   for (let n = 1; n <= limits.evidenceReads; n++) {
     try {
@@ -134,4 +129,4 @@ if (require.main === module && process.argv[2] === "--initialize") {
   }
 }
 
-module.exports = { handle, inspect, instructions };
+module.exports = { handle, inspect };

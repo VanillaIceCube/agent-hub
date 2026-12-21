@@ -24,7 +24,7 @@ test("thread checks use the actual GitHub job names for each reviewer", () => {
     const workflow = YAML.parse(fs.readFileSync(path.join(__dirname, "../../workflows", file), "utf8"));
     const job = workflow.jobs.review;
     const publisher = job.steps.find(step => step.uses === "./.github/actions/publish-ai-review");
-    expected[publisher.with.persona_name] = [job.name, `${workflow.name} / ${job.name}`];
+    expected[taskFor(publisher.with.role).reviewer.name] = [job.name, `${workflow.name} / ${job.name}`];
   }
   assert.deepEqual(reviewChecks, expected);
 });
@@ -60,19 +60,18 @@ test("role registry, personas and workflow rounds agree with the shared policy",
   assert.equal(Object.keys(jobs).filter(name => name.startsWith("consult")).length, limits.rounds);
   assert.equal(Object.keys(reviewChecks).length, reviewers.length);
   for (const role of reviewers) {
-    const { directory, reviewer } = taskFor(role);
-    assert.ok(fs.readFileSync(path.join(root, directory, "../prompts/persona.md"), "utf8").includes(reviewer.name));
+    const { agent, reviewer } = taskFor(role);
+    assert.ok(fs.readFileSync(path.join(root, agent, "prompts/persona.md"), "utf8").includes(reviewer.name));
     assert.equal(typeof reviewer.required, "function");
     assert.equal(typeof reviewer.prerequisites, "function");
     assert.ok(jobs.questions.if.includes("inputs.role == '" + role + "'"));
   }
 });
 
-test("gateway identity checks and task instructions do not load the PR preparation job", () => {
+test("gateway and task consumers load without the evidence preparation job", () => {
+  const preparation = require.resolve("../../scripts/prepare-review");
   for (const name of ["review-gateway", "review-session", "triage-task"]) {
-    const source = fs.readFileSync(path.resolve(__dirname, "../../scripts", name + ".js"), "utf8");
-    assert.doesNotMatch(source, /require\(["']\.\/prepare-review["']\)/);
+    require("../../scripts/" + name);
+    assert.equal(require.cache[preparation], undefined, name);
   }
-  const tasks = fs.readFileSync(path.resolve(__dirname, "../../scripts/triage-task.js"), "utf8");
-  assert.doesNotMatch(tasks, /You are |Return a JSON|Follow the|\.md["']/);
 });

@@ -19,7 +19,7 @@ const bot = { id: 123, login: "fixture[bot]", type: "Bot" };
 
 const context = {
   repo: { owner: "owner", repo: "repo" },
-  payload: { pull_request: { number: 1, head: { sha: "new", repo: { full_name: "owner/repo" } } } },
+  payload: { pull_request: { number: 1, base: { sha: "base" }, head: { sha: "new", repo: { full_name: "owner/repo" } } } },
 };
 
 const core = { warning() {}, info() {} };
@@ -50,7 +50,7 @@ function lifecycle() {
       users: { getByUsername: async () => ({ data: bot }) },
       pulls: {
         get: async () => ({
-          data: { head: context.payload.pull_request.head, state: "open", base: { ref: "main" }, labels: [] },
+          data: { head: context.payload.pull_request.head, state: "open", base: { ref: "main", sha: "base" }, labels: [] },
         }),
         createReplyForReviewComment: async request => {
           replies.push(request);
@@ -185,7 +185,12 @@ test("human/other bot ownership, stale heads, unchanged source, security failure
     },
     h => {
       h.github.rest.pulls.get = async () => ({
-        data: { head: context.payload.pull_request.head, state: "open", base: { ref: "main" }, labels: [{ name: "Codex" }] },
+        data: { head: context.payload.pull_request.head, state: "open", base: { ref: "main", sha: "base" }, labels: [{ name: "Codex" }] },
+      });
+    },
+    h => {
+      h.github.rest.pulls.get = async () => ({
+        data: { head: context.payload.pull_request.head, state: "open", base: { sha: "changed" } },
       });
     },
     h => {

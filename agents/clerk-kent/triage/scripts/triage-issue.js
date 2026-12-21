@@ -149,8 +149,7 @@ async function prepareIssue(target, access) {
   };
   const since = Date.parse(issue.created_at) - 86_400_000;
   if (!Number.isFinite(since)) throw new TriageError("Invalid issue date.");
-  for (const slug of sharedOwners) {
-    const repo = owner.toLowerCase() + "/" + slug;
+  for (const repo of sharedRepos) {
     if ((await reader.rest("repos/" + repo)).visibility !== "public") throw new Error("Public evidence required");
     const recent = await recentIssues(reader, repo, since);
     for (const item of recent.filter(openIssue).slice(0, limit)) add(repo, item);
@@ -173,19 +172,16 @@ function classifier({ evidence, plan }, target) {
   if (source !== target.repo || evidence.number !== Number(target.number)) {
     throw new Error("Foreign issue");
   }
+  // Search order can change between intake and publication. Match the text the model actually saw.
+  const identity = item => JSON.stringify([issueKey(item), item.title, item.excerpt]);
+  const original = candidates.map(identity);
   return input => {
-    const match = index => {
-      if (!index) return 0;
-      const original = candidates[index - 1];
-      const found = input.candidates.find(item => issueKey(item) === issueKey(original) &&
-        item.title === original.title && item.excerpt === original.excerpt);
-      return found?.index || 0;
-    };
     if (input.source !== source) throw new Error("Mismatched issue source");
-    if (input.shared_owner_hint && input.candidates.some(item => !candidates.some(c =>
-      issueKey(c) === issueKey(item) && c.title === item.title && c.excerpt === item.excerpt))) {
+    const current = new Map(input.candidates.map(item => [identity(item), item.index]));
+    if (input.shared_owner_hint && input.candidates.some(item => !original.includes(identity(item)))) {
       throw new Error("Related work changed. Refresh issue evidence before writing.");
     }
+    const match = index => current.get(original[index - 1]) || 0;
     const parent = match(plan.parent);
     const sisters = plan.sisters.map(match).filter(Boolean);
     if (!input.shared_owner_hint && ((plan.parent && !parent) || sisters.length !== plan.sisters.length)) {

@@ -29,7 +29,7 @@ test("an early specialist picks up a late question once and verifies its GitHub 
   };
   const draft = { evidence: ["auth.js L42"], missing: [], findings: [] };
   const { task: evidence } = await handoff(channel, draft, async () => {});
-  assert.deepEqual(evidence.questions, [body]);
+  assert.deepEqual(evidence.questions, [{ key: slot.key, body, offer: null, history: [] }]);
   assert.equal(posted, 0);
   const plan = [{ decision: "clear", text: "auth.js L42 checks it" }];
   await respond({ ...channel, deadline: 0 }, draft, { evidence, plan });
@@ -130,8 +130,8 @@ test("three concurrent reviewers follow a question through GitHub and stop after
     const index = turn % 3;
     assert.equal(results.filter(r => r.task).length, 1);
     const evidence = results[index].task;
-    assert.equal(evidence.history[0].length, (turn - 1) * 2);
-    if (turn < 3) assert.equal(evidence.offers[0].finding.id, "code-1");
+    assert.equal(evidence.questions[0].history.length, (turn - 1) * 2);
+    if (turn < 3) assert.equal(evidence.questions[0].offer.finding.id, "code-1");
     const plan = [{ decision: "clear", text: "Checked file.js at line 10." }];
     if (turn < 3) plan[0].followup = { kind: turn === 1 ? "defer" : "ask", to: roles[(index + 1) % 3],
       text: turn === 1 ? "Is the guard built?" : "Which entrypoint uses it?", material: true };
@@ -176,11 +176,13 @@ test("an authenticated acceptance moves only the selected finding into the speci
   const a = channel("code"), b = channel("security");
   const finding = { path: "auth.js", line: 15, severity: "high", body: "Authorization gap", evidence: "auth.js L15", action: "Add guard" };
   const common = { head: pull.head.sha, summary: "Reviewed", evidence: ["auth.js L15"], actions: [], missing: [] };
+  const target = { head: pull.head.sha };
   const author = validate({ ...common, event: "REQUEST_CHANGES",
     findings: [finding, { ...finding, body: "Rounding error" }],
     questions: [{ kind: "defer", findingId: "code-1", to: "security", material: true, path: "auth.js", line: 15, text: "Confirm?" }],
-  }, { role: a.role, head: common.head });
-  const specialist = { ...structuredClone(common), event: "APPROVE", findings: [] };
+  }, { role: a.role, target, mode: "standard" });
+  const specialist = validate({ ...structuredClone(common), event: "APPROVE", findings: [] },
+    { role: b.role, target, mode: "standard", approve: true });
   await handoff({ ...a, turn: 1 }, author, assert.fail);
   const { task } = await handoff({ ...b, turn: 1 }, specialist, assert.fail);
   const plan = decision({ role: b.role, evidence: task }, [{ decision: "concern", accept: "code-1", text: "Confirmed missing guard." }]);

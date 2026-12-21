@@ -11,7 +11,7 @@ const snapshot = steps.find(step => step.id === "snapshot");
 
 test("security evidence is prepared independently before Codex starts", () => {
   assert.equal(snapshot.env.ROLE, "security");
-  assert.equal(snapshot.env.TRUNCATED, "${{ steps.pr-diff.outputs.truncated }}");
+  assert.equal(snapshot.env.TRUNCATED, "${{ steps.target.outputs.truncated }}");
   assert.equal(snapshot.env.REVIEW_INPUTS, "${{ toJSON(inputs) }}");
   assert.equal(steps.find(step => step.id === "app-token").with["permission-pull-requests"], "read");
   assert.equal(workflow.jobs.draft.needs, "evidence");
@@ -21,5 +21,5 @@ test("security evidence is prepared independently before Codex starts", () => {
   }
   assert.equal(snapshot.env.CODEQL_OK, "${{ steps.security-evidence.outputs.result }}");
   const publish = workflow.jobs.review.steps.find(step => step.uses === "./.github/actions/publish-ai-review");
-  assert.equal(publish.with.codeql_approval_eligible, "${{ needs.evidence.outputs.codeql }}");
+  assert.equal(publish.with.session, "${{ needs.evidence.outputs.session }}");
 });

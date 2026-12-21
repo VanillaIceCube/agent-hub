@@ -75,14 +75,15 @@ async function ask(channel, q, offer, parent, source) {
 async function answer(channel, { evidence, plan }, turn) {
   const { slots } = await channel.meter("discussion");
   const incoming = slots.filter(s => s.kind === "ask" && s.turn === turn && s.target === channel.role);
-  if (turn !== evidence.turn || incoming.length !== plan.length || new Set(evidence.keys).size !== plan.length) {
+  if (turn !== evidence.turn || incoming.length !== plan.length || new Set(evidence.questions.map(q => q.key)).size !== plan.length) {
     throw new Error("Unexpected consultation");
   }
   for (const [i, { decision, text, followup, accept }] of plan.entries()) {
-    const slot = incoming.find(s => s.key === evidence.keys[i]);
+    const question = evidence.questions[i];
+    const slot = incoming.find(s => s.key === question.key);
     if (!slot) throw new Error("Unknown question");
     const original = await readMessage(channel, slot);
-    if (original.body !== evidence.questions[i]) throw new Error("Question changed");
+    if (original.body !== question.body) throw new Error("Question changed");
     const offer = readProposal(slot, original);
     if (accept && accept !== offer?.finding.id) throw new Error("Unmatched acceptance");
     const body = decision + " · [Question](" + original.html_url + ") · " + channel.pull.head.sha +
@@ -115,11 +116,9 @@ async function handoff(channel, draft, sleep = wait, now = Date.now) {
   const active = turn < limits.rounds && asked.length > 0 && now() < channel.deadline - limits.publishingReserveMs;
   const incoming = asked.filter(s => s.target === role);
   if (!incoming.length || now() >= channel.deadline - limits.publishingReserveMs || draft.missing.length) return { active };
-  const questions = [], history = [], offers = [];
+  const questions = [];
   for (const slot of incoming) {
     const message = await readMessage(channel, slot);
-    questions.push(message.body);
-    offers.push(readProposal(slot, message));
     const thread = [];
     for (let key = slot.parent; key;) {
       const parent = state.slots.find(s => s.kind === "ask" && s.key === key);
@@ -128,12 +127,11 @@ async function handoff(channel, draft, sleep = wait, now = Date.now) {
       thread.unshift((await readMessage(channel, parent)).body, (await readMessage(channel, response)).body);
       key = parent.parent;
     }
-    history.push(thread);
+    questions.push({ key: slot.key, body: message.body, offer: readProposal(slot, message), history: thread });
   }
   const grant = await meter("consultation");
   if (!grant.granted) return { active };
-  return { active, task: { turn, keys: incoming.map(slot => slot.key), questions, history, offers,
-    evidence: draft.evidence, findings: draft.findings } };
+  return { active, task: { turn, questions, evidence: draft.evidence, findings: draft.findings } };
 }
 
 async function respond(channel, draft, answers, sleep = wait, now = Date.now) {

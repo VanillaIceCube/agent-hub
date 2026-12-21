@@ -1,10 +1,10 @@
 "use strict";
 
-const { limits, roles } = require("../../agents/shared/core/scripts/policy");
+const { roles } = require("../../agents/shared/core/scripts/policy");
 const fs = require("node:fs");
 const path = require("node:path");
 const { knownRepository } = require("../../agents/shared/core/scripts/judeverse");
-const { digest, gateway } = require("./metering");
+const { digest, gateway, finish } = require("./metering");
 const { instructionsFor } = require("../../agents/shared/core/scripts/instructions");
 const { taskFor } = require("./reviewers");
 const { validateAnswers } = require("../../agents/shared/review/scripts/consultation");
@@ -48,14 +48,13 @@ function instructions({ role, evidence }) {
   if (role === "alerts") {
     return { instructions: instructionsFor("robo-cop", role), evidence: evidence.records };
   }
-  return { instructions: instructionsFor(taskFor(role).directory, "consultation", role, evidence.turn), evidence };
+  return { instructions: instructionsFor(taskFor(role).agent, "consultation", role, evidence.turn), evidence };
 }
 
 function decision(task, candidate) {
   if (Buffer.byteLength(JSON.stringify(candidate)) > 64000) throw new Error("Oversized decision");
   if (task.role === "issues") {
-    const count = task.evidence.input.candidates.length;
-    validate(candidate, count);
+    validate(candidate, task.evidence.input.candidates.length);
   } else if (task.role === "alerts") {
     validatePartition(task.evidence.records, candidate);
   } else {
@@ -73,16 +72,14 @@ function readDecision(env, directory = "candidate") {
 
 async function main(action, env) {
   if (action === "begin") {
-    const target = binding(env);
-    load("task.json", env);
+    const { evidence, ...target } = load("task.json", env);
     await gateway(env, "begin", { role: target.role, run: target.run, attempt: target.attempt,
       target: { ...target, digest: env.TASK_DIGEST },
       started: Date.now(), mode: "triage" });
   } else if (action === "finish") {
     readDecision(env);
-    const usage = await gateway(env, "finish");
-    if (!Number.isSafeInteger(usage.calls) || usage.calls < 1 || usage.calls > limits.modelCalls) throw new Error("No accounting");
-    console.log(JSON.stringify({ role: env.ROLE, calls: usage.calls, reservedMicroUSD: usage.reservedMicroUSD }));
+    const usage = await finish(env);
+    console.log(JSON.stringify({ role: env.ROLE, ...usage }));
   } else if (action === "verify") {
     load("evidence/task.json", env);
   } else {

@@ -8,17 +8,16 @@ const read = (...parts) => fs.readFileSync(path.resolve(__dirname, "../../..", .
 const common = name => read("shared/review/prompts", name + ".md");
 
 // The caller selects the directory from the trusted registry, never from PR text.
-function instructionsFor(directory, task, role, turn) {
-  const agent = directory.split("/")[0];
+function instructionsFor(agent, task, role, turn) {
   const voice = read(agent, "prompts/persona.md");
   const parts = [voice, read("shared/core/prompts/voice.md")];
   if (task === "review") {
-    parts.push(read(directory, "prompts/review.md"), common("review")
+    parts.push(read(agent, "review/prompts/review.md"), common("review")
       .replaceAll("{{role}}", role).replace("{{questions}}", limits.questions).replace("{{rounds}}", limits.rounds),
       common("thread-rules"), common("gateway-rules"));
   } else if (task === "consultation") {
-    parts.push(common("consultation").replace("{{role}}", role).replace("{{followup}}",
-      turn < limits.rounds ? common("followup") : common("final-round")));
+    parts.push(common("consultation").replace("{{role}}", role).replace("{{turn}}", turn)
+      .replace("{{rounds}}", limits.rounds));
   } else if (task === "issues" || task === "alerts") {
     parts.push(read(agent, "triage/prompts/system.md"));
     if (task === "alerts") parts.push(read(agent, "triage/prompts/prompt.md"));

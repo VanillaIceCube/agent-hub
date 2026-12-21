@@ -12,7 +12,7 @@ async function exchange(runtime, env) {
   if (!collaboration) throw new Error("Unauthorized handoff");
   const { active, task } = await handoff({ ...channel, turn, answers }, draft);
   runtime.core.setOutput("active", String(active));
-  if (task) writeTask({ ...env, IMPLEMENTATION: session.implementation }, task);
+  if (task) writeTask({ ...env, IMPLEMENTATION: session.target.workflow }, task);
 }
 
 module.exports = { exchange };

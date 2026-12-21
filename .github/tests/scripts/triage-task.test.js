@@ -68,7 +68,7 @@ test("the agent can only partition anonymous indices once", () => {
 });
 
 test("specialists answer only the bounded set of questions in order", () => {
-  const task = { role: "security", evidence: { questions: ["Is authorization checked?"] } };
+  const task = { role: "security", evidence: { turn: 1, questions: [{ body: "Is authorization checked?", offer: null }] } };
   assert.match(instructions(task).instructions, /RoboCop/);
   const answer = { decision: "unknown", text: "No authorization evidence." };
   assert.deepEqual(decision(task, [answer]), [answer]);
@@ -78,7 +78,7 @@ test("specialists answer only the bounded set of questions in order", () => {
 });
 
 test("specialists may clarify or delegate once per answer before the last round", () => {
-  const task = { role: "security", evidence: { turn: 2, questions: Array(10).fill("What is checked?") } };
+  const task = { role: "security", evidence: { turn: 2, questions: Array(10).fill({ body: "What is checked?", offer: null }) } };
   const followup = { kind: "ask", to: "code", material: true, text: "Where is the check?" };
   const answers = Array(10).fill({ decision: "unknown", text: "No guard visible.", followup });
   assert.deepEqual(decision(task, answers), answers);

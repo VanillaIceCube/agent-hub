@@ -7,9 +7,8 @@ const { instructionsFor } = require("../../core/scripts/instructions");
 test("each reviewer keeps their own voice in consultations with a distinct response contract", () => {
   for (const [agent, role, voice] of [["obi-wan", "code", /Jedi mentor/],
     ["lint-eastwood", "build", /cowboy sheriff/], ["robo-cop", "security", /cyborg/]]) {
-    const folder = agent + "/review";
-    const review = instructionsFor(folder, "review", role);
-    const consultation = instructionsFor(folder, "consultation", role, 1);
+    const review = instructionsFor(agent, "review", role);
+    const consultation = instructionsFor(agent, "consultation", role, 1);
     assert.match(review, voice);
     assert.match(consultation, voice);
     assert.ok(review.includes(role + "-1"));
@@ -17,7 +16,7 @@ test("each reviewer keeps their own voice in consultations with a distinct respo
     assert.match(review, /submit-review/);
     assert.match(consultation, /followup/);
     assert.doesNotMatch(consultation, /submit-review|inspect-review/);
-    assert.match(instructionsFor(folder, "consultation", role, 3), /Final round/);
+    assert.match(instructionsFor(agent, "consultation", role, 3), /Round 3 of 3/);
   }
 });
 

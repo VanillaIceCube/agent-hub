@@ -6,29 +6,22 @@ All notable changes to this project are documented in this file.
 
 ### Added
 
-- Each agent has a `prompts/persona.md` for its character and voice. Reviewers use it in reviews, replies and consultations. Clerk Kent keeps issue fields factual and RoboCop returns only indices for alert groups.
-
-- Reviewers can request evidence by page, consult a specialist in GitHub comments and answer an authorized human question by manual dispatch. Operators can reserve review spend and run a fixed offline test profile.
+- Reviewers can inspect evidence by page, exchange questions in GitHub comments and reply to an authorized human by manual dispatch. Operators can cap spending and run a fixed offline test profile.
+- Each agent keeps its own voice in `prompts/persona.md`. Structured issue fields and alert groups stay factual.
 
 ### Fixed
 
-- A specialist must accept the exact proposed finding before taking ownership. Other findings on the same line stay with their author. Incomplete or duplicate alert groupings stop before ticket updates.
-
-- Missing required pages, failed prerequisites, stale heads and missing usage accounting prevent an approval.
+- Publication rejects a changed PR base, mismatched tested commit or missing usage record. A specialist must accept the exact finding to take ownership. An unanswered question blocks approval without downgrading an objection.
+- Lint Eastwood separates lint and test logs from a combined job. RoboCop rejects incomplete or duplicate alert groups before updating tickets.
 
 ### Changed
 
-- Reviewers own their evidence requirements. Clerk Kent owns issue selection and RoboCop owns alert grouping. Shared code checks draft coverage, handoffs, repository identities and usage limits.
-
-- Obi-Wan, Lint and RoboCop can ask follow-up questions and delegate through GitHub comments. Each PR head allows three rounds, ten questions, ten answers and six specialist runs across the team. The existing time, model request and spending limits still apply.
-- PR reviews, consultations, issue intake and alert grouping use gh-aw. Find the compiled workflows under `agent-review.lock.yml` and `agent-triage.lock.yml`. Rebuild both workflows with `npm run compile:agents --prefix .github`. Infrastructure owns CI validation commands and required result policy.
-- Review the new triage gateway credentials, switches, bot access and OIDC grants before enabling any caller.
-- Obi-Wan, RoboCop and Lint Eastwood share a Codex workflow with separate App identities and a trusted publisher. Callers need new metering credentials and workflow permissions before cutover.
+- PR reviews, consultations and both triage tasks run through two compiled gh-aw workflows. The three reviewers keep separate GitHub App identities and share target verification and publication. Infrastructure owns CI validation and required checks.
+- Each PR head allows three rounds, ten questions, ten answers and six specialist runs across the reviewers. [Operator setup](docs/MAINTENANCE.md#codex-review-operations) covers role credentials, request limits and the pending OIDC grants.
 
 ### Removed
 
-- Issue and alert workflows no longer accept upstream model keys or run direct inference clients.
-- Retired the PR context writer, prior-review action, direct PR inference client and paired system and task prompts.
+- Retired the direct inference clients, upstream model keys in caller workflows and separate PR context and prior-review actions.
 
 ## 2026-12-18
 

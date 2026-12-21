@@ -5,7 +5,7 @@ const assert = require("node:assert/strict");
 const fs = require("node:fs");
 const path = require("node:path");
 const { createHash } = require("node:crypto");
-const { verifyArtifact, reference, diagnostic } = require("../../scripts/review-resources");
+const { collectSupplement, verifyArtifact, reference, diagnostic } = require("../../scripts/review-resources");
 
 test("archive digest, expiry, attempt and workflow bind an approved artifact", () => {
   const data = Buffer.from("artifact");
@@ -28,4 +28,20 @@ test("diagnostics admit scoped, fresh facts only", async () => {
   assert.throws(() => diagnostic({ ...record, facts: { logs: "private" } }, grant, now));
   assert.throws(() => diagnostic({ ...record, service: "other" }, grant, now));
   await assert.rejects(reference({ url: "https://example.org/1", version: "1" }));
+});
+
+test("only an explicitly listed role can read an unambiguous resource", async () => {
+  const grant = { key: "context", kind: "issue", number: 7, roles: ["code"] };
+  const reads = [];
+  const github = { rest: { issues: { get: async request => {
+    reads.push(request.issue_number);
+    return { data: { title: "Known issue", body: "Body" } };
+  } } } };
+  const collect = grants => collectSupplement({ github, context: { repo: {} }, role: "code",
+    env: { RESOURCES: JSON.stringify(grants) } });
+  assert.deepEqual(await collect([{ ...grant, roles: "not-code" }, { ...grant, roles: ["security"] }]), {});
+  assert.deepEqual(reads, []);
+  assert.equal((await collect([grant]))["issue/context"].title, "Known issue");
+  assert.deepEqual(reads, [7]);
+  await assert.rejects(collect([grant, { ...grant, number: 8 }]), /Duplicate resource/);
 });

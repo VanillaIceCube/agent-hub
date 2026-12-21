@@ -3,9 +3,9 @@
 const { limits } = require("../../agents/shared/core/scripts/policy");
 const fs = require("node:fs");
 const path = require("node:path");
-const { repositoryIds: ids, validateTarget } = require("../../agents/shared/core/scripts/judeverse");
+const { collectSupplement } = require("./review-resources");
+const { validateTarget } = require("../../agents/shared/core/scripts/judeverse");
 const { taskFor } = require("./reviewers");
-
 const { clip } = require("../../agents/shared/core/scripts/text");
 const { identity } = require("../../agents/shared/review/scripts/discussion");
 
@@ -100,8 +100,7 @@ async function prepare({ github, context, core, app }, env) {
   const reviewer = await identity(app, env.APP_SLUG);
   const inputs = JSON.parse(env.REVIEW_INPUTS);
   const resources = resourcesFor(role, target, inputs, env);
-  const { collectSupplement } = require("./review-resources");
-  Object.assign(resources, await collectSupplement({ github, context, snapshot, ids, role, env }));
+  Object.assign(resources, await collectSupplement({ github, context, snapshot, role, env }));
   if (context.review.mode !== "standard") {
     const names = { lint_result: /^Lints?\b|^Workflow lint/, test_result: /^Tests\b|^Workflow lint/,
       dependency_vulnerability_result: /^Vulnerability\b/, dependency_malware_result: /^Malware\b/,
@@ -127,22 +126,15 @@ async function prepare({ github, context, core, app }, env) {
     required.every(key => !key.endsWith("_evidence") || Object.keys(resources[key]).some(k => k.endsWith("_log") && resources[key][k]));
   const approve = complete && resources.sandbox?.passed !== false && Object.values(resources.gates).every(value => value === "success") &&
     (task.reviewer.canApprove?.(env) ?? true);
-  const { mode, question } = context.review;
-  const envelope = { ...snapshot, role, reviewer, mode, deadline: context.review.started + limits.reviewMs, resources, available: Object.keys(resources),
-    required, prior: prior.map(item => item.key), approve, complete, question };
+  const { mode, question, started } = context.review;
+  const session = { target, role, reviewer, mode, started, question, approve, complete,
+    major: env.MAJOR === "true", codeql: env.CODEQL_OK === "true" };
+  const envelope = { ...snapshot, ...session, deadline: started + limits.reviewMs,
+    resources, required, prior: prior.map(item => item.key) };
   const serialized = JSON.stringify(envelope, (k, value) => typeof value === "string" ? clip(value, 32000) : value);
   if (Buffer.byteLength(serialized) > 1500000) throw new Error("Evidence exceeded budget");
   fs.writeFileSync("snapshot.json", serialized, { flag: "wx" });
-  core.setOutput("implementation", target.workflow);
-  core.setOutput("evidence_run", target.run);
-  core.setOutput("evidence_attempt", target.attempt);
-  core.setOutput("major", env.MAJOR === "true");
-  core.setOutput("codeql", env.CODEQL_OK === "true");
-  core.setOutput("question", JSON.stringify(question));
-  core.setOutput("approve", approve);
-  core.setOutput("complete", complete);
-  core.setOutput("bot", reviewer.login);
-  core.setOutput("bot_id", reviewer.id);
+  core.setOutput("session", JSON.stringify(session));
 }
 
 module.exports = { collectEvidence, prepare, resourcesFor };
