@@ -1,7 +1,6 @@
 "use strict";
 
-const fs = require("node:fs");
-const path = require("node:path");
+const { readPrompts } = require("../../../shared/core/scripts/prompts");
 const { messageTexts } = require("../../../shared/core/scripts/openai");
 const { sharedOwners } = require("../../../shared/core/scripts/judeverse");
 const { TriageError } = require("../../../shared/core/scripts/github");
@@ -56,12 +55,13 @@ function validate(plan, count, legacy = false) {
 
 async function classify(report, candidates, ownerHint = null) {
   if (!report.send) throw new Error("Configure the source repository's Clerk Kent key and reviewer project.");
+  const { system, task } = readPrompts("clerk-kent", "triage");
   const body = {
     model: report.model || "gpt-6-luna",
     store: false,
     max_output_tokens: 900,
     reasoning: { effort: "low" },
-    instructions: fs.readFileSync(path.join(__dirname, "../prompts/system.md"), "utf8").trim().replaceAll("\n", " "),
+    instructions: system + "\n\n" + task,
     input: JSON.stringify({
       title: report.issue.title.slice(0, 256),
       report: splitBody(report.issue.body ?? "").visible.slice(0, 6000),

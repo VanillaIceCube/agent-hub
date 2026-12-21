@@ -19,7 +19,7 @@ test("RoboCop bounds CodeQL evidence and explains when it blocks approval", () =
 
 test("RoboCop includes agent scripts and trusted prompts in Agent Hub's sensitive files", async t => {
   const temp = temporaryDirectory(t);
-  const paths = ["agents/shared/review/scripts/verdict.js", "agents/obi-wan/review/prompts/system.md", ".github/actions/example/action.yml"];
+  const paths = ["agents/shared/core/scripts/prompts.js", "agents/obi-wan/system.md", "agents/robo-cop/triage/prompts/prompt.md", ".github/actions/example/action.yml"];
   const github = {
     rest: { checks: {}, pulls: { listFiles: "files" } },
     async paginate(method, params) {

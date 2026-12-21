@@ -1,6 +1,6 @@
 "use strict";
 
-const { compactText, cleanList } = require("../../../shared/review/scripts/verdict");
+const compactText = text => String(text || "").replace(/\s+/g, " ").trim();
 
 const name = "Obi-Wan Code-nobi";
 
@@ -11,15 +11,8 @@ function cleanMajorUpgradeBrief(value) {
 
   const dependency = compactText(value.dependency);
   const recommendation = compactText(value.recommendation);
-  // Older review drafts supplied the cause and impact in separate fields.
-  const upgradeStory = compactText(value.upgrade_story ?? value.upgradeStory) || cleanList([
-    value.upgrade_trigger ?? value.upgradeTrigger,
-    value.why_major ?? value.whyMajor ?? value.upstream_summary ?? value.upstreamSummary,
-    value.benefits,
-  ]).join(" ");
-  const repositoryImpact = compactText(
-    value.repository_impact ?? value.repositoryImpact ?? value.repository_recommendation ?? value.repositoryRecommendation,
-  ) || compactText(value.repository_exposure ?? value.repositoryExposure);
+  const upgradeStory = compactText(value.upgrade_story);
+  const repositoryImpact = compactText(value.repository_impact);
   const sources = (Array.isArray(value.sources) ? value.sources : [])
     .filter((source) => typeof source === "string")
     .map((source) => source.trim())
@@ -70,18 +63,16 @@ function assess(parsed, { requireMajorUpgradeBrief }) {
   return { details };
 }
 
-module.exports = {
-  name,
-  writeEvidence: require("./context"),
-  assess,
-  format: {
-    icon: "⚔️",
-    findings: "🔎 Findings",
-    evidence: "📚 Evidence reviewed",
-    actions: "✅ Next step",
-  },
-  incomplete: {
-    summary: "**Review incomplete; check failed.** The full diff extends beyond my review horizon, and a partial reading cannot guide a safe verdict. The path remains closed until every changed line is brought into view.",
-    action: "Split the change into smaller pull requests or intentionally raise my reviewed diff budget, then call for my review again.",
-  },
-};
+async function prepare({ client, env, evidence, readEvidence }) {
+  if (env.UPGRADE) {
+    const { writeUpstreamMajorUpgradeEvidence } = require("./get-major-upgrade-evidence");
+    await writeUpstreamMajorUpgradeEvidence(client, { RUNNER_TEMP: env.RUNNER_TEMP, UPDATED_DEPENDENCIES_JSON: env.UPGRADE });
+    evidence.majorUpgrade = readEvidence("upstream-major-upgrade-evidence.json");
+  }
+  if (client.context.repo.repo !== "infrastructure") {
+    evidence.autoMerge = await require("./get-auto-merge-evidence")(client, env);
+  }
+  return true;
+}
+
+module.exports = { name, gateway: true, prepare, assess };

@@ -1,22 +1,20 @@
 "use strict";
 
-const { codeqlAnalyzers } = require("../../../shared/review/scripts/checks");
-
 const LANGUAGE_DEFINITIONS = {
   python: {
-    analyzerName: codeqlAnalyzers.python,
+    analyzerName: "Analyze Python",
     category: "/language:python",
     baselineLanguages: ["python"],
     sourcePattern: /\.py$/,
   },
   javascript: {
-    analyzerName: codeqlAnalyzers.javascript,
+    analyzerName: "Analyze JavaScript/TypeScript",
     category: "/language:javascript-typescript",
     baselineLanguages: ["javascript", "javascript-typescript"],
     sourcePattern: /\.(?:[cm]?[jt]s|[jt]sx)$/,
   },
   actions: {
-    analyzerName: codeqlAnalyzers.actions,
+    analyzerName: "Analyze GitHub Actions",
     category: "/language:actions",
     baselineLanguages: ["actions"],
   },

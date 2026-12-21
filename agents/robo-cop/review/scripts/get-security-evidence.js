@@ -87,7 +87,7 @@ module.exports = async function getSecurityEvidence({ github, context }, env) {
     .filter(filename => sensitivePaths.test(filename) || (repo === 'agent-hub' && filename.startsWith('agents/')));
 
   const securityChecks = checkRuns
-    .filter((check) => /gitleaks|secret scan|malware|vulnerab|dependency|codeql|security/i.test(check.name || ''))
+    .filter((check) => /^CodeQL(?: \/|$)/i.test(check.name || ''))
     .map((check) => ({
       id: check.id,
       name: check.name,

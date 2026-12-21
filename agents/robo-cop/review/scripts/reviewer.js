@@ -1,26 +1,16 @@
 "use strict";
 
-const name = "RoboCop";
+const security = require("./get-security-evidence");
 
-function assess({ event }, { codeqlApprovalEligible }) {
-  if (event === "APPROVE" && codeqlApprovalEligible !== true) {
-    return { blocked: "RoboCop cannot approve without verified CodeQL evidence." };
-  }
-  return {};
+async function prepare({ client, gates, evidence, readEvidence, filtered, env }) {
+  const { repo } = client.context.repo;
+  const inputs = Object.fromEntries(Object.entries(gates).map(([key, value]) => [key.toUpperCase(), value]));
+  const complete = await security(client, { ...inputs, GITHUB_WORKSPACE: env.GITHUB_WORKSPACE, RUNNER_TEMP: env.RUNNER_TEMP });
+  const { upstream_gates, codeql_interpretation, security_sensitive_files, gate_reports } = readEvidence("security-evidence.json");
+  evidence.security = { upstream_gates, codeql_interpretation, security_sensitive_files,
+    reports: Object.fromEntries(Object.entries(gate_reports).map(([key, value]) => [key, filtered(value)])) };
+  return complete && ["secret_scan", "dependency_vulnerability", ...(repo === "infrastructure" ? [] : ["dependency_malware"])]
+    .every(key => upstream_gates[key] === "success");
 }
 
-module.exports = {
-  name,
-  writeEvidence: require("./context"),
-  assess,
-  format: {
-    icon: "🤖",
-    findings: "⚠️ Security findings",
-    evidence: "📋 Evidence",
-    actions: "▶️ Directive",
-  },
-  incomplete: {
-    summary: "**REVIEW INCOMPLETE. DIRECTIVE: CHECK FAILED. SECURITY VERDICT: WITHHELD.** DIFF SIZE EXCEEDS AUTHORIZED REVIEW PARAMETERS. PARTIAL EVIDENCE DOES NOT CONSTITUTE SECURITY CLEARANCE.",
-    action: "REDUCE DIFF SCOPE OR AUTHORIZE A HIGHER REVIEW BUDGET, THEN RESUBMIT FOR SECURITY SCAN.",
-  },
-};
+module.exports = { name: "RoboCop", scans: true, gateway: true, prepare };

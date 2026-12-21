@@ -29,4 +29,5 @@ module.exports = async function getAutoMergeEvidence({ github, context, core }, 
   }
   saveEvidence(env, "auto-merge-api-evidence.json", evidence);
   core.info(JSON.stringify(evidence));
+  return evidence;
 };
