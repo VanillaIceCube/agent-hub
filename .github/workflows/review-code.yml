@@ -58,7 +58,6 @@ jobs:
           model_key: ${{ secrets.OBI_WAN_OPENAI_API_KEY }}
           diagnostics: ${{ vars.REVIEW_DIAGNOSTICS }}
           gates: ${{ toJSON(inputs) }}
-          sandbox: ${{ vars.AGENT_HUB_REVIEW_SANDBOX_ENABLED == 'true' && github.event.pull_request.base.ref == 'main' }}
           upgrade: ${{ steps.dependabot-metadata.outputs.update-type == 'version-update:semver-major' && steps.dependabot-metadata.outputs.updated-dependencies-json || '' }}
 
   review:

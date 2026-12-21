@@ -119,7 +119,7 @@ async function jobEvidence(github, target, run, role, read) {
   return results;
 }
 
-async function collect(github, target, pr, env, sandbox) {
+async function collect(github, target, pr, env) {
   fs.mkdirSync("evidence");
   const role = env.REVIEWER;
   let remaining = 64 * 1024 * 1024;
@@ -153,7 +153,7 @@ async function collect(github, target, pr, env, sandbox) {
           // GitHub identifies the run on an artifact, but does not identify its attempt on retries.
           const attempt = run.run_attempt === 1 ? 1 : null;
           const content = (ci && run.id === Number(env.GITHUB_RUN_ID)) || release
-            ? await optional(() => inspectArtifact(item, run, role, read, sandbox)) : { status: "inventory only" };
+            ? await optional(() => inspectArtifact(item, run, role, read)) : { status: "inventory only" };
           files.push({ id: item.id, name: filtered(item.name), size: item.size_in_bytes, digest: item.digest,
             created: item.created_at, expired: item.expired, attempt, ...content });
         }

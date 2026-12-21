@@ -53,7 +53,6 @@ jobs:
           model_key: ${{ secrets.LINT_EASTWOOD_OPENAI_API_KEY }}
           diagnostics: ${{ vars.REVIEW_DIAGNOSTICS }}
           gates: ${{ toJSON(inputs) }}
-          sandbox: ${{ vars.AGENT_HUB_REVIEW_SANDBOX_ENABLED == 'true' && github.event.pull_request.base.ref == 'main' }}
 
   review:
     needs: investigate

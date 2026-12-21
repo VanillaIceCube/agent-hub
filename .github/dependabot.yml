@@ -14,6 +14,6 @@ updates:
       actions:
         patterns: ['*']
   - package-ecosystem: npm
-    directories: [/.github, /agents/shared/review/sandbox]
+    directory: /.github
     schedule:
       interval: weekly
