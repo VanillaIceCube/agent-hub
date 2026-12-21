@@ -96,7 +96,10 @@ test("three concurrent reviewers follow a question through GitHub and stop after
   const comments = [];
   const roles = ["code", "security", "build"];
   const drafts = roles.map(() => ({ missing: [], findings: [], event: "APPROVE", evidence: ["file.js L10"] }));
-  drafts[0].questions = [{ kind: "defer", to: "security", material: true, path: "file.js", line: 10,
+  drafts[0].event = "REQUEST_CHANGES";
+  drafts[0].findings = [{ id: "code-1", path: "file.js", line: 10, severity: "high",
+    body: "Missing guard", evidence: "file.js L10", action: "Restore the guard" }];
+  drafts[0].questions = [{ kind: "defer", findingId: "code-1", to: "security", material: true, path: "file.js", line: 10,
     text: "Is access checked?" }];
   const channels = roles.map(role => {
     const meter = (action, data = {}) => control(db, policy, role + ".82.1", role, action, data);
@@ -128,17 +131,68 @@ test("three concurrent reviewers follow a question through GitHub and stop after
     assert.equal(results.filter(r => r.task).length, 1);
     const evidence = results[index].task;
     assert.equal(evidence.history[0].length, (turn - 1) * 2);
+    if (turn < 3) assert.equal(evidence.offers[0].finding.id, "code-1");
     const plan = [{ decision: "clear", text: "Checked file.js at line 10." }];
     if (turn < 3) plan[0].followup = { kind: turn === 1 ? "defer" : "ask", to: roles[(index + 1) % 3],
       text: turn === 1 ? "Is the guard built?" : "Which entrypoint uses it?", material: true };
     answers.fill(null);
-    answers[index] = { evidence, plan };
+    const { decision } = require("../../scripts/triage-task");
+    answers[index] = { evidence, plan: decision({ role: roles[index], evidence }, plan) };
   }
   await Promise.all(channels.map((channel, i) => respond(channel, drafts[i], answers[i], sleep)));
   assert.equal(comments.length, 6);
+  assert.equal(drafts[0].findings[0].id, "code-1");
   assert.equal(db.prepare("SELECT COUNT(*) AS n FROM slots WHERE kind='consult'").get().n, 3);
   for (const draft of drafts) {
     assert.deepEqual(draft.missing, []);
     assert.equal(draft.evidence.length, 2);
   }
+});
+
+test("an authenticated acceptance moves only the selected finding into the specialist review", async () => {
+  const { taskFor } = require("../../scripts/reviewers");
+  const { validate } = require("../../scripts/submit-review");
+  const { nativeReview } = require("../../scripts/review-session");
+  const { decision } = require("../../scripts/triage-task");
+  const slots = [], comments = [];
+  const channel = role => ({
+    role, digest, pull, deadline: Date.now() + 600000, current: async () => pull,
+    meter: async (action, data) => {
+      if (action === "claim") slots.push({ ...data, role, target: data.to });
+      if (action === "record") Object.assign(slots.at(-1), data);
+      return { slots, ready: 3, granted: true };
+    },
+    github: { rest: { issues: {
+      getComment: async ({ comment_id }) => ({ data: comments[comment_id - 1] }),
+      createComment: async ({ body }) => {
+        const id = comments.length + 1;
+        const data = { id, body, issue_url: pull.issue_url, html_url: "url/" + id, user: { type: "Bot" },
+          performed_via_github_app: { id: taskFor(role).app }, created_at: "now", updated_at: "now" };
+        comments.push(data);
+        return { data };
+      },
+    } } },
+  });
+  const a = channel("code"), b = channel("security");
+  const finding = { path: "auth.js", line: 15, severity: "high", body: "Authorization gap", evidence: "auth.js L15", action: "Add guard" };
+  const common = { head: pull.head.sha, summary: "Reviewed", evidence: ["auth.js L15"], actions: [], missing: [] };
+  const author = validate({ ...common, event: "REQUEST_CHANGES",
+    findings: [finding, { ...finding, body: "Rounding error" }],
+    questions: [{ kind: "defer", findingId: "code-1", to: "security", material: true, path: "auth.js", line: 15, text: "Confirm?" }],
+  }, { role: a.role, head: common.head });
+  const specialist = { ...structuredClone(common), event: "APPROVE", findings: [] };
+  await handoff({ ...a, turn: 1 }, author, assert.fail);
+  const { task } = await handoff({ ...b, turn: 1 }, specialist, assert.fail);
+  const plan = decision({ role: b.role, evidence: task }, [{ decision: "concern", accept: "code-1", text: "Confirmed missing guard." }]);
+  await handoff({ ...b, turn: 2, answers: { evidence: task, plan } }, specialist, assert.fail);
+  for (const [side, draft] of [[a, author], [b, specialist]]) await respond(side, draft, null, assert.fail);
+  const first = nativeReview(author), second = nativeReview(specialist);
+  assert.equal(first.event, "REQUEST_CHANGES");
+  assert.equal(second.event, "REQUEST_CHANGES");
+  assert.equal(second.summary, "Confirmed missing guard.");
+  assert.equal(first.comments.length, 1);
+  assert.equal(second.comments.length, 1);
+  assert.match(first.comments[0].body, /Rounding error/);
+  assert.match(second.comments[0].body, /Authorization gap/);
+  assert.deepEqual(specialist.missing, []);
 });

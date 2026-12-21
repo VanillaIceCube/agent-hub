@@ -4,7 +4,7 @@ const { execFileSync } = require("node:child_process");
 const { createHash } = require("node:crypto");
 const fs = require("node:fs");
 const path = require("node:path");
-const { clip } = require("../../agents/shared/review/scripts/discussion");
+const { clip } = require("../../agents/shared/core/scripts/text");
 const { owner } = require("../../agents/shared/core/scripts/judeverse");
 
 const publicHosts = new Set(["registry.npmjs.org", "pypi.org", "docs.github.com", "developers.openai.com",

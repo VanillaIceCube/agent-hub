@@ -6,10 +6,11 @@ const path = require("node:path");
 const test = require("node:test");
 const { temporaryDirectory } = require("../../../agents/shared/tests/fixtures/temporary-directory");
 const {
-  restoreGroups,
   writeSource,
   reconcile,
 } = require("../../actions/track-security-alerts/track-security-alerts");
+
+const { restoreGroups } = require("../../../agents/robo-cop/triage/scripts/alert-groups");
 
 const feeds = ["codeql", "vulnerability", "malware"];
 const reader = { FEED: "codeql", ROBOCOP_TOKEN: "fixture-reader" };

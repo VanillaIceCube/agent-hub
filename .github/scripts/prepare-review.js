@@ -1,29 +1,13 @@
 "use strict";
 
+const { limits } = require("../../agents/shared/core/scripts/policy");
 const fs = require("node:fs");
 const path = require("node:path");
-const { owner, repositories } = require("../../agents/shared/core/scripts/judeverse");
+const { repositoryIds: ids, validateTarget } = require("../../agents/shared/core/scripts/judeverse");
 const { taskFor } = require("./reviewers");
 
-const { clip, identity } = require("../../agents/shared/review/scripts/discussion");
-const getLockfileEvidence = require("../../agents/obi-wan/review/scripts/get-lockfile-evidence");
-
-const ids = {
-  "agent-hub": 1474964210, infrastructure: 1414122449, "fullstack-template": 1313249501,
-  notoli: 969730279, macromapper: 1313135892, "mera-mera-no-mi-chest": 1490598486,
-};
-
-function knownRepository(repository, id) {
-  return repositories.some(repo => repository === owner + "/" + repo && ids[repo] === id);
-}
-
-function validateTarget({ repository, base, head, id, pr, run, attempt }) {
-  if (!knownRepository(repository, id) ||
-      ![base, head].every(sha => typeof sha === "string" && /^[0-9a-f]{40}$/.test(sha)) ||
-      ![id, pr, run, attempt].every(n => Number.isSafeInteger(n) && n > 0)) {
-    throw new Error("Invalid review target");
-  }
-}
+const { clip } = require("../../agents/shared/core/scripts/text");
+const { identity } = require("../../agents/shared/review/scripts/discussion");
 
 // The trusted caller supplies the target and read-only transport. No URL or token from the model.
 async function collectEvidence(c, read) {
@@ -89,41 +73,14 @@ async function collectEvidence(c, read) {
   } };
 }
 
-function prerequisites(role, repo) {
-  const scans = ["dependency_vulnerability_result", "dependency_malware_result"];
-  if (role === "code") return ["agent-hub", "infrastructure"].includes(repo) ? [] : scans;
-  if (role === "build") return ["lint_result", "test_result"];
-  return ["codeql_result", "secret_scan_result", ...scans.slice(0, repo === "infrastructure" ? 1 : 2)];
-}
-
 function resourcesFor(role, target, inputs, env) {
+  const { reviewer } = taskFor(role);
   const repo = target.repository.split("/")[1];
-  const resources = { gates: Object.fromEntries(prerequisites(role, repo).map(key => [key, inputs[key] || "missing"])) };
-  if (role === "build") {
-    for (const key of ["lint_evidence", "test_evidence"]) {
-      const report = JSON.parse(inputs[key] || "{}");
-      resources[key] = Object.fromEntries(Object.entries(report)
-        .filter(([k]) => /_(log|status)$/.test(k)).map(([k, value]) => [k, clip(value, 8000)]));
-    }
-  }
-  for (const name of ["security-evidence", "upstream-major-upgrade-evidence", "auto-merge-api-evidence"]) {
+  const gates = Object.fromEntries(reviewer.prerequisites(repo).map(key => [key, inputs[key] || "missing"]));
+  const resources = { gates, ...reviewer.collect?.({ target, inputs, env, repo, subject: path.resolve("subject") }) };
+  for (const name of reviewer.files || []) {
     const file = path.join(env.RUNNER_TEMP, name + ".json");
     if (fs.existsSync(file)) resources[name] = JSON.parse(fs.readFileSync(file, "utf8"));
-  }
-  if (role === "code" && env.DEPENDABOT_PR === "true") {
-    resources.dependencies = JSON.parse(env.UPDATED_DEPENDENCIES_JSON || "[]");
-    if (!resources.dependencies.length) throw new Error("Missing dependency metadata");
-    if (env.EXCLUDED_FILES === "frontend/package-lock.json" && env.SOURCE_DIFF_BYTES === "0") {
-      const cwd = process.cwd();
-      try {
-        process.chdir(path.join(cwd, "subject"));
-        resources.lockfile = getLockfileEvidence({ ...env, BASE_SHA: target.base, HEAD_SHA: target.head,
-          DEPENDENCY_VULNERABILITY_RESULT: inputs.dependency_vulnerability_result,
-          DEPENDENCY_MALWARE_RESULT: inputs.dependency_malware_result });
-      } finally {
-        process.chdir(cwd);
-      }
-    }
   }
   return resources;
 }
@@ -154,15 +111,7 @@ async function prepare({ github, context, core, app }, env) {
       resources.gates[key] = matches.length && matches.every(job => job.conclusion === "success") ? "success" : "missing";
     }
   }
-  const required = ["gates", ...["security-evidence", "lockfile", "upstream-major-upgrade-evidence",
-    "dependencies", "auto-merge-api-evidence"].filter(key => key in resources)];
-  if (role === "security" && !resources["security-evidence"]) throw new Error("Missing scanner evidence");
-  if (env.MAJOR === "true" && !resources["upstream-major-upgrade-evidence"]) throw new Error("Missing release evidence");
-  if (role === "build") {
-    for (const key of ["lint", "test"]) {
-      if (resources.gates[key + "_result"] === "failure") required.push(key + "_evidence");
-    }
-  }
+  const required = ["gates", ...task.reviewer.required(resources, env)];
   if (inputs.profile && inputs.profile !== "none") {
     const sandbox = JSON.parse(Buffer.from(env.SANDBOX, "base64"));
     if (sandbox.head !== target.head || sandbox.profile !== inputs.profile || typeof sandbox.passed !== "boolean") {
@@ -173,18 +122,13 @@ async function prepare({ github, context, core, app }, env) {
   }
   const prior = snapshot.discussion.filter(item => item.authorId === reviewer.id &&
     item.author === reviewer.login && (item.key.startsWith("inline-") || item.state === "CHANGES_REQUESTED"));
-  // Agent Hub exposes contract tests and workflow lint in a single upstream job.
-  if (role === "build" && target.repository === owner + "/agent-hub" && !inputs.test_evidence) {
-    resources.test_evidence = Object.fromEntries(Object.entries(resources.lint_evidence)
-      .filter(([key]) => key.startsWith("test_")));
-  }
   const complete = Object.values(resources.gates).every(value => ["success", "failure"].includes(value)) &&
     !prior.some(item => item.truncated) && !snapshot.pull.truncated &&
     required.every(key => !key.endsWith("_evidence") || Object.keys(resources[key]).some(k => k.endsWith("_log") && resources[key][k]));
   const approve = complete && resources.sandbox?.passed !== false && Object.values(resources.gates).every(value => value === "success") &&
-    (role !== "security" || env.CODEQL_OK === "true");
+    (task.reviewer.canApprove?.(env) ?? true);
   const { mode, question } = context.review;
-  const envelope = { ...snapshot, role, reviewer, mode, deadline: context.review.started + 600000, resources, available: Object.keys(resources),
+  const envelope = { ...snapshot, role, reviewer, mode, deadline: context.review.started + limits.reviewMs, resources, available: Object.keys(resources),
     required, prior: prior.map(item => item.key), approve, complete, question };
   const serialized = JSON.stringify(envelope, (k, value) => typeof value === "string" ? clip(value, 32000) : value);
   if (Buffer.byteLength(serialized) > 1500000) throw new Error("Evidence exceeded budget");
@@ -201,4 +145,4 @@ async function prepare({ github, context, core, app }, env) {
   core.setOutput("bot_id", reviewer.id);
 }
 
-module.exports = { knownRepository, collectEvidence, prepare, prerequisites, resourcesFor, validateTarget };
+module.exports = { collectEvidence, prepare, resourcesFor };

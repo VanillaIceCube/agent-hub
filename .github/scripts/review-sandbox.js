@@ -2,7 +2,7 @@
 
 const { spawnSync } = require("node:child_process");
 const fs = require("node:fs");
-const { clip } = require("../../agents/shared/review/scripts/discussion");
+const { clip } = require("../../agents/shared/core/scripts/text");
 
 // The digest-approved image supplies offline dependencies and fixed profile launchers.
 // Never mount the host checkout, runner home, Docker socket or a writable host path.

@@ -1,9 +1,10 @@
 "use strict";
 
+const { limits, reviewers } = require("../../agents/shared/core/scripts/policy");
 const { setTimeout: wait } = require("node:timers/promises");
 const { taskFor } = require("./reviewers");
-const { sentence } = require("./submit-review");
-const { clip } = require("../../agents/shared/review/scripts/discussion");
+const { proposal, readProposal, applyDiscussion } = require("../../agents/shared/review/scripts/consultation");
+const { clip, sentence } = require("../../agents/shared/core/scripts/text");
 
 async function humanQuestion(github, repo, pull, key, role) {
   const match = /^(comment|inline)-([1-9]\d*)$/.exec(key);
@@ -60,12 +61,13 @@ function questionKey(digest, location, text) {
   return digest(JSON.stringify([location, text.trim().toLowerCase().replace(/\s+/g, " ")]));
 }
 
-async function ask(channel, q, parent, source) {
+async function ask(channel, q, offer, parent, source) {
   const { digest, pull, turn } = channel;
   const location = parent?.location || digest(JSON.stringify([q.path, q.line]));
   const key = questionKey(digest, location, q.text);
   const context = parent ? "[Follow-up](" + source.html_url + ")" : q.path + " L" + q.line;
-  const body = q.kind + " → " + taskFor(q.to).reviewer.name + " · " + pull.head.sha + "\n\n" + context + " — " + q.text;
+  const body = q.kind + " → " + taskFor(q.to).reviewer.name + " · " + pull.head.sha + "\n\n" +
+    (offer ? proposal(offer) + "\n\n" : "") + context + " — " + q.text;
   await post(channel, "ask", key, body, { turn, to: q.to, location, parent: parent?.key || null,
     transfer: q.kind === "defer", material: q.material });
 }
@@ -76,14 +78,17 @@ async function answer(channel, { evidence, plan }, turn) {
   if (turn !== evidence.turn || incoming.length !== plan.length || new Set(evidence.keys).size !== plan.length) {
     throw new Error("Unexpected consultation");
   }
-  for (const [i, { decision, text, followup }] of plan.entries()) {
+  for (const [i, { decision, text, followup, accept }] of plan.entries()) {
     const slot = incoming.find(s => s.key === evidence.keys[i]);
     if (!slot) throw new Error("Unknown question");
     const original = await readMessage(channel, slot);
     if (original.body !== evidence.questions[i]) throw new Error("Question changed");
-    const body = decision + " · [Question](" + original.html_url + ") · " + channel.pull.head.sha + "\n\n" + text;
+    const offer = readProposal(slot, original);
+    if (accept && accept !== offer?.finding.id) throw new Error("Unmatched acceptance");
+    const body = decision + " · [Question](" + original.html_url + ") · " + channel.pull.head.sha +
+      (accept ? " · accepted " + accept : "") + "\n\n" + text;
     const published = await post(channel, "answer", slot.key, body);
-    if (followup) await ask(channel, followup, slot, published);
+    if (followup) await ask(channel, followup, followup.kind === "defer" ? offer : null, slot, published);
   }
 }
 
@@ -91,29 +96,35 @@ async function handoff(channel, draft, sleep = wait, now = Date.now) {
   const { role, meter, current, turn, answers } = channel;
   if (answers) await answer(channel, answers, turn - 1);
   if (turn === 1 && !draft.missing.length) {
-    for (const q of draft.questions || []) await ask(channel, q);
+    for (const q of draft.questions || []) {
+      const finding = q.kind === "defer" && draft.findings.find(item => item.id === q.findingId);
+      if (q.kind === "defer" && !finding) throw new Error("Missing proposed finding");
+      await ask(channel, q, finding ? { finding, event: draft.event } : null);
+    }
   }
   // Each reviewer posts before marking this round ready, even when it has no questions.
-  const end = Math.min(channel.deadline - 15000, now() + 120000);
+  const end = Math.min(channel.deadline - limits.publishingReserveMs, now() + limits.readinessMs);
   let state;
   do {
     await current();
     state = await meter("ready", { turn });
-    if (state.ready >= 3 || now() >= end) break;
+    if (state.ready >= reviewers.length || now() >= end) break;
     await sleep(Math.min(4000, end - now()));
   } while (true);
   const asked = state.slots.filter(s => s.kind === "ask" && s.turn === turn);
-  const active = turn < 3 && asked.length > 0 && now() < channel.deadline - 15000;
+  const active = turn < limits.rounds && asked.length > 0 && now() < channel.deadline - limits.publishingReserveMs;
   const incoming = asked.filter(s => s.target === role);
-  if (!incoming.length || now() >= channel.deadline - 15000 || draft.missing.length) return { active };
-  const questions = [], history = [];
+  if (!incoming.length || now() >= channel.deadline - limits.publishingReserveMs || draft.missing.length) return { active };
+  const questions = [], history = [], offers = [];
   for (const slot of incoming) {
-    questions.push((await readMessage(channel, slot)).body);
+    const message = await readMessage(channel, slot);
+    questions.push(message.body);
+    offers.push(readProposal(slot, message));
     const thread = [];
     for (let key = slot.parent; key;) {
       const parent = state.slots.find(s => s.kind === "ask" && s.key === key);
       const response = state.slots.find(s => s.kind === "answer" && s.key === key);
-      if (!parent || !response || parent.turn >= slot.turn || thread.length >= 4) throw new Error("Invalid thread");
+      if (!parent || !response || parent.turn >= slot.turn || thread.length >= (limits.rounds - 1) * 2) throw new Error("Invalid thread");
       thread.unshift((await readMessage(channel, parent)).body, (await readMessage(channel, response)).body);
       key = parent.parent;
     }
@@ -121,14 +132,14 @@ async function handoff(channel, draft, sleep = wait, now = Date.now) {
   }
   const grant = await meter("consultation");
   if (!grant.granted) return { active };
-  return { active, task: { turn, keys: incoming.map(slot => slot.key), questions, history,
+  return { active, task: { turn, keys: incoming.map(slot => slot.key), questions, history, offers,
     evidence: draft.evidence, findings: draft.findings } };
 }
 
 async function respond(channel, draft, answers, sleep = wait, now = Date.now) {
   const { role, meter, current, digest } = channel;
-  if (answers) await answer(channel, answers, 3);
-  const end = Math.min(channel.deadline - 15000, now() + 75000);
+  if (answers) await answer(channel, answers, limits.rounds);
+  const end = Math.min(channel.deadline - limits.publishingReserveMs, now() + limits.answersMs);
   let slots, questions, responses;
   // Rebuild the discussion from authenticated comments. No mutable draft passes between jobs.
   do {
@@ -141,31 +152,15 @@ async function respond(channel, draft, answers, sleep = wait, now = Date.now) {
   } while (true);
   const initial = new Map((draft.questions || []).map(q =>
     [questionKey(digest, digest(JSON.stringify([q.path, q.line])), q.text), q]));
+  const exchanges = [];
   for (const slot of questions) {
     const original = await readMessage(channel, slot);
-    const q = slot.role === role && !slot.parent ? initial.get(slot.key) : null;
-    if (q) initial.delete(slot.key);
     const result = responses.get(slot.key);
     const message = result && await readMessage(channel, result);
     if (result && result.role !== slot.target) throw new Error("Wrong specialist");
-    const concern = message?.body.startsWith("concern ·");
-    if (concern && result.role === role && !draft.findings.length) {
-      draft.missing.push("Specialist concern — " + message.html_url);
-    }
-    if (slot.role !== role) {
-      if (slot.material && !message) draft.missing.push("Missing specialist response — " + original.html_url);
-      continue;
-    }
-    if (message) draft.evidence.push("Specialist response " + message.html_url);
-    if (message?.body.startsWith("clear ·")) continue;
-    if (concern && q?.kind === "defer") {
-      draft.findings = draft.findings.filter(f => f.path !== q.path || f.line !== q.line);
-      if (!draft.findings.length) draft.event = "COMMENT";
-    } else if (slot.material || (message && draft.event === "APPROVE")) {
-      draft.missing.push("Needs human review — " + original.html_url);
-    }
+    exchanges.push({ slot, original, message, result });
   }
-  for (const q of initial.values()) if (q.material) draft.missing.push("Needs human review — " + q.text);
+  applyDiscussion(draft, role, exchanges, initial);
 }
 
 module.exports = { handoff, respond, humanQuestion, reply, readMessage };

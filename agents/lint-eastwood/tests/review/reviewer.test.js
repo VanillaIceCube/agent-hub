@@ -10,3 +10,11 @@ test("build findings keep failure evidence and next steps distinct", () => {
     evidence: ["Unit test 12"], actions: ["Seed the fixture"] });
   assert.match(result, /Lint Eastwood.*Build findings.*Missing fixture.*Check evidence.*Unit test 12.*Fix.*Seed the fixture/s);
 });
+
+test("a combined Agent Hub job supplies only the test log and status for a test failure", () => {
+  const inputs = { lint_evidence: JSON.stringify({ lint_log: "ok", test_log: "timeout", test_status: "failure", test_env: "private" }) };
+  const resources = reviewer.collect({ repo: "agent-hub", inputs });
+  assert.deepEqual(resources.test_evidence, { test_log: "timeout", test_status: "failure" });
+  assert.deepEqual(reviewer.required({ gates: { lint_result: "success", test_result: "failure" } }), ["test_evidence"]);
+  assert.deepEqual(reviewer.collect({ repo: "notoli", inputs }).test_evidence, {});
+});

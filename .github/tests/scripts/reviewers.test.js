@@ -53,3 +53,26 @@ test("each agent script has a matching test under its responsibility", () => {
   const actual = fs.globSync("*/tests/**/*.test.js", { cwd: root });
   assert.deepEqual(actual.sort(), expected.sort());
 });
+
+test("role registry, personas and workflow rounds agree with the shared policy", () => {
+  const { reviewers, limits } = require("../../../agents/shared/core/scripts/policy");
+  const { jobs } = YAML.parse(fs.readFileSync(path.resolve(__dirname, "../../workflows/review-handoff.yml"), "utf8"));
+  assert.equal(Object.keys(jobs).filter(name => name.startsWith("consult")).length, limits.rounds);
+  assert.equal(Object.keys(reviewChecks).length, reviewers.length);
+  for (const role of reviewers) {
+    const { directory, reviewer } = taskFor(role);
+    assert.ok(fs.readFileSync(path.join(root, directory, "../prompts/persona.md"), "utf8").includes(reviewer.name));
+    assert.equal(typeof reviewer.required, "function");
+    assert.equal(typeof reviewer.prerequisites, "function");
+    assert.ok(jobs.questions.if.includes("inputs.role == '" + role + "'"));
+  }
+});
+
+test("gateway identity checks and task instructions do not load the PR preparation job", () => {
+  for (const name of ["review-gateway", "review-session", "triage-task"]) {
+    const source = fs.readFileSync(path.resolve(__dirname, "../../scripts", name + ".js"), "utf8");
+    assert.doesNotMatch(source, /require\(["']\.\/prepare-review["']\)/);
+  }
+  const tasks = fs.readFileSync(path.resolve(__dirname, "../../scripts/triage-task.js"), "utf8");
+  assert.doesNotMatch(tasks, /You are |Return a JSON|Follow the|\.md["']/);
+});

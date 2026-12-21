@@ -1,20 +1,18 @@
 "use strict";
 
+const { limits, reviewers, triage, roles } = require("../../agents/shared/core/scripts/policy");
 // Operator process behind TLS. Holds upstream credentials, never a GitHub token.
 // Only reservation metadata and usage counters enter SQLite. Discussion stays on GitHub.
 const { DatabaseSync } = require("node:sqlite");
 const http = require("node:http");
 const { createHash } = require("node:crypto");
-const { validateTarget, knownRepository } = require("./prepare-review");
+const { validateTarget, knownRepository } = require("../../agents/shared/core/scripts/judeverse");
 
 function check(ok) {
   if (!ok) throw new Error("Review request denied");
 }
 
 const positive = n => Number.isSafeInteger(n) && n > 0;
-const reviewers = ["build", "code", "security"];
-const triage = ["issues", "alerts"];
-const roles = [...reviewers, ...triage];
 function openLedger(path) {
   const db = new DatabaseSync(path, { timeout: 3000 });
   db.exec('CREATE TABLE IF NOT EXISTS sessions (id TEXT PRIMARY KEY, role TEXT, scope TEXT, mode TEXT, start INTEGER, closed INTEGER DEFAULT 0, ready INTEGER DEFAULT 0)');
@@ -52,21 +50,21 @@ function control(db, policy, id, role, action, data, now = Date.now()) {
         validateTarget(target);
         check(["standard", "preview", "deep", "reply"].includes(mode));
       }
-      check(data.role === role && positive(data.started) && data.started <= now + 5000 && now - data.started < 600000);
+      check(data.role === role && positive(data.started) && data.started <= now + 5000 && now - data.started < limits.reviewMs);
       if (mode === "standard") check(target.run === data.run && target.attempt === data.attempt);
       check(policy.repositories.includes(target.repository) && policy.modes.includes(mode) &&
         policy[mode] &&
         id === [role, data.run, data.attempt].join(".") && positive(data.run) && positive(data.attempt));
       const scope = isTriage ? [target.id, role, target.digest].join("/") : [target.id, target.pr, target.head].join("/");
       if (mode === "preview") {
-        check(!one("SELECT 1 FROM sessions WHERE mode='preview' AND closed=0 AND start>?", now - 600000));
+        check(!one("SELECT 1 FROM sessions WHERE mode='preview' AND closed=0 AND start>?", now - limits.reviewMs));
       }
       run("INSERT INTO sessions(id,role,scope,mode,start) VALUES(?,?,?,?,?)", id, role, scope, mode, data.started);
       return { scope };
     }
 
     const session = one("SELECT * FROM sessions WHERE id=? AND role=?", id, role);
-    check(session && !session.closed && now - session.start < 600000 && policy.modes.includes(session.mode));
+    check(session && !session.closed && now - session.start < limits.reviewMs && policy.modes.includes(session.mode));
     const { scope, mode } = session;
     const usage = one("SELECT COUNT(*) AS count, SUM(usage IS NULL) AS pending, SUM(cost) AS total FROM calls WHERE session=?", id);
     check(!usage.pending);
@@ -78,10 +76,10 @@ function control(db, policy, id, role, action, data, now = Date.now()) {
       const midnight = date.setUTCHours(0, 0, 0, 0);
       const first = date.setUTCDate(1);
       const spent = one("SELECT SUM(cost) AS month, SUM(CASE WHEN stamp>=? THEN cost ELSE 0 END) AS day, SUM(CASE WHEN role=? THEN cost ELSE 0 END) AS persona FROM calls JOIN sessions ON session=id WHERE stamp>=?", midnight, role, first);
-      check(usage.count < 12 && usage.total + ceiling <= perRun && spent.persona + ceiling <= perRole &&
+      check(usage.count < limits.modelCalls && usage.total + ceiling <= perRun && spent.persona + ceiling <= perRole &&
         spent.day + ceiling <= day && spent.month + ceiling <= month);
       const entry = run("INSERT INTO calls(session,stamp,cost,fingerprint) VALUES(?,?,?,?)", id, now, ceiling, data.fingerprint);
-      return { entry: entry.lastInsertRowid, remaining: 600000 - (now - session.start) };
+      return { entry: entry.lastInsertRowid, remaining: limits.reviewMs - (now - session.start) };
     }
     if (action === "finish") {
       check(usage.count > 0);
@@ -99,7 +97,7 @@ function control(db, policy, id, role, action, data, now = Date.now()) {
     if (action === "consultation") {
       check(mode === "standard" && session.ready && messages().some(s =>
         s.kind === "ask" && s.target === role && s.turn === session.ready));
-      if (count("consult") >= 6) return { granted: false };
+      if (count("consult") >= limits.consultations) return { granted: false };
       const result = run("INSERT OR IGNORE INTO slots(scope,kind,key,role) VALUES(?,'consult',?,?)", scope, consultation, role);
       return { granted: result.changes === 1 };
     }
@@ -107,14 +105,14 @@ function control(db, policy, id, role, action, data, now = Date.now()) {
       const { kind, key, to } = data;
       check(["ask", "answer", "reply"].includes(kind) && /^[a-f0-9]{64}$/.test(key));
       check((mode === "reply") === (kind === "reply"));
-      check(count(kind) < (kind === "reply" ? 2 : 10));
+      check(count(kind) < (kind === "reply" ? limits.humanReplies : limits.questions));
       if (kind === "ask") {
         const { turn, parent, transfer, material, location } = data;
-        check(turn === session.ready + 1 && turn <= 3 && reviewers.includes(to) && to !== role &&
+        check(turn === session.ready + 1 && turn <= limits.rounds && reviewers.includes(to) && to !== role &&
           typeof transfer === "boolean" && typeof material === "boolean" && /^[a-f0-9]{64}$/.test(location));
         // Only rounds with a question consume the shared allowance, including on a new attempt.
         check(one("SELECT 1 FROM threads WHERE scope=? AND batch=? AND turn=?", scope, batch, turn) ||
-          one("SELECT COUNT(*) AS n FROM (SELECT DISTINCT batch,turn FROM threads WHERE scope=?)", scope).n < 3);
+          one("SELECT COUNT(*) AS n FROM (SELECT DISTINCT batch,turn FROM threads WHERE scope=?)", scope).n < limits.rounds);
         if (turn === 1) check(parent === null);
         else check(messages().some(s => s.kind === "answer" && s.key === parent && s.role === role &&
           s.turn === turn - 1 && s.location === location));
@@ -144,11 +142,11 @@ function control(db, policy, id, role, action, data, now = Date.now()) {
     check(mode === "standard");
     if (action === "discussion") return { slots: messages() };
     const { turn } = data;
-    check(action === "ready" && positive(turn) && turn <= 3 && (turn === session.ready || turn === session.ready + 1));
+    check(action === "ready" && positive(turn) && turn <= limits.rounds && (turn === session.ready || turn === session.ready + 1));
     run("UPDATE sessions SET ready=? WHERE id=?", turn, id);
     return {
       ready: one("SELECT COUNT(*) AS n FROM sessions WHERE scope=? AND mode='standard' AND id=role || ? AND ready>=? AND start>?",
-        scope, batch, turn, now - 600000).n,
+        scope, batch, turn, now - limits.reviewMs).n,
       slots: messages(),
     };
   });

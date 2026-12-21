@@ -2,18 +2,60 @@
 
 const { alertRefsFromBody, managedFeedFromBody, normalizeAlertRefs } = require("./alert-tickets");
 
-// Recover model omissions only before reconciliation; reject unknown/duplicate refs.
-function groupsFromDraft(source, draft, core) {
-  if (!source.alerts.length) return [];
-  const parsed = JSON.parse(draft);
-  if (!Array.isArray(parsed?.groups) || parsed.groups.length > 25) throw new Error("Invalid model group inventory; no issues changed.");
-  const { groups, recoveredRefs } = validateGroups(source, parsed.groups, { recoverOmissions: true });
-  if (recoveredRefs.length) core.warning(`Recovered omitted alerts with source-linked groups: ${recoveredRefs.join(", ")}`);
-  return groups;
+const { createHash } = require("node:crypto");
+const maxGroups = 25;
+
+function inventoryDigest(source) {
+  return createHash("sha256").update(JSON.stringify(source)).digest("hex");
 }
 
-function validateGroups(source, groups, { recoverOmissions = false } = {}) {
-  if (!Array.isArray(source?.alerts) || !Array.isArray(groups)) throw new Error("Invalid alert/group inventory; no issues changed.");
+function validatePartition(records, candidate) {
+  const known = new Set(records.map(item => item.index));
+  if (!Array.isArray(candidate?.groups) || Object.keys(candidate).length !== 1 ||
+      !candidate.groups.length || candidate.groups.length > maxGroups ||
+      candidate.groups.some(group => !Array.isArray(group) || !group.length || group.some(n => !known.delete(n))) ||
+      known.size) throw new Error("Expected each alert index exactly once");
+}
+
+// Never upload scanner payloads, identifiers, paths or remediation prose.
+// Only equality within each column is relevant to the grouping decision.
+function anonymize(source) {
+  const columns = [new Map(), new Map(), new Map()];
+  function token(column, value) {
+    const values = columns[column];
+    if (!values.has(value)) values.set(value, values.size + 1);
+    return values.get(value);
+  }
+  const records = source.alerts.map((item, i) => ({
+    index: i + 1, cause: token(0, item.ghsa || item.rule),
+    component: token(1, item.package || item.rule), location: token(2, item.manifest || item.location),
+  }));
+  return { records, inventory: inventoryDigest(source) };
+}
+
+function restoreGroups(source, { evidence, plan }) {
+  if (evidence.inventory !== inventoryDigest(source)) throw new Error("Alert inventory changed");
+  validatePartition(evidence.records, plan);
+  const groups = plan.groups.map(indices => {
+    const items = indices.map(index => source.alerts[index - 1]);
+    const components = [...new Set(items.map(item => item.package || item.rule))];
+    const label = components.join(", ").replace(/[\r\n]/g, " ").slice(0, 84);
+    return { title: "Resolve " + source.feed + " alerts for " + label,
+      summary: "Investigate " + items.length + " linked finding(s) affecting " + label + ".",
+      recommendation: source.feed === "codeql" ? "Review the reported data flow and rerun CodeQL after correction."
+        : "Check each linked advisory, update the affected dependency and verify the resulting lockfile and tests.",
+      alert_refs: items.map(item => item.ref) };
+  });
+  return JSON.stringify({ groups });
+}
+
+function groupsFromDraft(source, draft) {
+  if (!source.alerts.length) return [];
+  return validateGroups(source, JSON.parse(draft)?.groups);
+}
+
+function validateGroups(source, groups) {
+  if (!Array.isArray(source?.alerts) || !Array.isArray(groups) || groups.length > maxGroups) throw new Error("Invalid alert/group inventory; no issues changed.");
   const known = new Set();
   for (const alert of source.alerts) {
     if (!/^(dependabot|code-scanning):\d+$/.test(alert?.ref) || known.has(alert.ref)) throw new Error("Invalid or duplicate source alert ref; no issues changed.");
@@ -33,14 +75,8 @@ function validateGroups(source, groups, { recoverOmissions = false } = {}) {
     return { ...group, alert_refs: [...group.alert_refs].sort() };
   });
   const missing = [...known].filter(ref => !seen.has(ref)).sort();
-  if (missing.length && !recoverOmissions) throw new Error(`Uncovered source alerts: ${missing.join(", ")}; no issues changed.`);
-  for (const ref of missing) result.push({
-    title: `Investigate security alert ${ref}`,
-    summary: `The grouping draft omitted ${ref}. This deterministic recovery item retains its authoritative source link.`,
-    recommendation: "Review the linked advisory or scanner finding and determine the repository-specific remediation. No fix or version has been inferred.",
-    alert_refs: [ref],
-  });
-  return { groups: result, recoveredRefs: missing };
+  if (missing.length) throw new Error(`Uncovered source alerts: ${missing.join(", ")}; no issues changed.`);
+  return result;
 }
 
 function planReconciliation({ feed, groups, issues, repo }) {
@@ -102,4 +138,4 @@ function planReconciliation({ feed, groups, issues, repo }) {
   };
 }
 
-module.exports = { groupsFromDraft, planReconciliation, validateGroups };
+module.exports = { anonymize, restoreGroups, validatePartition, groupsFromDraft, planReconciliation, validateGroups };

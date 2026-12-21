@@ -4,7 +4,7 @@ const test = require("node:test");
 const assert = require("node:assert/strict");
 const fs = require("node:fs");
 const path = require("node:path");
-const { prepare, collectEvidence, resourcesFor, prerequisites } = require("../../scripts/prepare-review");
+const { prepare, collectEvidence, resourcesFor } = require("../../scripts/prepare-review");
 const target = { repository: "VanillaIceCube/agent-hub", id: 1474964210, base: "a".repeat(40), head: "b".repeat(40),
   pr: 17, run: 82, attempt: 1 };
 
@@ -69,10 +69,7 @@ test("rejects foreign inputs, stale commits, wrong attempts, partial results and
 });
 
 
-test("check dependencies follow caller scope and failure logs are filtered", () => {
-  assert.deepEqual(prerequisites("code", "agent-hub"), []);
-  assert.equal(prerequisites("code", "notoli").length, 2);
-  assert.equal(prerequisites("security", "infrastructure").length, 3);
+test("build gate results and filtered failure logs reach the evidence snapshot", () => {
   const resources = resourcesFor("build", target, { lint_result: "failure",
     lint_evidence: JSON.stringify({ private: "internal", lint_log: "error ghp_dummy" }) }, { RUNNER_TEMP: __dirname });
   assert.deepEqual(resources.gates, { lint_result: "failure", test_result: "missing" });

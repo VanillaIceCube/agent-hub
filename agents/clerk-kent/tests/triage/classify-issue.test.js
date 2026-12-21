@@ -24,7 +24,8 @@ test("invalid selections, timeouts and incomplete responses leave issues untouch
 
 test("new model decisions must include a known owner and valid field and sister selections", async () => {
   const { site, issue, decision } = feedbackFixture();
-  for (const invalid of [{ owner: undefined }, { owner: "other" }, { sisters: [2] }, { priority: "P7" }, { summary: "" }]) {
+  for (const invalid of [{ owner: undefined }, { owner: "other" }, { sisters: [2] }, { priority: "P7" }, { summary: "" },
+    { summary: "<!-- hidden -->" }, { verification: "ghp_abcdefgh" }, { extra: "unknown field" }]) {
     site.model = () => ({ ...decision, ...invalid });
     await assert.rejects(site.run(issue), TriageError);
   }

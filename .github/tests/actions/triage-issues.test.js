@@ -8,7 +8,8 @@ const path = require("node:path");
 const test = require("node:test");
 const YAML = require("yaml");
 const { temporaryDirectory } = require("../../../agents/shared/tests/fixtures/temporary-directory");
-const { prepare, classifier, issueAccess, routeEvent, run } = require("../../actions/triage-issues/triage-issues");
+const { prepareIssue, classifier } = require("../../../agents/clerk-kent/triage/scripts/triage-issue");
+const { sourceFor, issueAccess, routeEvent, run } = require("../../actions/triage-issues/triage-issues");
 const { TriageError } = require("../../../agents/shared/core/scripts/github");
 const { feedbackId } = require("../../../agents/clerk-kent/triage/scripts/issue-access");
 const { Site, repoOf, plan, bot, macro, notoli, mera, template } = require("../../../agents/clerk-kent/tests/fixtures/site");
@@ -137,14 +138,14 @@ test("read-only preparation and a verified decision reconcile an eligible public
   const site = new Site();
   const issue = site.issue(notoli, 87);
   const env = workflowEnv(issue);
-  const evidence = await prepare(env, site.services.access);
+  const evidence = await prepareIssue(sourceFor(env), site.services.access);
   assert.equal(evidence.node, issue.node_id);
   assert.ok(site.scopes.every(s => !s.write));
-  const decide = classifier({ evidence, plan: { ...plan, owner: "product" } }, env);
+  const decide = classifier({ evidence, plan: { ...plan, owner: "product" } }, sourceFor(env));
   await run(env, { ...site.services, decide, expected: evidence }, assert.fail);
   assert.equal(site.calls.length, 0);
   assert.equal(site.values.get(issue)[1], "P2");
-  assert.throws(() => classifier({ evidence, plan }, { ...env, ISSUE_NUMBER: "88" }), /Foreign/);
+  assert.throws(() => classifier({ evidence, plan }, sourceFor({ ...env, ISSUE_NUMBER: "88" })), /Foreign/);
   issue.title = "Changed since intake";
   await assert.rejects(run(env, { ...site.services, decide, expected: evidence }, async () => {}), /changed/);
 });
@@ -158,18 +159,6 @@ test("invalid source responses stop after three attempts", async () => {
   assert.equal(site.scopes.length, 3);
   assert.deepEqual(delays, [15_000, 60_000]);
   assert.equal(site.lanes.length + site.writes.length + site.calls.length, 0);
-});
-
-test("selection follows the verified issue when candidate order changes", () => {
-  const a = { repo: macro, number: 1, title: "one", excerpt: "" };
-  const b = { repo: template, number: 5, title: "two", excerpt: "" };
-  const evidence = { number: 12, input: { source: notoli, candidates: [a, b] } };
-  const decide = classifier({ evidence, plan: { ...plan, parent: 2, sisters: [1] } },
-    { ISSUE_REPOSITORY: notoli, ISSUE_NUMBER: "12" });
-  const result = decide({ source: notoli, candidates: [{ ...b, index: 1 }, { ...a, index: 2 }] });
-  assert.equal(result.parent, 1);
-  assert.deepEqual(result.sisters, [2]);
-  assert.throws(() => decide({ source: notoli, shared_owner_hint: template, candidates: [{ ...a, title: "new" }] }));
 });
 
 const { privateKey, publicKey } = generateKeyPairSync("rsa", { modulusLength: 2048 });

@@ -6,13 +6,19 @@ All notable changes to this project are documented in this file.
 
 ### Added
 
+- Each agent has a `prompts/persona.md` for its character and voice. Reviewers use it in reviews, replies and consultations. Clerk Kent keeps issue fields factual and RoboCop returns only indices for alert groups.
+
 - Reviewers can request evidence by page, consult a specialist in GitHub comments and answer an authorized human question by manual dispatch. Operators can reserve review spend and run a fixed offline test profile.
 
 ### Fixed
 
+- A specialist must accept the exact proposed finding before taking ownership. Other findings on the same line stay with their author. Incomplete or duplicate alert groupings stop before ticket updates.
+
 - Missing required pages, failed prerequisites, stale heads and missing usage accounting prevent an approval.
 
 ### Changed
+
+- Reviewers own their evidence requirements. Clerk Kent owns issue selection and RoboCop owns alert grouping. Shared code checks draft coverage, handoffs, repository identities and usage limits.
 
 - Obi-Wan, Lint and RoboCop can ask follow-up questions and delegate through GitHub comments. Each PR head allows three rounds, ten questions, ten answers and six specialist runs across the team. The existing time, model request and spending limits still apply.
 - PR reviews, consultations, issue intake and alert grouping use gh-aw. Find the compiled workflows under `agent-review.lock.yml` and `agent-triage.lock.yml`. Rebuild both workflows with `npm run compile:agents --prefix .github`. Infrastructure owns CI validation commands and required result policy.

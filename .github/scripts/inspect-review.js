@@ -5,12 +5,11 @@ const fs = require("node:fs");
 const path = require("node:path");
 const { taskFor } = require("./reviewers");
 
+const { instructionsFor } = require("../../agents/shared/core/scripts/instructions");
+const { limits } = require("../../agents/shared/core/scripts/policy");
+
 function instructions(role) {
-  const { directory, reviewer } = taskFor(role);
-  if (!reviewer) throw new Error("Expected a PR reviewer");
-  const read = folder => fs.readFileSync(path.join(__dirname, "../../agents", folder, "prompts/codex.md"), "utf8");
-  return [read(directory), read("shared/review"), ...["thread-rules", "gateway-rules"].map(name =>
-    fs.readFileSync(path.join(__dirname, "../../agents/shared/review/prompts", name + ".md"), "utf8"))].join("\n");
+  return instructionsFor(taskFor(role).directory, "review", role);
 }
 
 function source(subject, sha, kind, selector, startLine) {
@@ -96,7 +95,7 @@ function handle(root, env) {
   const { deadline } = JSON.parse(fs.readFileSync(path.join(root, "evidence", "snapshot.json")));
   if (deadline && Date.now() >= deadline) throw new Error("Session expired");
   // Reserve before reading so simultaneous or invalid requests also count.
-  for (let n = 1; n <= 30; n++) {
+  for (let n = 1; n <= limits.evidenceReads; n++) {
     try {
       fs.writeFileSync(path.join(root, "evidence", "request-" + n), "", { flag: "wx" });
     } catch (error) {
@@ -111,7 +110,7 @@ function handle(root, env) {
     fs.appendFileSync(path.join(root, "evidence", "reads.jsonl"), JSON.stringify({
       kind: result.kind, selector: env.INPUT_SELECTOR, page: result.page, pages: result.pages,
     }) + "\n");
-    return { ...result, remaining: 30 - n };
+    return { ...result, remaining: limits.evidenceReads - n };
   }
   fs.writeFileSync(path.join(root, "evidence", "exhausted"), "");
   throw new Error("Evidence call budget exhausted");

@@ -3,7 +3,7 @@
 const { execFileSync } = require("node:child_process");
 const { isDeepStrictEqual } = require("node:util");
 
-module.exports = function getLockfileEvidence(env) {
+module.exports = function getLockfileEvidence(env, cwd = process.cwd()) {
   const vulnerability = env.DEPENDENCY_VULNERABILITY_RESULT;
   const malware = env.DEPENDENCY_MALWARE_RESULT;
   if (vulnerability !== "success" || malware !== "success") {
@@ -16,7 +16,7 @@ module.exports = function getLockfileEvidence(env) {
     !update.prevVersion || !update.newVersion || update.prevVersion === update.newVersion
   )) throw new Error("Missing Dependabot npm package names or version transitions.");
 
-  const read = sha => JSON.parse(execFileSync("git", ["show", sha + ":" + env.EXCLUDED_FILES], { maxBuffer: 5_000_000 }));
+  const read = sha => JSON.parse(execFileSync("git", ["show", sha + ":" + env.EXCLUDED_FILES], { cwd, maxBuffer: 5_000_000 }));
   const before = read(env.BASE_SHA);
   const after = read(env.HEAD_SHA);
   const changes = [];

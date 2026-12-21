@@ -1,10 +1,11 @@
 "use strict";
 
+const { limits } = require("../../agents/shared/core/scripts/policy");
 const fs = require("node:fs");
 const { host, digest, gateway } = require("./metering");
 const { readDecision } = require("./triage-task");
 const { identity } = require("../../agents/shared/review/scripts/discussion");
-const { validateTarget } = require("./prepare-review");
+const { validateTarget } = require("../../agents/shared/core/scripts/judeverse");
 const { validate } = require("./submit-review");
 const { respond, humanQuestion, reply } = require("./review-comments");
 
@@ -85,7 +86,7 @@ async function loadReview({ github, context, core }, env) {
   }
   const publish = env.PUBLISH === "true" && mode !== "preview";
   const pr = Number(session.pr);
-  const deadline = Number(session.started) + 600000;
+  const deadline = Number(session.started) + limits.reviewMs;
   const current = async () => {
     const { data } = await github.rest.pulls.get({ ...context.repo, pull_number: pr });
     if (data.state !== "open" || data.head.sha !== head || data.base.sha !== base ||
@@ -105,7 +106,7 @@ async function loadReview({ github, context, core }, env) {
   if (result.role !== role || target.id !== context.payload.repository.id || target.pr !== pr ||
       target.head !== head || target.base !== base || target.workflow !== implementation ||
       target.run !== Number(session.evidence_run) || target.attempt !== Number(session.evidence_attempt) ||
-      result.reads < 1 || result.reads > 30 || !Number.isSafeInteger(result.reads)) throw new Error("Foreign candidate");
+      result.reads < 1 || result.reads > limits.evidenceReads || !Number.isSafeInteger(result.reads)) throw new Error("Foreign candidate");
   const draft = validate(result.draft, { role, head, approve: session.approve === "true",
     major: session.major === "true", question: mode === "reply" });
   if (session.complete !== "true" && !draft.missing.length) throw new Error("Incomplete evidence");
@@ -127,7 +128,7 @@ async function finalize(runtime, env) {
     for (const q of draft.questions || []) if (q.material) draft.missing.push(q.text);
   }
   const usage = await meter("finish");
-  if (!Number.isSafeInteger(usage.calls) || usage.calls < 1 || usage.calls > 12) throw new Error("Accounting missing");
+  if (!Number.isSafeInteger(usage.calls) || usage.calls < 1 || usage.calls > limits.modelCalls) throw new Error("Accounting missing");
   core.info(JSON.stringify({ role, head, calls: usage.calls, reservedMicroUSD: usage.reservedMicroUSD, reads }));
   await current();
   if (mode === "reply") {

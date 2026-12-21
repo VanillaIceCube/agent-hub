@@ -1,5 +1,6 @@
 "use strict";
 
+const getLockfileEvidence = require("./get-lockfile-evidence");
 const { compactText } = require("../../../shared/review/scripts/verdict");
 
 const name = "Obi-Wan Code-nobi";
@@ -63,7 +64,31 @@ function assess(parsed, { requireMajorUpgradeBrief }) {
   return { details };
 }
 
+function prerequisites(repo) {
+  return ["agent-hub", "infrastructure"].includes(repo) ? [] :
+    ["dependency_vulnerability_result", "dependency_malware_result"];
+}
+
+function collect({ target, inputs, env, subject }) {
+  if (env.DEPENDABOT_PR !== "true") return {};
+  const dependencies = JSON.parse(env.UPDATED_DEPENDENCIES_JSON || "[]");
+  if (!Array.isArray(dependencies) || !dependencies.length) throw new Error("Missing dependency metadata");
+  if (env.EXCLUDED_FILES !== "frontend/package-lock.json" || env.SOURCE_DIFF_BYTES !== "0") return { dependencies };
+  const lockfile = getLockfileEvidence({ ...env, BASE_SHA: target.base, HEAD_SHA: target.head,
+    DEPENDENCY_VULNERABILITY_RESULT: inputs.dependency_vulnerability_result,
+    DEPENDENCY_MALWARE_RESULT: inputs.dependency_malware_result }, subject);
+  return { dependencies, lockfile };
+}
+
+function required(resources, env) {
+  if (env.MAJOR === "true" && !resources["upstream-major-upgrade-evidence"]) throw new Error("Missing release evidence");
+  return ["lockfile", "dependencies", ...files].filter(key => key in resources);
+}
+
+const files = ["upstream-major-upgrade-evidence", "auto-merge-api-evidence"];
+
 module.exports = {
+  prerequisites, files, collect, required,
   name,
   assess,
   format: {

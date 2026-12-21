@@ -1,5 +1,6 @@
 "use strict";
 
+const { sentence } = require("../../../shared/core/scripts/text");
 const { sharedOwners } = require("../../../shared/core/scripts/judeverse");
 const { TriageError } = require("../../../shared/core/scripts/github");
 const { limit, search } = require("./issue-candidates");
@@ -41,6 +42,9 @@ function validate(plan, count, legacy = false) {
         plan.sisters.some(index => !Number.isInteger(index) || index < 1 || index > count)) {
       throw new TriageError("Invalid sister selection.");
     }
+    const required = schema(count).required;
+    if (Object.keys(plan).some(key => !required.includes(key)) ||
+        ![plan.title, plan.summary, plan.verification].every(sentence)) throw new TriageError("Invalid issue fields.");
     lengths.verification = 450;
   }
   for (const [name, max] of Object.entries(lengths)) {
