@@ -20,9 +20,10 @@ async function collectEvidence(c, read) {
 
   const runPath = "actions/runs/" + c.run;
   const run = await get(runPath);
+  // GitHub can report queued while other jobs in this same attempt are running.
   if (run.id !== c.run || run.repository?.id !== c.id || run.event !== "pull_request" ||
       run.head_sha !== c.head || run.run_attempt !== c.attempt || run.path !== ".github/workflows/ci-orchestrator.yml" ||
-      !["in_progress", "completed"].includes(run.status) || !Number.isFinite(Date.parse(run.created_at))) {
+      !["queued", "in_progress", "completed"].includes(run.status) || !Number.isFinite(Date.parse(run.created_at))) {
     throw new Error("Unexpected workflow evidence");
   }
 

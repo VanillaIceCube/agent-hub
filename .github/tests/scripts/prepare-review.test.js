@@ -61,6 +61,15 @@ test("only reviewer jobs and downstream results are excluded from CI evidence", 
   ]);
 });
 
+test("a queued workflow can supply evidence only for the matching attempt", async () => {
+  const { run, job, read } = fixture();
+  run.status = "queued";
+  const evidence = await collectEvidence(target, read);
+  assert.deepEqual(evidence.checks.map(check => check.name), ["Tests / Backend"]);
+  job.run_attempt++;
+  await assert.rejects(collectEvidence(target, read), /mismatched jobs/);
+});
+
 test("rejects foreign inputs, stale commits, wrong attempts, partial results and substituted artifacts", async () => {
   for (const override of [{ repository: "other/agent-hub" }, { pr: "../other" }, { head: "HEAD" }, { attempt: 0 }]) {
     await assert.rejects(collectEvidence({ ...target, ...override }, assert.fail), /Invalid review target/);
@@ -68,7 +77,7 @@ test("rejects foreign inputs, stale commits, wrong attempts, partial results and
   for (const change of [
     f => f.pr.head.repo.id++, f => f.pr.base.repo.private = true, f => f.pr.head.sha = "stale",
     f => f.pr.base.sha = "wrong", f => f.run.event = "push", f => f.run.path = "other",
-    f => f.run.run_attempt++, f => f.job.run_id++, f => f.job.run_attempt++,
+    f => f.run.status = "unknown", f => f.run.run_attempt++, f => f.job.run_id++, f => f.job.run_attempt++,
     f => f.job.head_sha = "other", f => f.jobs.total_count++, f => f.inventory.total_count++,
     f => f.artifact.workflow_run = { id: 7 }, f => f.reviews.length = 100,
   ]) {
