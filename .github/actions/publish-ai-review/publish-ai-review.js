@@ -1,6 +1,6 @@
 "use strict";
 
-const { reviewerFor, revisions } = require("../../scripts/reviewers");
+const { reviewerFor, revisions } = require("../../scripts/review-context");
 const { listPullFiles, pullRequestParams } = require("../../../agents/shared/core/scripts/github");
 const { changeBlocks } = require("../../../agents/shared/review/scripts/diff");
 const schema = require("../../../agents/shared/review/prompts/review.schema.json");

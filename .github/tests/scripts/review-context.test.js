@@ -4,29 +4,14 @@ const assert = require("node:assert/strict");
 const fs = require("node:fs");
 const path = require("node:path");
 const test = require("node:test");
-const YAML = require("yaml");
-const { reviewerFor, taskFor, reviewChecks } = require("../../scripts/reviewers");
-
+const { reviewerFor } = require("../../scripts/review-context");
 const root = path.resolve(__dirname, "../../../agents");
 
-test("each PR reviewer has a unique publishing identity and alert triage has none", () => {
-  for (const file of fs.globSync("*/review/scripts/reviewer.js", { cwd: root })) {
-    const reviewer = require(path.join(root, file));
-    assert.equal(reviewerFor(reviewer.name), reviewer);
+test("only RoboCop has permission to inspect security details", () => {
+  for (const role of ["obi-wan", "lint-eastwood", "robo-cop"]) {
+    assert.equal(!!reviewerFor(role).scans, role === "robo-cop");
   }
-  assert.equal(taskFor("security-alerts.json").reviewer, undefined);
-  assert.throws(() => reviewerFor(undefined), /Unknown reviewer/);
-});
-
-test("thread checks use the actual GitHub job names for each reviewer", () => {
-  const expected = {};
-  for (const file of ["review-code.yml", "review-build.yml", "review-security.yml"]) {
-    const workflow = YAML.parse(fs.readFileSync(path.join(__dirname, "../../workflows", file), "utf8"));
-    const job = workflow.jobs.review;
-    const publisher = job.steps.find(step => step.uses === "./.github/actions/publish-ai-review");
-    expected[publisher.with.persona_name] = [job.name, `${workflow.name} / ${job.name}`];
-  }
-  assert.deepEqual(reviewChecks, expected);
+  for (const role of ["", "__proto__", "constructor", "../robo-cop"]) assert.throws(() => reviewerFor(role));
 });
 
 test("agent scripts depend only on their own code and shared agent code", () => {

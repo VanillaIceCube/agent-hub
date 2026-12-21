@@ -19,7 +19,7 @@ AgentHub owns JudeVerse’s code, build and security reviewers and the workflows
 
 Start with the agent’s README to trace a workflow to its prompts, implementation and tests. Use `review/` for pull requests and `triage/` for tickets. Each responsibility keeps JavaScript in `scripts/` and model instructions in `prompts/`. [RoboCop](../agents/robo-cop/README.md) has both responsibilities and one `tests/` directory.
 
-Each repository’s CI orchestrator schedules its three [reviewer workflows](WORKFLOWS.md#codex-reviews). They share the [reviewer registry and revision checks](../.github/scripts/reviewers.js), [GitHub evidence](../.github/scripts/review-evidence.js), [artifact reader](../.github/scripts/review-artifacts.js) and [optional sandbox](../.github/scripts/review-sandbox.js). Add a shared data source once here. Keep the reviewer’s permissions and choice of credentials in its workflow.
+Each repository’s CI orchestrator schedules its three [reviewer workflows](WORKFLOWS.md#codex-reviews). They share the [reviewer registry and revision checks](../.github/scripts/review-context.js), [GitHub evidence](../.github/scripts/review-evidence.js), [artifact reader](../.github/scripts/review-artifacts.js) and [optional sandbox](../.github/scripts/review-sandbox.js). Add a shared data source once here. Keep the reviewer’s permissions and choice of credentials in its workflow.
 
 The [investigation action](../.github/actions/run-codex-review/action.yml) prepares Git objects under `subject/` and `siblings/`. Codex uses its role, pinned revisions and tools to inspect evidence on demand. A second runner receives the proposed verdict and the approval decision from the trusted preparation step. It never runs proposed code.
 
@@ -66,7 +66,7 @@ Create a lowercase, hyphenated folder in [.github/actions/](../.github/actions/)
 | Location | Where to make a change |
 | --- | --- |
 | [agents/](../agents/) | Mirror each responsibility under `tests/`. For example, [RoboCop](../agents/robo-cop/tests/) has `review/`, `triage/` and `fixtures/`. [Shared tests](../agents/shared/tests/) also have `core/`. |
-| [.github/scripts/](../.github/scripts/) | Put utilities used by multiple actions here. The [reviewer registry](../.github/scripts/reviewers.js) verifies callers and scopes scanner access. |
+| [.github/scripts/](../.github/scripts/) | Put utilities used by multiple actions here. The [review context](../.github/scripts/review-context.js) verifies callers and scopes scanner access. |
 | [.github/tests/](../.github/tests/) | Use `scripts/` for unit tests and `actions/` and `workflows/` for integration tests. Keep data in the adjacent `fixtures/` directory. |
 
 Use lowercase, hyphenated names. Match each source to one `<name>.test.js` in its group. For example, the [intake action](../.github/tests/actions/triage-issues.test.js) and [intake workflow](../.github/tests/workflows/triage-issues.test.js) have the same test filename in separate directories.
