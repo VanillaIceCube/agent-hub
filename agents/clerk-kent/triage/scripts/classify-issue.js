@@ -28,25 +28,22 @@ function schema(count) {
   return { type: "object", properties, required: Object.keys(properties), additionalProperties: false };
 }
 
-function validate(plan, count, legacy = false) {
+function validate(plan, count) {
   for (const [name, values] of Object.entries(fields)) {
     if (!values.includes(plan?.[name])) throw new TriageError(`Invalid issue ${name}.`);
   }
   if (!Number.isInteger(plan.parent) || plan.parent < 0 || plan.parent > count) {
     throw new TriageError("Invalid parent selection.");
   }
-  const lengths = { title: 100, summary: 450 };
-  if (!legacy) {
-    if (!owners.includes(plan.owner)) throw new TriageError("Invalid shared owner.");
-    if (!Array.isArray(plan.sisters) || plan.sisters.length > count ||
-        plan.sisters.some(index => !Number.isInteger(index) || index < 1 || index > count)) {
-      throw new TriageError("Invalid sister selection.");
-    }
-    const required = schema(count).required;
-    if (Object.keys(plan).some(key => !required.includes(key)) ||
-        ![plan.title, plan.summary, plan.verification].every(sentence)) throw new TriageError("Invalid issue fields.");
-    lengths.verification = 450;
+  if (!owners.includes(plan.owner)) throw new TriageError("Invalid shared owner.");
+  if (!Array.isArray(plan.sisters) || plan.sisters.length > count ||
+      plan.sisters.some(index => !Number.isInteger(index) || index < 1 || index > count)) {
+    throw new TriageError("Invalid sister selection.");
   }
+  const required = schema(count).required;
+  if (Object.keys(plan).some(key => !required.includes(key)) ||
+      ![plan.title, plan.summary, plan.verification].every(sentence)) throw new TriageError("Invalid issue fields.");
+  const lengths = { title: 100, summary: 450, verification: 450 };
   for (const [name, max] of Object.entries(lengths)) {
     const value = plan[name];
     if (typeof value !== "string" || !value.trim() || Array.from(value).length > max) {
@@ -97,16 +94,14 @@ function encode(saved) {
 function decode(marker) {
   const valid = (repo, number) => typeof repo === "string" && Number.isSafeInteger(number) && number > 0;
   try {
-    const encoded = marker.match(/^<!-- feedback-triage-v1 ([\w+\/-]+={0,2}) -->$/)[1];
+    const encoded = marker.match(/^<!-- feedback-triage-v1 ([\w+\/]+={0,2}) -->$/)[1];
     const saved = JSON.parse(Buffer.from(encoded, "base64").toString());
-    // Plans from earlier feedback releases selected a parent without choosing an owner.
-    const legacy = !Object.hasOwn(saved.plan, "owner");
     const maxCandidates = limit * (sharedOwners.length + 2);
-    validate(saved.plan, maxCandidates, legacy);
+    validate(saved.plan, maxCandidates);
     if (typeof saved.originalTitle !== "string" || !/^[a-f0-9]{64}$/.test(saved.bodyHash)) throw new Error();
     if (saved.parent !== null && !valid(saved.parent.repo, saved.parent.number)) throw new Error();
-    if (!legacy && (!Array.isArray(saved.sisters) || saved.sisters.length > maxCandidates ||
-        saved.sisters.some(pair => !Array.isArray(pair) || pair.length !== 2 || !valid(...pair)))) throw new Error();
+    if (!Array.isArray(saved.sisters) || saved.sisters.length > maxCandidates ||
+        saved.sisters.some(pair => !Array.isArray(pair) || pair.length !== 2 || !valid(...pair))) throw new Error();
     return saved;
   } catch {
     throw new TriageError("Invalid saved issue plan.");

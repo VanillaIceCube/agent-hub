@@ -41,6 +41,11 @@ jobs:
     env:
       ROLE: alerts
     steps:
+      - name: Require gh-aw metrics to be disabled
+        env:
+          METRICS: ${{ vars.GH_AW_OTEL_METRICS }}
+        run: test "$METRICS" = false
+
       - name: Validate the alert feed
         if: inputs.feed != 'codeql' && inputs.feed != 'malware' && inputs.feed != 'vulnerability'
         run: |

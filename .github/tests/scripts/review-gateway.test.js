@@ -4,7 +4,7 @@ const test = require("node:test");
 const assert = require("node:assert/strict");
 const fs = require("node:fs");
 const path = require("node:path");
-const { control, openLedger, inference, settle, gateway } = require("../../scripts/review-gateway");
+const { control, openLedger, inference, settle, gateway, validatePolicy } = require("../../scripts/review-gateway");
 const target = { repository: "VanillaIceCube/agent-hub", id: 1474964210, base: "a".repeat(40), head: "b".repeat(40),
   pr: 17, run: 82, attempt: 1 };
 const caps = { perRun: 120, perRole: 150, day: 200, month: 300, ceiling: 10 };
@@ -206,4 +206,48 @@ test("a later attempt cannot record another run's reserved GitHub comment", t =>
   first.call("record", receipt);
   assert.equal(first.call("discussion").slots.length, 1);
   assert.deepEqual(later.call("discussion").slots, []);
+});
+
+function operatorPolicy() {
+  return {
+    enabled: true, expires: Date.now() + 60000, database: path.resolve("ledger.sqlite"),
+    project: "example", model, outputTokens: 100, repositories: [target.repository],
+    modes: ["preview"], preview: caps, keys: { code: { gateway: "a".repeat(40), openai: "upstream" } },
+  };
+}
+
+test("startup checks the entire operator policy before accepting requests", () => {
+  const policy = operatorPolicy();
+  validatePolicy(policy);
+  const standard = { ...policy, standard: caps, modes: ["preview", "standard"] };
+  assert.throws(() => validatePolicy(standard));
+  standard.keys.build = { gateway: "b".repeat(40), openai: "build" };
+  standard.keys.security = { gateway: "s".repeat(40), openai: "security" };
+  validatePolicy(standard);
+  for (const override of [
+    { enabled: "true" }, { expires: 1 }, { database: ":memory:" }, { model: "other" }, { outputTokens: 0 },
+    { repositories: target.repository }, { repositories: ["other/agent-hub"] }, { modes: "preview" },
+    { modes: ["unknown"] }, { modes: ["triage"], triage: caps }, { preview: { ...caps, ceiling: 0 } },
+    { preview: { ...caps, perRun: 1 } }, { standard: { ...caps, day: 123 } },
+    { keys: { ...standard.keys, build: standard.keys.code } },
+    { keys: { ...standard.keys, build: { gateway: "b".repeat(40), openai: standard.keys.code.gateway } } },
+  ]) assert.throws(() => validatePolicy({ ...standard, ...override }));
+});
+
+test("offline policy check creates no database and redacts malformed input", t => {
+  const dir = fs.mkdtempSync(path.join(require("node:os").tmpdir(), "review-policy-"));
+  t.after(() => fs.rmSync(dir, { recursive: true, force: true }));
+  const file = path.join(dir, "policy.json");
+  const database = path.join(dir, "ledger.sqlite");
+  const run = () => require("node:child_process").spawnSync(process.execPath,
+    [require.resolve("../../scripts/review-gateway"), "--check"],
+    { env: { ...process.env, REVIEW_POLICY: file }, encoding: "utf8", timeout: 5000 });
+  fs.writeFileSync(file, JSON.stringify({ ...operatorPolicy(), database }));
+  const valid = run();
+  assert.equal(valid.status, 0, valid.stderr);
+  assert.equal(fs.existsSync(database), false);
+  fs.writeFileSync(file, "credential-example");
+  const invalid = run();
+  assert.equal(invalid.status, 1);
+  assert.doesNotMatch(invalid.stdout + invalid.stderr, /credential-example/);
 });

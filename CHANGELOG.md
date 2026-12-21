@@ -6,11 +6,14 @@ All notable changes to this project are documented in this file.
 
 ### Added
 
+- Operators can validate the gateway policy with `--check` without opening the ledger, listening for requests or contacting the model.
 - Reviewers can inspect evidence by page, exchange questions in GitHub comments and reply to an authorized human by manual dispatch. Operators can cap spending and run a fixed offline test profile.
 - Each agent keeps its own voice in `prompts/persona.md`. Structured issue fields and alert groups stay factual.
 
 ### Fixed
 
+- Reviewers use Agent Hub’s workflow lint result when resolving threads and leave the downstream Dependabot Policy check to run after CI.
+- Review and triage workflows require `GH_AW_OTEL_METRICS=false` before opening a session.
 - Publication rejects a changed PR base, mismatched tested commit or missing usage record. A specialist must accept the exact finding to take ownership. An unanswered question blocks approval without downgrading an objection.
 - Lint Eastwood separates lint and test logs from a combined job. RoboCop rejects incomplete or duplicate alert groups before updating tickets.
 
@@ -21,6 +24,7 @@ All notable changes to this project are documented in this file.
 
 ### Removed
 
+- Removed support for review markers without a run attempt and saved triage plans without an owner. Clerk Kent reads the current plan from the feedback issue body.
 - Retired the direct inference clients, upstream model keys in caller workflows and separate PR context and prior-review actions.
 
 ## 2026-12-18

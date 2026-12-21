@@ -37,7 +37,7 @@ async function collectEvidence(c, read) {
     throw new Error("Missing, partial or mismatched jobs");
   }
   // Exclude the reviewers themselves and downstream aggregate jobs.
-  const checks = jobs.jobs.filter(job => !/^(AI (Code|Security|Build Sheriff) Review|Required CI|Auto Merge)\b|reviewer|obi-wan|lint eastwood|robocop/i.test(job.name))
+  const checks = jobs.jobs.filter(job => !/^(AI (Code|Security|Build Sheriff) Review|Required CI|Dependabot Policy)\b|reviewer|obi-wan|lint eastwood|robocop/i.test(job.name))
     .map(({ id, name, status, conclusion, check_run_url, html_url }) =>
       ({ id, name, status, conclusion, check_run_url, html_url }));
 

@@ -17,7 +17,11 @@ test("sandbox and evidence jobs fetch only verified PR objects after the trusted
     const { jobs } = read("workflows/review-" + role + ".yml");
     for (const job of [jobs.evidence, jobs.sandbox]) {
       const checkouts = job.steps.filter(step => step.uses?.startsWith("actions/checkout@"));
-      assert.deepEqual(checkouts, [job.steps[0]]);
+      if (job === jobs.evidence) {
+        assert.equal(job.steps[0].env.METRICS, "${{ vars.GH_AW_OTEL_METRICS }}");
+        assert.equal(job.steps[0].run, 'test "$METRICS" = false');
+      }
+      assert.deepEqual(checkouts, [job.steps[job === jobs.evidence ? 1 : 0]]);
       assert.deepEqual(checkouts[0].with, {
         repository: "${{ job.workflow_repository }}", ref: "${{ job.workflow_sha }}", "persist-credentials": false,
       });

@@ -91,8 +91,7 @@ async function publishAiReview({
       const marker = review.body?.match(reviewDeliveryPattern);
       if (!marker || marker[1] !== runId || marker[2] !== head) continue;
 
-      // Reviews published before attempt tracking use the original delivery key.
-      const publishedAttempt = Number(marker[3] ?? 1);
+      const publishedAttempt = Number(marker[3]);
       if (publishedAttempt > runAttempt) {
         core.setFailed("A newer attempt already published a verdict for this head.");
         return;

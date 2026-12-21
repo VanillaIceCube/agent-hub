@@ -762,7 +762,7 @@ test("preview preserves blocking, invalid-output and stale-head failures without
 test("a retry reuses its own native review and keeps a blocking verdict", async () => {
   const sameDelivery = {
     commit_id: "abc123", state: "CHANGES_REQUESTED", user: { login: "obi-wan-code-nobi-reviewer[bot]" },
-    body: "Review detail\n\n<!-- agent-hub-run:123:abc123 -->",
+    body: "Review detail\n\n<!-- agent-hub-run:123:abc123:1 -->",
   };
   const { createdReviews, github } = createGitHubMock({ priorReviews: [sameDelivery] });
   const messages = [];
@@ -777,13 +777,13 @@ test("a retry reuses its own native review and keeps a blocking verdict", async 
   assert.ok(messages.some(message => message.includes("requested changes")));
 });
 
-test("a new attempt can revise a legacy verdict on the same head and deduplicate its own review", async () => {
+test("a new attempt can revise a prior verdict on the same head and deduplicate its own review", async () => {
   const user = { login: "obi-wan-code-nobi-reviewer[bot]" };
   const priorReviews = [{
     commit_id: "abc123",
     state: "CHANGES_REQUESTED",
     user,
-    body: "First attempt\n\n<!-- agent-hub-run:123:abc123 -->",
+    body: "First attempt\n\n<!-- agent-hub-run:123:abc123:1 -->",
   }];
   const { createdReviews, github } = createGitHubMock({ priorReviews });
   const { core, failures } = createCore();

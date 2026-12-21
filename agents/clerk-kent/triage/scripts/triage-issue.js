@@ -3,10 +3,10 @@
 const { owner, sharedOwners, roboCop } = require("../../../shared/core/scripts/judeverse");
 const { TriageError } = require("../../../shared/core/scripts/github");
 const { issueAt, issueKey, issueRef } = require("../../../shared/triage/scripts/issues");
-const { allowed, clerkId, fromClerk, feedbackId, findComment, openIssue, readIssue, readSource } = require("./issue-access");
+const { allowed, clerkId, fromClerk, feedbackId, openIssue, readIssue, readSource } = require("./issue-access");
 const { search, candidate, limit } = require("./issue-candidates");
 const { propose, encode, decode, question } = require("./classify-issue");
-const { hash, feedbackChanges, parentId, planMarker, splitBody } = require("./feedback-tickets");
+const { hash, feedbackChanges, parentId, splitBody } = require("./feedback-tickets");
 const { applyDefaults, fillFields } = require("./issue-planning");
 const { reconcile } = require("./link-related-issues");
 const { sharedParent, recentIssues } = require("./issue-parents");
@@ -35,7 +35,6 @@ async function applyPlan(report, saved, updateSource) {
   report.selected = parent;
   report.sisters = sisters;
   report.shared = sharedOwners.includes(plan.owner);
-  report.legacy = !Object.hasOwn(plan, "owner");
   report.ownerRepo = report.shared ? `${account}/${plan.owner}` : report.source.repo;
 
   // A declined companion write must not prevent independent fields and links from being saved.
@@ -55,17 +54,16 @@ async function applyPlan(report, saved, updateSource) {
   if (retry) throw new TriageError("Some issue updates need to be retried.");
 }
 
-async function savedFeedback(issue, ticket) {
-  let { marker } = splitBody(issue.body);
-  if (!marker && issue.comments) marker = (await findComment(ticket, planMarker))?.body.split("\n")[0];
+function savedFeedback(issue) {
+  const { marker } = splitBody(issue.body);
   return marker ? decode(marker) : null;
 }
 
 async function triageFeedback(report) {
   const { issue, ticket } = report;
-  const previous = await savedFeedback(issue, ticket);
+  const previous = savedFeedback(issue);
   let saved = previous;
-  report.reader = saved && !saved.plan.owner ? ticket.github : await report.access(allowed);
+  report.reader = await report.access(allowed);
   if (!saved) {
     saved = await propose(report);
     const current = await readSource(report);
@@ -135,8 +133,8 @@ async function prepareIssue(target, access) {
   const feedback = fromClerk(issue);
   let saved;
   if (feedback) {
-    saved = await savedFeedback(issue, ticket);
-    if (saved && (!saved.plan.owner || saved.plan.owner === "product")) return { replay: true };
+    saved = savedFeedback(issue);
+    if (saved?.plan.owner === "product") return { replay: true };
   }
   const reader = await access(allowed);
   const report = { source, issue, reader, feedback, reference: feedbackId(issue) };

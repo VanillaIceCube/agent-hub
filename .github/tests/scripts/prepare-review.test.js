@@ -17,7 +17,8 @@ function fixture(c = target) {
   };
   const job = { id: 19, name: "Tests / Backend", run_id: c.run, run_attempt: c.attempt, head_sha: c.head,
     status: "completed", conclusion: "failure" };
-  const jobs = { total_count: 2, jobs: [job, { ...job, name: "AI Code Review / Obi-Wan Code-nobi code review" }] };
+  const jobs = { total_count: 3, jobs: [job, { ...job, name: "Dependabot Policy" },
+    { ...job, name: "AI Code Review / Obi-Wan Code-nobi code review" }] };
   const artifact = { id: 41, name: "diagnostics", expired: true, workflow_run: run };
   const inventory = { total_count: 1, artifacts: [artifact] };
   const reviews = [

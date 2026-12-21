@@ -38,7 +38,7 @@ async function canonical(report, target) {
     const issue = await readIssue(report, target, { followDuplicates: true });
     if (!issue) return null;
     if (issue.duplicateOf) target = issueRef(issue.duplicateOf);
-    else if (target.repo === report.ownerRepo || report.legacy) return issue;
+    else if (target.repo === report.ownerRepo) return issue;
     else if (issue.parent && report.shared) target = issueRef(issue.parent);
     else return null;
   }
@@ -130,7 +130,7 @@ async function resolveParent(report, source, sisters) {
   if (source.parent) {
     const selected = issueRef(source.parent);
     const parent = await readIssue(report, selected);
-    if (!parent || report.legacy || selected.repo === report.ownerRepo) return parent;
+    if (!parent || selected.repo === report.ownerRepo) return parent;
     if (report.shared && report.sharedRepos.includes(selected.repo) && sharedParent(parent)) return parent;
     return null;
   }

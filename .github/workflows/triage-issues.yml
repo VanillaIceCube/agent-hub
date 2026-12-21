@@ -33,6 +33,11 @@ jobs:
     env:
       ROLE: issues
     steps:
+      - name: Require gh-aw metrics to be disabled
+        env:
+          METRICS: ${{ vars.GH_AW_OTEL_METRICS }}
+        run: test "$METRICS" = false
+
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
         with:
           repository: ${{ job.workflow_repository }}

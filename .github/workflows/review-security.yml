@@ -135,6 +135,11 @@ jobs:
       mode: ${{ steps.target.outputs.mode }}
       collaborate: ${{ steps.target.outputs.mode == 'standard' && inputs.publish && vars.CODEX_COLLABORATION_ENABLED == 'true' }}
     steps:
+      - name: Require gh-aw metrics to be disabled
+        env:
+          METRICS: ${{ vars.GH_AW_OTEL_METRICS }}
+        run: test "$METRICS" = false
+
       - name: Check out the workflow implementation
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
         with:

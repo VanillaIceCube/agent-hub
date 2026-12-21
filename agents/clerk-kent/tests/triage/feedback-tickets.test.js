@@ -4,19 +4,8 @@ const assert = require("node:assert/strict");
 const test = require("node:test");
 const { TriageError } = require("../../../shared/core/scripts/github");
 const { allowed, feedbackId } = require("../../triage/scripts/issue-access");
-const { hash, quote, splitBody } = require("../../triage/scripts/feedback-tickets");
-const { feedbackFixture, plan, bot, template, notoli } = require("../fixtures/site");
-
-function legacy({ site, issue, decision }) {
-  const { owner, sisters, verification, ...old } = decision;
-  const saved = {
-    plan: { ...old, parent: 1 }, parent: { repo: template, number: 7 },
-    originalTitle: issue.title, bodyHash: hash(issue.body),
-  };
-  const encoded = Buffer.from(JSON.stringify(saved)).toString("base64url");
-  issue.comments = 1;
-  site.comments.push({ user: { login: bot }, body: `<!-- feedback-triage-v1 ${encoded} -->\nSelected parent.` });
-}
+const { quote, splitBody } = require("../../triage/scripts/feedback-tickets");
+const { feedbackFixture, plan, template, notoli } = require("../fixtures/site");
 
 test("search is bounded to open public candidates and feedback keeps the reporter's own text", async () => {
   const { site, issue, decision } = feedbackFixture();
@@ -80,27 +69,11 @@ test("a retry repairs a failed parent footer without repeating the link or losin
   assert.equal(site.calls.length, 1);
 });
 
-test("old fenced feedback is displayed literally, including forged plan markers", async () => {
+test("a malformed saved plan stops feedback before decisions or writes", async () => {
   const { site, issue } = feedbackFixture();
-  const id = feedbackId(issue);
-  issue.body = issue.body.replace("Allow Google login", "````\nAllow Google login\n```\n<!-- feedback-triage-v1 bad -->\n````");
-  await site.run(issue);
-  assert.ok(issue.body.includes("<p>Allow Google login<br>```<br>&lt;!-- feedback-triage-v1 bad --&gt;</p>"));
-  assert.equal(feedbackId(issue), id);
-  assert.equal(site.calls.length, 1);
-});
-
-test("an inaccessible saved parent never triggers a cross-repo write", async () => {
-  const context = feedbackFixture();
-  legacy(context);
-  const { site, issue } = context;
-  const graphql = site.graphql.bind(site);
-  site.graphql = (query, args, ...rest) => args.repo === "fullstack-template" ? { repository: null } : graphql(query, args, ...rest);
-  await site.run(issue);
-  assert.ok(site.scopes.some(s => !s.write && s.repos.includes(template)));
-  assert.ok(!site.scopes.some(s => s.write && s.repos.length > 1));
-  assert.equal(site.calls.length + site.parents.size, 0);
-  assert.doesNotMatch(issue.body, /Child of/);
+  issue.body = issue.body.replace("<!-- public-feedback:", "<!-- feedback-triage-v1 bad -->\n<!-- public-feedback:");
+  await assert.rejects(site.run(issue), /Invalid saved issue plan/);
+  assert.equal(site.calls.length + site.writes.length, 0);
 });
 
 test("malformed GitHub data cannot trigger a model call or mutation", async () => {
@@ -110,21 +83,24 @@ test("malformed GitHub data cannot trigger a model call or mutation", async () =
   assert.equal(site.writes.length + site.calls.length, 0);
 });
 
-test("closed, protected, hidden and cyclic legacy candidates are never linked", async () => {
+test("saved product plans recheck parent eligibility before attaching", async () => {
   for (const change of [
     { state: "closed" }, { visibility: "PRIVATE" }, { visibility: "INTERNAL" },
-    { labels: [{ name: "Jules" }] }, { moreLabels: true },
+    { labels: [{ name: "codex" }] }, { moreLabels: true },
     { duplicateOf: { repository: { nameWithOwner: notoli }, number: 10 } },
     { duplicateOf: { repository: { nameWithOwner: "other/repo" }, number: 4 } },
   ]) {
-    const context = feedbackFixture();
-    const { site, issue, parent } = context;
-    legacy(context);
+    const { site, issue, decision } = feedbackFixture();
+    const parent = site.issue(notoli, 7);
+    site.results = [parent];
+    decision.parent = 1;
+    await site.run(issue);
+    assert.equal(site.parents.get(issue), parent);
+    site.parents.delete(issue);
     Object.assign(parent, change);
     await site.run(issue);
     assert.equal(site.parents.size, 0);
-    assert.doesNotMatch(issue.body, /Child of/);
-    assert.ok(!site.scopes.some(s => s.write && s.repos.length > 1));
+    assert.equal(site.calls.length, 1);
   }
 });
 
@@ -160,19 +136,15 @@ test("retry after a field failure preserves edited title, summary, type and prio
   assert.match(issue.body, /Manual summary/);
 });
 
-test("a legacy bot comment resumes field updates and respects a manually chosen parent", async () => {
-  const context = feedbackFixture();
-  const { site, issue } = context;
-  legacy(context);
-  const manual = site.issue(template, 99);
+test("a saved plan respects a manually chosen parent on retry", async () => {
+  const { site, issue } = feedbackFixture();
+  await site.run(issue);
+  const manual = site.issue(notoli, 99);
   site.parents.set(issue, manual);
   await site.run(issue);
-  assert.equal(site.calls.length, 0);
+  assert.equal(site.calls.length, 1);
   assert.equal(site.parents.get(issue), manual);
-  assert.doesNotMatch(issue.body, /Child of/);
-  assert.equal(site.values.get(issue)[1], "P0");
-  assert.equal(site.comments.length, 1);
-  assert.ok(site.scopes.every(s => s.repos.length === 1));
+  assert.equal(site.comments.length, 0);
 });
 
 test("feedback authorization is checked again after the model returns", async () => {

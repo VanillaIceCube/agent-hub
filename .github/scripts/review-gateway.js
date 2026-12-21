@@ -6,7 +6,8 @@ const { limits, reviewers, triage, roles } = require("../../agents/shared/core/s
 const { DatabaseSync } = require("node:sqlite");
 const http = require("node:http");
 const { createHash } = require("node:crypto");
-const { validateTarget, knownRepository } = require("../../agents/shared/core/scripts/judeverse");
+const path = require("node:path");
+const { validateTarget, knownRepository, repositories, owner } = require("../../agents/shared/core/scripts/judeverse");
 
 function check(ok) {
   if (!ok) throw new Error("Review request denied");
@@ -241,18 +242,53 @@ function gateway(db, policy) {
   });
 }
 
-if (require.main === module) {
-  const config = JSON.parse(require("node:fs").readFileSync(process.env.REVIEW_POLICY, "utf8"));
-  check(typeof config.database === "string" && config.database !== ":memory:" && config.database.length > 0);
-  const active = roles.filter(role => config.keys[role]);
-  check(active.length && config.project && active.every(role => config.keys[role].openai &&
-    /^[a-zA-Z0-9_-]{32,}$/.test(config.keys[role].gateway) && !config.keys[role].gateway.startsWith("sk-")));
-  check(new Set(active.map(role => config.keys[role].gateway)).size === active.length);
-  check(new Set(active.map(role => config.keys[role].openai)).size === active.length);
+function validatePolicy(config) {
+  const allowed = (items, choices) => Array.isArray(items) && items.length > 0 &&
+    new Set(items).size === items.length && items.every(item => choices.includes(item));
+  check(config.enabled === true && positive(config.expires) && config.expires > Date.now());
+  check(typeof config.database === "string" && path.isAbsolute(config.database));
+  check(config.model === "gpt-6-luna" && positive(config.outputTokens) &&
+    typeof config.project === "string" && /^\S+$/.test(config.project));
+  check(allowed(config.repositories, repositories.map(repo => owner + "/" + repo)));
+  check(allowed(config.modes, ["standard", "preview", "deep", "reply", "triage"]));
+
+  const active = Object.keys(config.keys);
+  check(allowed(active, roles));
+  if (config.modes.includes("standard")) check(reviewers.every(role => active.includes(role)));
+  if (config.modes.includes("triage")) check(triage.some(role => active.includes(role)));
+  if (config.modes.some(mode => mode !== "triage")) check(reviewers.some(role => active.includes(role)));
+  const tokens = new Set();
+  for (const role of active) {
+    const { gateway, openai } = config.keys[role];
+    check(typeof gateway === "string" && /^[a-zA-Z0-9_-]{32,}$/.test(gateway) && !gateway.startsWith("sk-"));
+    check(typeof openai === "string" && /^\S+$/.test(openai));
+    tokens.add(gateway);
+    tokens.add(openai);
+  }
+  check(tokens.size === active.length * 2);
+  for (const mode of config.modes) {
+    const { ceiling, perRun, perRole, day, month } = config[mode];
+    check([ceiling, perRun, perRole, day, month].every(positive));
+    check(ceiling <= Math.min(perRun, perRole, day, month));
+  }
   for (const field of ["perRole", "day", "month"]) {
     check(new Set(config.modes.map(mode => config[mode][field])).size === 1);
   }
-  gateway(openLedger(config.database), config).listen(8787, "127.0.0.1");
 }
 
-module.exports = { openLedger, control, settle, inference, gateway };
+if (require.main === module) {
+  try {
+    const checkOnly = process.argv[2] === "--check";
+    check(process.argv.length === (checkOnly ? 3 : 2));
+    const config = JSON.parse(require("node:fs").readFileSync(process.env.REVIEW_POLICY, "utf8"));
+    validatePolicy(config);
+    if (checkOnly) console.log("Policy validated offline. Credentials and connectivity remain untested.");
+    else gateway(openLedger(config.database), config).listen(8787, "127.0.0.1");
+  } catch {
+    // A JSON parse error can include part of a credential.
+    console.error("Check the gateway arguments, REVIEW_POLICY and ledger configuration.");
+    process.exitCode = 1;
+  }
+}
+
+module.exports = { openLedger, control, settle, inference, gateway, validatePolicy };

@@ -27,6 +27,8 @@ test("the compiled triage workflow only accepts metered workflow calls and retur
   for (const [file, role] of [["triage-security", "alerts"], ["triage-issues", "issues"]]) {
     const { intake, draft, aggregate, publish } = load(file).jobs;
     assert.match(intake.if, /CODEX_TRIAGE_ENABLED/);
+    assert.equal(intake.steps[0].env.METRICS, "${{ vars.GH_AW_OTEL_METRICS }}");
+    assert.equal(intake.steps[0].run, 'test "$METRICS" = false');
     assert.equal(draft.with.role, role);
     assert.equal(draft.uses, "./.github/workflows/agent-triage.lock.yml");
     assert.deepEqual(Object.keys(draft.secrets), ["TRIAGE_KEY"]);

@@ -2,7 +2,7 @@
 
 const { changeBlocks } = require("./diff");
 
-const reviewDeliveryPattern = /(?:\r?\n\r?\n)?<!-- agent-hub-run:(\d+):([a-f0-9]+)(?::([1-9]\d*))? -->$/;
+const reviewDeliveryPattern = /(?:\r?\n\r?\n)?<!-- agent-hub-run:(\d+):([a-f0-9]+):([1-9]\d*) -->$/;
 
 function stripCodeFences(text) {
   const trimmed = text.trim();

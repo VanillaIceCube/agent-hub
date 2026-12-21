@@ -59,8 +59,7 @@ function feedbackChanges(issue, saved, newMarker) {
   let body = issue.body;
   const start = body.indexOf(heading);
   if (start > 0 && hash(body) === bodyHash) {
-    const original = body.slice(start + heading.length)
-      .replace(/^(`{3,})\n([\s\S]*?)\n\1\n\n/, (_, fence, text) => `${quote(text)}\n\n`);
+    const original = body.slice(start + heading.length);
     body = `## Summary\n\n${quote(plan.summary.trim())}${heading}${original}`;
   }
   if (newMarker) {
