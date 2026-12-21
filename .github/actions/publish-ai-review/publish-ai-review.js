@@ -3,7 +3,7 @@
 const { reviewerFor, revisions } = require("../../scripts/review-context");
 const { listPullFiles, pullRequestParams } = require("../../../agents/shared/core/scripts/github");
 const { changeBlocks } = require("../../../agents/shared/review/scripts/diff");
-const schema = require("../../../agents/shared/review/prompts/review.schema.json");
+const schema = require("../../../agents/shared/review/config/review.schema.json");
 
 function validate(raw) {
   if (!raw || Buffer.byteLength(raw) > 48000) throw new Error("Missing or oversized review.");

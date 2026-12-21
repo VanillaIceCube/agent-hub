@@ -8,8 +8,7 @@ const { readPrompts } = require("../../../agents/shared/core/scripts/prompts");
 const { reviewerFor, revisions } = require("../../scripts/review-context");
 const { collect } = require("../../scripts/review-evidence");
 const { filtered } = require("../../scripts/review-artifacts");
-const agents = path.resolve(__dirname, "../../../agents");
-const shared = path.join(agents, "shared/review/prompts");
+const shared = path.resolve(__dirname, "../../../agents/shared/review");
 
 function fetchObjects(directory, repo, refs) {
   const git = (...args) => execFileSync("git", args, { encoding: "utf8" }).trim();
@@ -43,13 +42,13 @@ async function prepare(client, env, fetchRepo = fetchObjects) {
     attempt: Number(env.GITHUB_RUN_ATTEMPT), results, eligible, ...evidence }, null, 2), { flag: "wx" });
   const home = path.join(env.RUNNER_TEMP, "review-home");
   fs.mkdirSync(home);
-  fs.copyFileSync(path.join(shared, "review.toml"), path.join(home, "config.toml"));
+  fs.copyFileSync(path.join(shared, "config/review.toml"), path.join(home, "config.toml"));
   const { system, task } = readPrompts(role, "review", pr.name);
   const prompt = [
     system,
-    fs.readFileSync(path.join(shared, "prompt.md"), "utf8").trim(),
+    fs.readFileSync(path.join(shared, "prompts/prompt.md"), "utf8").trim(),
     task,
-    reviewer.gateway ? fs.readFileSync(path.join(shared, "gateway-rules.md"), "utf8").trim() : "",
+    reviewer.gateway ? fs.readFileSync(path.join(shared, "prompts/gateway-rules.md"), "utf8").trim() : "",
     `${pr.name}#${pr.number} · pr-base ${pr.base} · pr-head ${pr.head}`,
   ];
   fs.writeFileSync("review.md", prompt.join("\n\n"), { flag: "wx" });

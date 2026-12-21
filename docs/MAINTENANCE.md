@@ -63,7 +63,7 @@ The investigation uses the caller’s read token and one model key. Its GitHub A
 
 RoboCop accepts calls to reusable workflows on `main` in VanillaIceCube/infrastructure and VanillaIceCube/agent-hub with their designated credentials. It reviews changes to the workflow implementation, permissions and secret use. Third-party references require a full commit SHA.
 
-**Review checks.** The [shared action](../.github/actions/run-codex-review/action.yml) prepares the current head, base, run and attempt. Only RoboCop can inspect security reports. Lint Eastwood requires successful lint and test gates for approval. Major Dependabot upgrades require a sourced recommendation from Obi-Wan. The [review schema](../agents/shared/review/prompts/review.schema.json) accepts `APPROVE`, `REQUEST_CHANGES` and `INCOMPLETE`. Only a verified approval passes. Findings must point to added lines. There are no replies, prior-review lookups or thread updates.
+**Review checks.** The [shared action](../.github/actions/run-codex-review/action.yml) prepares the current head, base, run and attempt. Only RoboCop can inspect security reports. Lint Eastwood requires successful lint and test gates for approval. Major Dependabot upgrades require a sourced recommendation from Obi-Wan. The [review schema](../agents/shared/review/config/review.schema.json) accepts `APPROVE`, `REQUEST_CHANGES` and `INCOMPLETE`. Only a verified approval passes. Findings must point to added lines. There are no replies, prior-review lookups or thread updates.
 
 **Budget.** Each PR investigation uses the pinned Codex Action with medium effort. The [Responses API settings](../agents/shared/review/scripts/request.js) govern alert grouping independently.
 

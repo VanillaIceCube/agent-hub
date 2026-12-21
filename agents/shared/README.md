@@ -8,7 +8,7 @@ Put an operation here when several agents use it. Pass each agent’s decisions 
 
 ## Pull requests
 
-The [shared action](../../.github/actions/run-codex-review/) prepares read-only Git, CI and artifact access. [Shared prompts](review/prompts/) define tool use and the verdict format. The [publisher](../../.github/actions/publish-ai-review/) verifies added lines and checks the live revisions before writing.
+The [shared action](../../.github/actions/run-codex-review/) prepares read-only Git, CI and artifact access. [Shared prompts](review/prompts/) guide the investigation. The [review configuration](review/config/) defines tool access and the verdict format. The [publisher](../../.github/actions/publish-ai-review/) verifies added lines and checks the live revisions before writing.
 
 ## Issue triage
 

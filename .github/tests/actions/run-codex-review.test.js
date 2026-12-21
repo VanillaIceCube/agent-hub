@@ -14,6 +14,7 @@ test("Codex runs last with the pinned read-only configuration", () => {
   const action = YAML.parse(fs.readFileSync(path.join(__dirname, "../../actions/run-codex-review/action.yml"), "utf8"));
   const codex = action.runs.steps.at(-1);
   assert.match(codex.uses, /^openai\/codex-action@[a-f0-9]{40}$/);
+  assert.equal(codex.with["output-schema-file"], "agents/shared/review/config/review.schema.json");
   assert.equal(codex.with["permission-profile"], ":read-only");
   assert.equal(codex.with["safety-strategy"], "drop-sudo");
   assert.equal(codex.with["openai-api-key"], "${{ inputs.model_key }}");
@@ -49,7 +50,8 @@ for (const [role, name, gates, eligible] of [
     assert.equal(evidence.runs[0].latestAttempt, 2);
     assert.equal(evidence.runs[0].artifacts[0].status, "expired");
     assert.equal(!!evidence.security, role === "robo-cop");
-    assert.equal(fs.existsSync("review-home/config.toml"), true);
+    const config = path.resolve(__dirname, "../../../agents/shared/review/config/review.toml");
+    assert.deepEqual(fs.readFileSync("review-home/config.toml"), fs.readFileSync(config));
     const prompt = fs.readFileSync("review.md", "utf8");
     const root = path.resolve(__dirname, "../../../agents", role);
     const identity = fs.readFileSync(path.join(root, "system.md"), "utf8").trim();

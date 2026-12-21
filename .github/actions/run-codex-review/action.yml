@@ -55,6 +55,6 @@ runs:
         permission-profile: ':read-only'
         codex-home: ${{ runner.temp }}/review-home
         prompt-file: review.md
-        output-schema-file: agents/shared/review/prompts/review.schema.json
+        output-schema-file: agents/shared/review/config/review.schema.json
         model: gpt-6-luna
         effort: medium

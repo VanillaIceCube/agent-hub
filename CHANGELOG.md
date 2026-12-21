@@ -6,6 +6,7 @@ All notable changes to this project are documented in this file.
 
 ### Changed
 
+- Find the Codex tool settings and verdict schema in [review/config/](agents/shared/review/config/). Shared instructions remain in [review/prompts/](agents/shared/review/prompts/).
 - Each agent now keeps its identity in one `system.md`. RoboCop uses the same voice in PR reviews and alert summaries while keeping ticket titles and recommendations practical.
 - Group workflow names by responsibility in Actions. CI and scheduled CodeQL scans now use Infrastructure’s `gate-codeql.yml`.
 - Clerk Kent’s issue workflow adds opened and reopened issues to JudeVerse even when AI triage is off. Use `triage-issues.yml` for manual retries.
