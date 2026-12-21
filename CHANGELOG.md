@@ -12,6 +12,8 @@ All notable changes to this project are documented in this file.
 
 ### Fixed
 
+- Agent Hub checks for stale agent workflows when reviewing a PR. The compiled workflows no longer look for Markdown beside the YAML during activation.
+- Reviewers accept queued CI runs when the attempt, commits and jobs match the PR.
 - Reviewers use Agent Hub’s workflow lint result when resolving threads and leave the downstream Dependabot Policy check to run after CI.
 - Disabling automatic review publication now stops the required reviewers before inference. Manual preview remains available.
 - Publication rejects a changed PR base or mismatched tested commit. A specialist must accept the exact finding to take ownership. An unanswered question blocks approval without downgrading an objection.

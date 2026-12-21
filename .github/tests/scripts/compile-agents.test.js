@@ -7,6 +7,13 @@ const test = require("node:test");
 const { temporaryDirectory } = require("../../../agents/shared/tests/fixtures/temporary-directory");
 const { compileAgent } = require("../../scripts/compile-agents");
 
+test("the compiled workflows run without looking up Markdown in the caller", () => {
+  for (const kind of ["review", "triage"]) {
+    const lock = fs.readFileSync(path.join(__dirname, "../../workflows", "agent-" + kind + ".lock.yml"), "utf8");
+    assert.doesNotMatch(lock, /check_workflow_timestamp_api|\{\{#runtime-import/);
+  }
+});
+
 function layout(t) {
   const root = temporaryDirectory(t);
   const emitted = path.join(root, "agents/shared/review/agent-review.lock.yml");

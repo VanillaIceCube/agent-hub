@@ -57,6 +57,16 @@ jobs:
         working-directory: source
         shell: bash
         run: node ../policy/.github/scripts/check-agent-hub.js test 2>&1 | tee "$RUNNER_TEMP/agent-hub-tests.log"
+      - name: Verify compiled agent workflows
+        working-directory: source
+        shell: bash
+        run: |
+          compiler="$RUNNER_TEMP/gh-aw"
+          curl -fsSL --retry 3 https://github.com/github/gh-aw/releases/download/v1.4.8/linux-amd64 -o "$compiler"
+          echo "706ecc3eb412d19e0fa4059c87bf8e18c945e61d1e599792697e76886a567826  $compiler" | sha256sum --check
+          chmod +x "$compiler"
+          npm run compile:agents --prefix .github -- "$compiler"
+          git diff --exit-code HEAD -- .github/workflows/agent-review.lock.yml .github/workflows/agent-triage.lock.yml .github/aw/actions-lock.json
       - name: Report reviewer contract test diagnostics
         id: test-report
         if: ${{ !cancelled() && (steps.contract-tests.outcome == 'success' || steps.contract-tests.outcome == 'failure') }}

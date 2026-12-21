@@ -1,6 +1,7 @@
 ---
 name: Codex review
 on:
+  stale-check: false
   bots: ["dependabot[bot]"]
   workflow_call:
     inputs:

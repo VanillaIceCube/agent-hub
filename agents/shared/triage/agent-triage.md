@@ -1,6 +1,7 @@
 ---
 name: Codex triage
 on:
+  stale-check: false
   bots: ["dependabot[bot]", "clerk-kent-bookkeeper[bot]"]
   workflow_call:
     inputs:
