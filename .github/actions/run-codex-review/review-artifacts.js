@@ -1,6 +1,6 @@
 "use strict";
 
-const { reviewerFor } = require("./review-context");
+const { reviewerFor } = require("../../scripts/review-context");
 
 const { createHash } = require("node:crypto");
 const fs = require("node:fs");

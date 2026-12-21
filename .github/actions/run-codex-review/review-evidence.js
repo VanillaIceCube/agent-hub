@@ -1,10 +1,10 @@
 "use strict";
 
-const { reviewerFor } = require("./review-context");
+const { reviewerFor } = require("../../scripts/review-context");
 
 const fs = require("node:fs");
 const { filtered, download, inspectArtifact } = require("./review-artifacts");
-const { owner, repositories } = require("../../agents/shared/core/scripts/judeverse");
+const { owner, repositories } = require("../../../agents/shared/core/scripts/judeverse");
 
 function failure(error) {
   if ([401, 403].includes(error.status)) return "denied";

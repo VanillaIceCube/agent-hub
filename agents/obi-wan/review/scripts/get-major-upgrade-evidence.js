@@ -1,6 +1,6 @@
 "use strict";
 
-const { saveEvidence } = require("../../../shared/review/scripts/context");
+const { saveEvidence } = require("../../../shared/review/scripts/save-evidence");
 
 const DEFAULT_RELEASE_NOTE_LIMIT = 12000;
 

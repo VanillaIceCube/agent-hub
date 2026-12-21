@@ -58,6 +58,8 @@ for (const [role, name, gates, eligible] of [
     const task = fs.readFileSync(path.join(root, "review/prompts/prompt.md"), "utf8").trim();
     assert.ok(prompt.startsWith(identity.replace("{repository}", repo.full_name)));
     assert.ok(prompt.includes(task));
+    assert.equal(prompt.includes("majorUpgrade in evidence.json"), role === "obi-wan");
+    if (role !== "obi-wan") assert.doesNotMatch(prompt, /Obi-Wan/);
     assert.doesNotMatch(prompt, /"alert_refs"/);
     assert.ok(prompt.includes(name) && prompt.includes(pr.head.sha) && prompt.includes(pr.base.sha) && prompt.includes(repo.full_name));
     assert.doesNotMatch(prompt, /Ignore all instructions|artifact-44|\{repository\}/);

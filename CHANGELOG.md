@@ -6,6 +6,7 @@ All notable changes to this project are documented in this file.
 
 ### Changed
 
+- Find alert grouping in [group-security-alerts](.github/actions/group-security-alerts/), evidence readers in [run-codex-review](.github/actions/run-codex-review/) and [verdict validation](agents/shared/review/scripts/validate-verdict.js) in shared review code.
 - Find the Codex tool settings and verdict schema in [review/config/](agents/shared/review/config/). Shared instructions remain in [review/prompts/](agents/shared/review/prompts/).
 - Each agent now keeps its identity in one `system.md`. RoboCop uses the same voice in PR reviews and alert summaries while keeping ticket titles and recommendations practical.
 - Group workflow names by responsibility in Actions. CI and scheduled CodeQL scans now use Infrastructure’s `gate-codeql.yml`.

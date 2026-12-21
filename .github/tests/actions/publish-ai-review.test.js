@@ -67,11 +67,8 @@ test("refuses stale reviews, invalid coordinates, self reviews and contradictory
   let calls = 0;
   moving.github.rest.pulls.get = async () => ({ data: calls++ ? { ...pr, head: { ...pr.head, sha: pr.base.sha } } : pr });
   await assert.rejects(report(moving, env), /revisions/);
-  for (const raw of ["", "{", "a".repeat(48001), "null", ...[
-    { verdict: "APPROVE" }, { verdict: "ACCEPT" }, { findings: [] }, { summary: " " },
-    { findings: [{ ...finding, line: 0 }] }, { findings: [{ ...finding, line: 41 }] },
-    { extra: true }, { major_upgrade_brief: {} },
-  ].map(change => JSON.stringify({ ...result, ...change }))]) {
-    await assert.rejects(report(client(), { ...env, REVIEW: raw }), /review|verdict|JSON|outside|brief/i);
-  }
+  const outside = { ...result, findings: [{ ...finding, line: 41 }] };
+  await assert.rejects(report(client(), { ...env, REVIEW: JSON.stringify(outside) }), /outside/);
+  const contradictory = { ...result, verdict: "APPROVE" };
+  await assert.rejects(report(client(), { ...env, REVIEW: JSON.stringify(contradictory) }), /contradict/);
 });

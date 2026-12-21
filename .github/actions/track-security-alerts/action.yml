@@ -55,14 +55,14 @@ runs:
     - name: Draft grouped work items with OpenAI
       if: steps.alerts.outputs.has_alerts == 'true'
       id: openai
-      uses: ./.github/actions/request-ai-response
+      uses: ./.github/actions/group-security-alerts
       with:
         api_key: ${{ inputs.openai-api-key }}
         project_id: ${{ inputs.openai-project-id }}
         model: ${{ steps.alerts.outputs.model }}
         reasoning_effort: ${{ steps.alerts.outputs.reasoning_effort }}
         max_output_tokens: ${{ steps.alerts.outputs.max_output_tokens }}
-        diff_path: ${{ runner.temp }}/security-alerts.json
+        alerts_path: ${{ runner.temp }}/security-alerts.json
 
     - name: Reconcile grouped issues
       id: reconcile

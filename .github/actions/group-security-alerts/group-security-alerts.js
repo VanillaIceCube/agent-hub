@@ -5,7 +5,7 @@ const path = require("node:path");
 const { randomUUID } = require("node:crypto");
 const { requestResponse } = require("../../../agents/shared/core/scripts/openai");
 const { readPrompts } = require("../../../agents/shared/core/scripts/prompts");
-const { payload, decodeResponse, metrics } = require("../../../agents/shared/review/scripts/request");
+const { payload, decodeResponse, metrics } = require("../../../agents/shared/triage/scripts/request");
 
 function writeContent(content, env, unavailable) {
   const delimiter = `OPENAI_CONTENT_${randomUUID()}`;
@@ -17,15 +17,15 @@ function writeContent(content, env, unavailable) {
   }
 }
 
-async function readReviewContext(env) {
+async function readAlertContext(env) {
   const name = "security-alerts.json";
-  if (env.DIFF_PATH !== path.join(env.RUNNER_TEMP, name)) throw new Error("Unexpected reviewer context path");
+  if (env.ALERTS_PATH !== path.join(env.RUNNER_TEMP, name)) throw new Error("Unexpected security alert path");
   const { system, task } = readPrompts("robo-cop", "triage", env.GITHUB_REPOSITORY);
   const { O_RDONLY, O_NOFOLLOW, O_NONBLOCK } = fs.constants;
-  const file = await fs.promises.open(env.DIFF_PATH, O_RDONLY | O_NOFOLLOW | O_NONBLOCK);
+  const file = await fs.promises.open(env.ALERTS_PATH, O_RDONLY | O_NOFOLLOW | O_NONBLOCK);
   try {
     const stat = await file.stat();
-    if (!stat.isFile() || stat.nlink !== 1) throw new Error("Expected a regular, single-link reviewer context file");
+    if (!stat.isFile() || stat.nlink !== 1) throw new Error("Expected a regular, single-link security alert file");
     return { instructions: system + "\n\n" + task, input: await file.readFile("utf8") };
   } finally {
     await file.close();
@@ -38,7 +38,7 @@ async function run(env, send = requestResponse) {
     writeContent(`Missing secret(s): ${missing.join(" ")}.`, env, true);
     return;
   }
-  const prompt = await readReviewContext(env);
+  const prompt = await readAlertContext(env);
   const body = payload(env, prompt);
   const start = Date.now();
   let result;

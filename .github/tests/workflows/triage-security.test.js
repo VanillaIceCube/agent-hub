@@ -37,6 +37,8 @@ test("repository variables resolve in the ticket workflow and validated settings
     assert.equal(fetchStep.env[variable], "${{ inputs." + input + " }}");
     assert.equal(draftStep.with[output], "${{ steps.alerts.outputs." + output + " }}");
   }
+  assert.equal(draftStep.uses, "./.github/actions/group-security-alerts");
+  assert.equal(draftStep.with.alerts_path, "${{ runner.temp }}/security-alerts.json");
   assert.equal(draftStep.if, "steps.alerts.outputs.has_alerts == 'true'");
 });
 

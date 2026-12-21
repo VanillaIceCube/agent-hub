@@ -6,8 +6,8 @@ const path = require("node:path");
 const { owner, repositories } = require("../../../agents/shared/core/scripts/judeverse");
 const { readPrompts } = require("../../../agents/shared/core/scripts/prompts");
 const { reviewerFor, revisions } = require("../../scripts/review-context");
-const { collect } = require("../../scripts/review-evidence");
-const { filtered } = require("../../scripts/review-artifacts");
+const { collect } = require("./review-evidence");
+const { filtered } = require("./review-artifacts");
 const shared = path.resolve(__dirname, "../../../agents/shared/review");
 
 function fetchObjects(directory, repo, refs) {

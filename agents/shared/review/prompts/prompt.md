@@ -6,4 +6,4 @@ Consult evidence.json as an index. Inspect relevant evidence files on demand. Ch
 
 Report concrete defects introduced by this PR. Give the exact repository-relative path, positive line number of a line added in the diff, affected scenario and supporting evidence for each. Skip style preferences. Use REQUEST_CHANGES for blocking findings, APPROVE for no findings, and INCOMPLETE if essential evidence is unavailable. Explain limitations and cite the relevant evidence in the summary. Never include credentials, sensitive alert details, raw logs or private data.
 
-Read the current run ID, attempt, results and eligibility from evidence.json. Other runs are historical context. Never approve when eligible is false. Set major_upgrade_brief to null unless reviewing a major Dependabot upgrade as Obi-Wan.
+Read the current run ID, attempt, results and eligibility from evidence.json. Other runs are historical context. Never approve when eligible is false. Set major_upgrade_brief to null unless your task explicitly requires it.

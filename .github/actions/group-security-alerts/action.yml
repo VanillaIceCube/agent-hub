@@ -1,5 +1,5 @@
-name: Request AI Response
-description: Call OpenAI Responses API with the agent's instructions and review context.
+name: Group Security Alerts
+description: Use RoboCop’s instructions to group security alerts into proposed work items.
 inputs:
   api_key:
     description: OpenAI API key.
@@ -7,14 +7,14 @@ inputs:
   project_id:
     description: OpenAI project ID.
     required: true
-  diff_path:
-    description: Path to the diff file to append to the prompt.
+  alerts_path:
+    description: Path to the security-alerts.json file prepared by track-security-alerts.
     required: true
   model:
     description: OpenAI model name.
     required: false
   reasoning_effort:
-    description: Optional reasoning effort for the review request.
+    description: Optional reasoning effort for grouping alerts.
     required: false
   max_output_tokens:
     description: Maximum combined reasoning and visible output token budget.
@@ -25,7 +25,7 @@ inputs:
     default: "false"
 outputs:
   content:
-    description: Assistant response content.
+    description: RoboCop’s proposed alert groups.
     value: ${{ steps.chat.outputs.content }}
 runs:
   using: composite
@@ -39,5 +39,5 @@ runs:
         MODEL: ${{ inputs.model }}
         MAX_OUTPUT_TOKENS: ${{ inputs.max_output_tokens }}
         ENABLE_WEB_SEARCH: ${{ inputs.enable_web_search }}
-        DIFF_PATH: ${{ inputs.diff_path }}
-      run: node "$GITHUB_ACTION_PATH/request-ai-response.js"
+        ALERTS_PATH: ${{ inputs.alerts_path }}
+      run: node "$GITHUB_ACTION_PATH/group-security-alerts.js"

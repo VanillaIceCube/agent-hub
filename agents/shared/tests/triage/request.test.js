@@ -2,9 +2,9 @@
 
 const assert = require("node:assert/strict");
 const test = require("node:test");
-const { payload, metrics } = require("../../review/scripts/request");
+const { payload, metrics } = require("../../triage/scripts/request");
 
-const prompt = { instructions: "policy", input: "untrusted diff" };
+const prompt = { instructions: "policy", input: "untrusted alerts" };
 const env = { MODEL: 'gpt-6-luna', MAX_OUTPUT_TOKENS: '16000', ENABLE_WEB_SEARCH: 'false' };
 
 test('accepted model/effort payloads and owner token limits validate without silent substitutions', () => {
@@ -20,7 +20,7 @@ test('telemetry distinguishes measured tokens/latency, dated estimate and unknow
   assert.equal(metrics({}, 20, env).input_tokens, null);
   assert.equal(metrics({}, 20, env).estimated_known_token_cost_usd, null);
   assert.equal(metrics({ usage: { input_tokens: 1, output_tokens: 1 } }, 1, env).estimated_known_token_cost_usd, null);
-  assert.doesNotMatch(JSON.stringify(r), /untrusted diff|sk-/);
+  assert.doesNotMatch(JSON.stringify(r), /untrusted alerts|sk-/);
 });
 
 test('valid non-object JSON and long-context usage remain unknown rather than throwing or underpricing', () => {

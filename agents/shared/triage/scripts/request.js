@@ -2,7 +2,7 @@
 
 const { messageTexts } = require("../../core/scripts/openai");
 
-const REVIEW_DEFAULTS = Object.freeze({
+const TRIAGE_DEFAULTS = Object.freeze({
   model: "gpt-6-luna",
   reasoningEffort: "medium",
   maxOutputTokens: 16000,
@@ -19,18 +19,18 @@ const PRICING = Object.freeze({
 });
 const EFFORTS = ["none", "low", "medium", "high", "xhigh", "max"];
 
-function reviewerSettings(env) {
-  const model = env.MODEL || REVIEW_DEFAULTS.model;
-  if (model !== REVIEW_DEFAULTS.model) throw new Error("Unsupported reviewer model; restore reviewed configuration or validate a new model policy through review.");
-  const effort = env.REASONING_EFFORT || REVIEW_DEFAULTS.reasoningEffort;
-  if (!EFFORTS.includes(effort)) throw new Error("Unsupported reviewer reasoning effort.");
-  const budget = Number(env.MAX_OUTPUT_TOKENS || REVIEW_DEFAULTS.maxOutputTokens);
-  if (!Number.isSafeInteger(budget) || budget < 1 || budget > 128000) throw new Error("Invalid reviewer output-token budget (1..128000).");
+function triageSettings(env) {
+  const model = env.MODEL || TRIAGE_DEFAULTS.model;
+  if (model !== TRIAGE_DEFAULTS.model) throw new Error("Unsupported alert grouping model.");
+  const effort = env.REASONING_EFFORT || TRIAGE_DEFAULTS.reasoningEffort;
+  if (!EFFORTS.includes(effort)) throw new Error("Unsupported alert grouping reasoning effort.");
+  const budget = Number(env.MAX_OUTPUT_TOKENS || TRIAGE_DEFAULTS.maxOutputTokens);
+  if (!Number.isSafeInteger(budget) || budget < 1 || budget > 128000) throw new Error("Invalid alert grouping output-token budget (1..128000).");
   return { model, reasoning_effort: effort, max_output_tokens: budget };
 }
 
 function payload(env, { instructions, input }) {
-  const settings = reviewerSettings(env);
+  const settings = triageSettings(env);
   if (!["true", "false"].includes(env.ENABLE_WEB_SEARCH)) throw new Error("Invalid web-search configuration.");
   const body = {
     model: settings.model,
@@ -49,7 +49,7 @@ function payload(env, { instructions, input }) {
 const count = value => Number.isSafeInteger(value) && value >= 0 ? value : null;
 
 function metrics(response, elapsedMs, env) {
-  const settings = reviewerSettings(env);
+  const settings = triageSettings(env);
   const usage = response?.usage;
   const input = count(usage?.input_tokens);
   const output = count(usage?.output_tokens);
@@ -100,4 +100,4 @@ function decodeResponse(raw) {
   return { response, content: outputText(response) };
 }
 
-module.exports = { reviewerSettings, payload, decodeResponse, metrics };
+module.exports = { triageSettings, payload, decodeResponse, metrics };

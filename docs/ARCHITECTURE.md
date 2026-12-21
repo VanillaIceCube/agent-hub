@@ -19,7 +19,7 @@ AgentHub owns JudeVerse’s code, build and security reviewers and the workflows
 
 Start with the agent’s README to trace a workflow to its prompts, implementation and tests. Use `review/` for pull requests and `triage/` for tickets. Each agent has one `system.md` for its identity, voice and standing rules. Each responsibility keeps its task in `prompts/prompt.md` and JavaScript in `scripts/`. Both RoboCop jobs use the [same identity](../agents/robo-cop/system.md).
 
-Each repository’s CI orchestrator schedules its three [reviewer workflows](WORKFLOWS.md#codex-reviews). They share the [reviewer registry and revision checks](../.github/scripts/review-context.js), [GitHub evidence](../.github/scripts/review-evidence.js) and [artifact reader](../.github/scripts/review-artifacts.js). Add a shared data source once here. Keep the reviewer’s permissions and choice of credentials in its workflow.
+Each repository’s CI orchestrator schedules its three [reviewer workflows](WORKFLOWS.md#codex-reviews). Investigation and publication share the [reviewer registry and revision checks](../.github/scripts/review-context.js). The investigation action owns the [GitHub evidence collector](../.github/actions/run-codex-review/review-evidence.js) and [artifact reader](../.github/actions/run-codex-review/review-artifacts.js). Keep the reviewer’s permissions and choice of credentials in its workflow.
 
 The [investigation action](../.github/actions/run-codex-review/action.yml) prepares Git objects under `subject/` and `siblings/`. Codex uses its role, pinned revisions and tools to inspect evidence on demand. A second runner receives the proposed verdict and the approval decision from the trusted preparation step. It never runs proposed code.
 
@@ -37,9 +37,9 @@ The [prompt loader](../agents/shared/core/scripts/prompts.js) reads the agent’
 
 | Change | Where to put it |
 | --- | --- |
-| Reviewer instructions and expected verdict | Edit the task prompt for [Obi-Wan](../agents/obi-wan/review/prompts/), [Lint Eastwood](../agents/lint-eastwood/review/prompts/) or [RoboCop review](../agents/robo-cop/review/prompts/). Keep the output format in sync with the publisher. |
+| Reviewer instructions and expected verdict | Edit the task prompt for [Obi-Wan](../agents/obi-wan/review/prompts/), [Lint Eastwood](../agents/lint-eastwood/review/prompts/) or [RoboCop review](../agents/robo-cop/review/prompts/). Keep each task consistent with the verdict schema. |
 | Shared review instructions | Edit the [common instructions](../agents/shared/review/prompts/prompt.md) for all reviewers. Obi-Wan and RoboCop also read the [gateway rules](../agents/shared/review/prompts/gateway-rules.md). |
-| Review configuration | Configure web search and Context7 in [review.toml](../agents/shared/review/config/review.toml). Codex and the publisher share the [verdict schema](../agents/shared/review/config/review.schema.json). |
+| Review configuration | Configure web search and Context7 in [review.toml](../agents/shared/review/config/review.toml). Codex and the [shared validator](../agents/shared/review/scripts/validate-verdict.js) use the same [verdict schema](../agents/shared/review/config/review.schema.json). |
 | Alert triage | [RoboCop](../agents/robo-cop/README.md#alert-triage) groups alerts, maintains tickets and matches sisters across repositories. [triage-security.yml](../.github/workflows/triage-security.yml) selects the feed and supplies read and publication tokens. |
 | GitHub issue intake | [Clerk Kent](../agents/clerk-kent/README.md#issue-triage) classifies one eligible issue at a time. The [classifier](../agents/clerk-kent/triage/scripts/classify-issue.js) builds the task from structured JSON and [classification instructions](../agents/clerk-kent/triage/prompts/prompt.md). Each repository calls `triage-issues.yml` directly. The board job uses Infrastructure’s shared project script. [Activation and recovery](SETUP.md#github-issue-intake) |
 | When AgentHub runs a feed or its own CI | `alert-codeql.yml`, `alert-malware.yml` and `alert-vulnerability.yml` supply this repo’s schedules and manual entry points. `ci-orchestrator.yml` runs this repo’s checks and collects their results. `ci-auto-merge.yml` calls Infrastructure’s Dependabot policy. Another repository changes its schedule or publication setting in its own caller. |
@@ -58,7 +58,7 @@ Create a lowercase, hyphenated folder in [.github/actions/](../.github/actions/)
 | --- | --- |
 | [run-codex-review](../.github/actions/run-codex-review/) | Prepare shared tools, collect role-specific evidence and run the pinned Codex Action last. |
 | [publish-ai-review](../.github/actions/publish-ai-review/) | Check the verdict and PR additions on a fresh runner. Mint a scoped publishing token only for live delivery. |
-| [request-ai-response](../.github/actions/request-ai-response/) | Group security alerts using the [Responses API settings](../agents/shared/review/scripts/request.js). |
+| [group-security-alerts](../.github/actions/group-security-alerts/) | Group security alerts using the [Responses API settings](../agents/shared/triage/scripts/request.js). |
 | [.github/actions/triage-issues/](../.github/actions/triage-issues/) | Check the event first, then give Clerk Kent scoped access for one issue. Octokit signs requests and reuses tokens within each attempt. |
 | [.github/actions/track-security-alerts/](../.github/actions/track-security-alerts/) | Pass runner inputs and outputs between [RoboCop](../agents/robo-cop/triage/) and the model request. [Matching and recovery](MAINTENANCE.md#alert-tickets-and-recovery) |
 

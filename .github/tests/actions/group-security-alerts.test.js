@@ -6,14 +6,15 @@ const path = require("node:path");
 const test = require("node:test");
 const { temporaryDirectory } = require("../../../agents/shared/tests/fixtures/temporary-directory");
 const YAML = require("yaml");
-const { payload, metrics } = require("../../../agents/shared/review/scripts/request");
-const { run } = require("../../actions/request-ai-response/request-ai-response");
+const { payload, metrics } = require("../../../agents/shared/triage/scripts/request");
+const { run } = require("../../actions/group-security-alerts/group-security-alerts");
 
-const prompt = { instructions: "policy", input: "untrusted diff" };
+const prompt = { instructions: "policy", input: "untrusted alerts" };
 
 test("the action defaults to a bounded response with web search off", () => {
-  const action = YAML.parse(fs.readFileSync(path.join(__dirname, "../../actions/request-ai-response/action.yml"), "utf8"));
+  const action = YAML.parse(fs.readFileSync(path.join(__dirname, "../../actions/group-security-alerts/action.yml"), "utf8"));
   const inputs = action.runs.steps[0].env;
+  assert.equal(inputs.ALERTS_PATH, "${{ inputs.alerts_path }}");
   assert.equal(inputs.MAX_OUTPUT_TOKENS, "${{ inputs.max_output_tokens }}");
   assert.equal(inputs.ENABLE_WEB_SEARCH, "${{ inputs.enable_web_search }}");
   const body = payload({ ENABLE_WEB_SEARCH: action.inputs.enable_web_search.default }, prompt);
@@ -40,19 +41,19 @@ test('triage telemetry uses the settings sent to the provider', () => {
   }
 });
 
-const actionDirectory = path.resolve(__dirname, '../../actions/request-ai-response');
+const actionDirectory = path.resolve(__dirname, '../../actions/group-security-alerts');
 const actionSteps = YAML.parse(fs.readFileSync(path.join(actionDirectory, 'action.yml'), 'utf8')).runs.steps;
 
-test('Responses action validates requests and handles unavailable output without a live provider', async t => {
+test('Alert grouping validates requests and handles unavailable output without a live provider', async t => {
   const step = actionSteps[0];
-  assert.equal(step.run.trim(), 'node "$GITHUB_ACTION_PATH/request-ai-response.js"');
+  assert.equal(step.run.trim(), 'node "$GITHUB_ACTION_PATH/group-security-alerts.js"');
   const dir = temporaryDirectory(t);
-  const diff = path.join(dir, 'security-alerts.json');
-  fs.writeFileSync(diff, 'quoted "change"\nsecond line');
+  const alertsPath = path.join(dir, 'security-alerts.json');
+  fs.writeFileSync(alertsPath, 'quoted "alert"\nsecond line');
   const base = {
     OPENAI_API_KEY: 'synthetic-key', OPENAI_PROJECT_ID: 'synthetic-project',
     GITHUB_REPOSITORY: 'example/app', MODEL: 'gpt-6-luna', MAX_OUTPUT_TOKENS: '100', ENABLE_WEB_SEARCH: 'true',
-    RUNNER_TEMP: dir, DIFF_PATH: diff, GITHUB_OUTPUT: path.join(dir, 'output'), GITHUB_STEP_SUMMARY: path.join(dir, 'summary'),
+    RUNNER_TEMP: dir, ALERTS_PATH: alertsPath, GITHUB_OUTPUT: path.join(dir, 'output'), GITHUB_STEP_SUMMARY: path.join(dir, 'summary'),
   };
   async function invoke(overrides, send) {
     fs.writeFileSync(base.GITHUB_OUTPUT, '');
@@ -63,17 +64,17 @@ test('Responses action validates requests and handles unavailable output without
       summary: fs.readFileSync(base.GITHUB_STEP_SUMMARY, 'utf8'),
     };
   }
-  await assert.rejects(invoke({ DIFF_PATH: base.GITHUB_OUTPUT }, assert.fail), /Unexpected reviewer context path/);
-  fs.unlinkSync(diff);
-  fs.linkSync(base.GITHUB_OUTPUT, diff);
+  await assert.rejects(invoke({ ALERTS_PATH: base.GITHUB_OUTPUT }, assert.fail), /Unexpected security alert path/);
+  fs.unlinkSync(alertsPath);
+  fs.linkSync(base.GITHUB_OUTPUT, alertsPath);
   await assert.rejects(invoke({}, assert.fail), /single-link/);
-  fs.unlinkSync(diff);
+  fs.unlinkSync(alertsPath);
   if (process.platform === 'linux') {
-    fs.symlinkSync(base.GITHUB_OUTPUT, diff);
+    fs.symlinkSync(base.GITHUB_OUTPUT, alertsPath);
     await assert.rejects(invoke({}, assert.fail), { code: 'ELOOP' });
-    fs.unlinkSync(diff);
+    fs.unlinkSync(alertsPath);
   }
-  fs.writeFileSync(diff, 'quoted "change"\nsecond line');
+  fs.writeFileSync(alertsPath, 'quoted "alert"\nsecond line');
   let request;
   const https = require('node:https');
   const { Readable, Writable } = require('node:stream');
@@ -96,8 +97,8 @@ test('Responses action validates requests and handles unavailable output without
   const body = request.body;
   assert.match(body.instructions, /^You are RoboCop, the AI Security Officer for example\/app\./);
   assert.match(body.instructions, /Return only valid JSON/);
-  assert.doesNotMatch(body.instructions, /quoted "change"|approval_eligible|\{repository\}/);
-  assert.equal(body.input, 'quoted "change"\nsecond line');
+  assert.doesNotMatch(body.instructions, /quoted "alert"|approval_eligible|\{repository\}/);
+  assert.equal(body.input, 'quoted "alert"\nsecond line');
   assert.equal(body.max_output_tokens, 100);
   assert.deepEqual(body.tools, [{ type: 'web_search', search_context_size: 'medium' }]);
   assert.equal(body.tool_choice, 'required');

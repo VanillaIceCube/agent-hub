@@ -2,7 +2,7 @@
 
 const assert = require("node:assert/strict");
 const test = require("node:test");
-const { changeBlocks } = require("../../review/scripts/diff");
+const { changeBlocks } = require("../../review/scripts/parse-diff");
 
 test("diff coordinates restart at each hunk and preserve content that resembles a file header", () => {
   const patch = "@@ -2 +5,2 @@\n-old\n+++counter\n+second\n\\ No newline at end of file\n@@ -10 +14 @@\n-final\n+new";

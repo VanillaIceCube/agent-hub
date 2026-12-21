@@ -52,8 +52,8 @@ Run [RoboCop’s triage tests](../agents/robo-cop/tests/triage/) for alert group
 | Action | What it does |
 | --- | --- |
 | [run-codex-review](../.github/actions/run-codex-review/action.yml) | Assemble the tool configuration and evidence files, then run one read-only Codex session. |
-| [publish-ai-review](../.github/actions/publish-ai-review/action.yml) | Check revisions, verdict, eligibility and added lines. Write a summary and optionally post a native review. |
-| [request-ai-response](../.github/actions/request-ai-response/action.yml) | Handle security alert grouping for RoboCop. |
+| [publish-ai-review](../.github/actions/publish-ai-review/action.yml) | Use the [shared verdict validator](../agents/shared/review/scripts/validate-verdict.js), check revisions and added lines, then summarize and optionally publish the review. |
+| [group-security-alerts](../.github/actions/group-security-alerts/action.yml) | Handle security alert grouping for RoboCop. |
 | [triage-issues](../.github/actions/triage-issues/action.yml) | Routes issue events and gives Clerk Kent scoped access for one issue. |
 | [track-security-alerts](../.github/actions/track-security-alerts/action.yml) | Validates the native issue schema, fetches one feed, groups open findings and reconciles the tracking issues. |
 
@@ -65,7 +65,7 @@ RoboCop accepts calls to reusable workflows on `main` in VanillaIceCube/infrastr
 
 **Review checks.** The [shared action](../.github/actions/run-codex-review/action.yml) prepares the current head, base, run and attempt. Only RoboCop can inspect security reports. Lint Eastwood requires successful lint and test gates for approval. Major Dependabot upgrades require a sourced recommendation from Obi-Wan. The [review schema](../agents/shared/review/config/review.schema.json) accepts `APPROVE`, `REQUEST_CHANGES` and `INCOMPLETE`. Only a verified approval passes. Findings must point to added lines. There are no replies, prior-review lookups or thread updates.
 
-**Budget.** Each PR investigation uses the pinned Codex Action with medium effort. The [Responses API settings](../agents/shared/review/scripts/request.js) govern alert grouping independently.
+**Budget.** Each PR investigation uses the pinned Codex Action with medium effort. The [Responses API settings](../agents/shared/triage/scripts/request.js) govern alert grouping independently.
 
 **Shared ticket handling.** Clerk Kent and RoboCop read back the planning values they write and confirm a new parent on the child. They check sister links on both issues across all pages before and after a write. Clerk Kent checks dependencies in both directions.
 
