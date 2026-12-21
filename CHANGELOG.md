@@ -2,6 +2,31 @@
 
 All notable changes to this project are documented in this file.
 
+## 2026-12-20
+
+### Added
+
+- Reviewers and triage agents can consult public documentation, release notes and advisories through a shared web search policy.
+- Reviewers can inspect evidence by page, exchange questions in GitHub comments and reply to an authorized human by manual dispatch. Operators can run a fixed offline test profile.
+- Each agent keeps its own voice in `prompts/persona.md`. Structured issue fields and alert groups stay factual.
+
+### Fixed
+
+- Reviewers use Agent Hub’s workflow lint result when resolving threads and leave the downstream Dependabot Policy check to run after CI.
+- Disabling automatic review publication now stops the required reviewers before inference. Manual preview remains available.
+- Publication rejects a changed PR base or mismatched tested commit. A specialist must accept the exact finding to take ownership. An unanswered question blocks approval without downgrading an objection.
+- Lint Eastwood separates lint and test logs from a combined job. RoboCop rejects incomplete or duplicate alert groups before updating tickets.
+
+### Changed
+
+- PR reviews, consultations and both triage tasks run through two compiled gh-aw workflows. The three reviewers keep separate GitHub App identities and share target verification and publication. Infrastructure owns CI validation and required checks.
+- Each PR head allows three rounds, ten questions, ten answers and six specialist runs across the reviewers. [Operator setup](docs/MAINTENANCE.md#codex-review-operations) covers existing persona API keys, discussion limits and OIDC grants.
+
+### Removed
+
+- Removed support for review markers without a run attempt and saved triage plans without an owner. Clerk Kent reads the current plan from the feedback issue body.
+- Retired the direct inference clients and separate PR context and prior-review actions.
+
 ## 2026-12-18
 
 ### Fixed

@@ -1,73 +1,84 @@
 name: Publish AI Review
-description: Publish a native PR review with valid inline placement and duplicate suppression.
+description: Verify the candidate and any final consultation and deliver one reply or native review.
 inputs:
+  role:
+    description: Reviewer role
+    required: true
+  session:
+    description: Trusted evidence job output
+    required: true
+  implementation:
+    description: Workflow revision
+    required: true
   publish:
-    description: Publish the validated review using the caller’s reviewer identity.
+    description: Allow GitHub delivery
     required: true
   github_token:
-    description: GitHub App installation token for the reviewer persona.
+    description: Reviewer App token or read-only preview token
     required: true
-  review_json:
-    description: Strict JSON returned by the AI reviewer for a complete diff.
-    required: false
-  diff_bytes:
-    description: Actual diff size for an incomplete review.
-    required: false
-  max_bytes:
-    description: Review budget exceeded by an incomplete diff.
-    required: false
-  persona_name:
-    description: Human-readable reviewer persona name.
-    required: true
-  codeql_approval_eligible:
-    description: RoboCop requires verified CodeQL evidence to publish an approval.
-    required: false
-  require_major_upgrade_brief:
-    description: Require a complete major-upgrade brief rather than publishing a partial one.
-    required: false
-    default: "false"
   evidence_token:
-    description: Existing read-only workflow token for checks/status/source/rules evidence; never used for review writes.
+    description: Read-only token for independent checks
+    required: true
+  collaboration:
+    description: Specialist consultation switch
+    required: true
+  replies:
+    description: Human reply switch
     required: true
   app_slug:
-    description: Authenticated app-slug output from the same token step.
-    required: true
+    description: Authenticated publishing App slug
+  digest:
+    description: Last specialist task digest, if any
 runs:
   using: composite
   steps:
-    - name: Publish native review
-      uses: actions/github-script@ed597411d8f924073f98dfc5c65a23a2325f34cd # v8
+    - name: Load candidate
+      uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+      with:
+        name: review-output-${{ inputs.role }}-${{ github.run_attempt }}
+        path: candidate
+    - name: Load specialist questions
+      if: inputs.digest != ''
+      uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+      with:
+        name: triage-input-${{ inputs.role }}-${{ github.run_attempt }}-r3
+        path: evidence
+    - name: Load specialist answers
+      if: inputs.digest != ''
+      uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+      with:
+        name: triage-output-${{ inputs.role }}-${{ github.run_attempt }}-r3
+        path: answers
+    - name: Validate head, consult specialists and finalize
+      id: final
+      uses: actions/github-script@3a2844b7e9c422d3c10d287c895573f7108da1b3 # v9.0.0
       env:
-        EVIDENCE_TOKEN: ${{ inputs.evidence_token }}
+        ROLE: ${{ inputs.role }}
+        SESSION: ${{ inputs.session }}
+        WORKFLOW_SHA: ${{ inputs.implementation }}
         PUBLISH: ${{ inputs.publish }}
-        REVIEW_BODY: ${{ inputs.review_json }}
-        DIFF_BYTES: ${{ inputs.diff_bytes }}
-        MAX_BYTES: ${{ inputs.max_bytes }}
+        TASK_DIGEST: ${{ inputs.digest }}
+        COLLABORATION: ${{ inputs.collaboration }}
+        REPLIES: ${{ inputs.replies }}
         APP_SLUG: ${{ inputs.app_slug }}
-        PERSONA_NAME: ${{ inputs.persona_name }}
-        CODEQL_APPROVAL_ELIGIBLE: ${{ inputs.codeql_approval_eligible }}
-        REQUIRE_MAJOR_UPGRADE_BRIEF: ${{ inputs.require_major_upgrade_brief }}
       with:
         github-token: ${{ inputs.github_token }}
         script: |
-          const { publishAiReview } = require(
-            `${process.env.GITHUB_WORKSPACE}/.github/actions/publish-ai-review/publish-ai-review.js`,
-          );
-
-          const readGithub = process.env.EVIDENCE_TOKEN
-            ? new github.constructor({ auth: process.env.EVIDENCE_TOKEN, baseUrl: process.env.GITHUB_API_URL })
-            : undefined;
-          await publishAiReview({
-            github,
-            readGithub,
-            context,
-            core,
-            raw: process.env.REVIEW_BODY,
-            diffBytes: process.env.DIFF_BYTES,
-            maxBytes: process.env.MAX_BYTES,
-            publish: process.env.PUBLISH === "true",
-            personaName: process.env.PERSONA_NAME,
-            codeqlApprovalEligible: process.env.CODEQL_APPROVAL_ELIGIBLE === "true",
-            appSlug: process.env.APP_SLUG,
-            requireMajorUpgradeBrief: process.env.REQUIRE_MAJOR_UPGRADE_BRIEF === "true",
-          });
+          await require('./.github/scripts/review-session').finalize({ github, context, core }, process.env)
+    - name: Publish native review
+      if: fromJSON(inputs.session).mode != 'reply'
+      uses: actions/github-script@ed597411d8f924073f98dfc5c65a23a2325f34cd # v8
+      env:
+        SESSION: ${{ inputs.session }}
+        EVIDENCE_TOKEN: ${{ inputs.evidence_token }}
+        PUBLISH: ${{ inputs.publish }}
+        REVIEW_BODY: ${{ steps.final.outputs.review }}
+      with:
+        github-token: ${{ inputs.github_token }}
+        script: |
+          const { deliver } = require(process.env.GITHUB_WORKSPACE + "/.github/actions/publish-ai-review/publish-ai-review.js")
+          await deliver({ github, context, core }, process.env)
+    - name: Withhold incomplete review
+      if: steps.final.outputs.incomplete == 'true'
+      shell: bash
+      run: exit 1

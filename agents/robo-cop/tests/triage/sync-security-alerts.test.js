@@ -6,18 +6,16 @@ const { feed, group, issue } = require("../fixtures/alerts");
 const { validateGroups } = require("../../triage/scripts/alert-groups");
 const { synchronizeSecurityAlerts } = require("../../triage/scripts/sync-security-alerts");
 
-test("omitted-alert draft recovery accounts for each source exactly once before mutation", async () => {
+test("incomplete or malformed groups stop before mutation", async () => {
   const source = { feed, alerts: Array.from({ length: 15 }, (_, i) => ({ ref: `dependabot:${i + 1}` })) };
   const draft = [group(source.alerts.slice(0, 12).map(alert => alert.ref), "Sanitized omitted-alert draft")];
-  const recovered = validateGroups(source, draft, { recoverOmissions: true });
-  assert.deepEqual(recovered.recoveredRefs, ["dependabot:13", "dependabot:14", "dependabot:15"]);
-  assert.deepEqual(validateGroups(source, recovered.groups).recoveredRefs, []);
+  assert.throws(() => validateGroups(source, draft), /Uncovered/);
   for (const groups of [draft, [group(["dependabot:1", "dependabot:1"])], [group(["dependabot:999"])], [{ ...group(["dependabot:1"]), summary: "" }]]) {
     let reads = 0;
     await assert.rejects(synchronizeSecurityAlerts({ publish: true, issueGithub: { paginate: async () => { reads++; } }, source, groups, context: { repo: {} } }), /no issues changed/);
     assert.equal(reads, 0);
   }
-  assert.throws(() => validateGroups(source, null, { recoverOmissions: true }), /Invalid/);
+  assert.throws(() => validateGroups(source, null), /Invalid/);
   assert.throws(() => validateGroups({ alerts: [...source.alerts, source.alerts[0]] }, []), /duplicate source/);
 });
 

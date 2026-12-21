@@ -2,13 +2,14 @@
 
 const { owner, sharedOwners, roboCop } = require("../../../shared/core/scripts/judeverse");
 const { TriageError } = require("../../../shared/core/scripts/github");
-const { issueAt } = require("../../../shared/triage/scripts/issues");
-const { allowed, clerkId, fromClerk, feedbackId, findComment, openIssue, readSource } = require("./issue-access");
-const { propose, encode, decode } = require("./classify-issue");
-const { feedbackChanges, parentId, planMarker, splitBody } = require("./feedback-tickets");
+const { issueAt, issueKey, issueRef } = require("../../../shared/triage/scripts/issues");
+const { allowed, clerkId, fromClerk, feedbackId, openIssue, readIssue, readSource } = require("./issue-access");
+const { search, candidate, limit } = require("./issue-candidates");
+const { propose, encode, decode, question } = require("./classify-issue");
+const { hash, feedbackChanges, parentId, splitBody } = require("./feedback-tickets");
 const { applyDefaults, fillFields } = require("./issue-planning");
 const { reconcile } = require("./link-related-issues");
-const { sharedParent } = require("./issue-parents");
+const { sharedParent, recentIssues } = require("./issue-parents");
 
 const account = owner.toLowerCase();
 const sharedRepos = sharedOwners.map(slug => `${account}/${slug}`);
@@ -34,7 +35,6 @@ async function applyPlan(report, saved, updateSource) {
   report.selected = parent;
   report.sisters = sisters;
   report.shared = sharedOwners.includes(plan.owner);
-  report.legacy = !Object.hasOwn(plan, "owner");
   report.ownerRepo = report.shared ? `${account}/${plan.owner}` : report.source.repo;
 
   // A declined companion write must not prevent independent fields and links from being saved.
@@ -54,22 +54,23 @@ async function applyPlan(report, saved, updateSource) {
   if (retry) throw new TriageError("Some issue updates need to be retried.");
 }
 
+function savedFeedback(issue) {
+  const { marker } = splitBody(issue.body);
+  return marker ? decode(marker) : null;
+}
+
 async function triageFeedback(report) {
   const { issue, ticket } = report;
-  let { marker } = splitBody(issue.body);
-  if (!marker && issue.comments) {
-    const previous = await findComment(ticket, planMarker);
-    marker = previous?.body.split("\n")[0];
-  }
-  let saved = marker ? decode(marker) : null;
-  report.reader = saved && !saved.plan.owner ? ticket.github : await report.access(allowed);
+  const previous = savedFeedback(issue);
+  let saved = previous;
+  report.reader = await report.access(allowed);
   if (!saved) {
     saved = await propose(report);
     const current = await readSource(report);
     if (!current) return;
     report.issue = current;
   }
-  const changes = feedbackChanges(report.issue, saved, marker ? null : encode(saved));
+  const changes = feedbackChanges(report.issue, saved, previous ? null : encode(saved));
   await applyPlan(report, saved, async () => {
     if (Object.keys(changes).length) await ticket.update(changes);
   });
@@ -90,9 +91,13 @@ async function triageIssue(report, laneFor, retry) {
   await applyPlan(report, retry.saved, () => applyDefaults(report, current, lane));
 }
 
-async function intake({ repo, number, model }, { access, laneFor, send }, retry = {}) {
+function intakeSource({ repo, number }) {
   if (!allowed.includes(repo) || !/^[1-9]\d{0,9}$/.test(number)) throw new Error("Invalid intake source.");
-  const source = { repo, number: Number(number) };
+  return { repo, number: Number(number) };
+}
+
+async function intake({ repo, number }, { access, laneFor, decide, expected }, retry = {}) {
+  const source = intakeSource({ repo, number });
   const writer = await access([repo], "write");
   const ticket = issueAt(writer, source);
   const issue = await ticket.read();
@@ -100,12 +105,15 @@ async function intake({ repo, number, model }, { access, laneFor, send }, retry 
   if (issue.number !== source.number || !openIssue(issue)) return;
   if (skipAutomation(issue)) return;
 
+  if (expected && !retry.checked && (expected.node !== issue.node_id || expected.body !== hash(issue.body || "") ||
+      expected.title !== hash(issue.title))) throw new TriageError("Issue changed during classification.");
+  retry.checked = true;
   const feedback = fromClerk(issue);
   const reference = feedback ? feedbackId(issue) : parentId(issue.node_id);
   if (!reference) return; // Generated parents must never trigger another classification.
   const report = {
     source, issue, feedback, reference, owner: account, sharedRepos,
-    access, ticket, send, model,
+    access, ticket, decide, choices: expected?.input.candidates,
   };
   if (feedback) {
     await laneFor(issue.node_id);
@@ -114,4 +122,71 @@ async function intake({ repo, number, model }, { access, laneFor, send }, retry 
   return triageIssue(report, laneFor, retry);
 }
 
-module.exports = { routeOpenedIssue, intake };
+// Gather choices before the model runs. A later lookup can only select a record
+// that was present in this snapshot and is still eligible in the live search.
+async function prepareIssue(target, access) {
+  const source = intakeSource(target);
+  const ticket = issueAt(await access([source.repo]), source);
+  const issue = await ticket.read();
+  if (issue.number !== source.number || !issue.node_id || !issue.user?.login) throw new TriageError("Invalid source issue.");
+  if (!openIssue(issue) || routeOpenedIssue(issue) !== "triage") return;
+  const feedback = fromClerk(issue);
+  let saved;
+  if (feedback) {
+    saved = savedFeedback(issue);
+    if (saved?.plan.owner === "product") return { replay: true };
+  }
+  const reader = await access(allowed);
+  const report = { source, issue, reader, feedback, reference: feedbackId(issue) };
+  const current = await readIssue(report, source);
+  if (!current) return;
+  const choices = new Map((await search(reader, source, issue)).map(item => [issueKey(item), item]));
+  const add = (repo, item) => {
+    const key = issueKey({ repo, number: item.number });
+    if (key !== issueKey(source) && !choices.has(key)) choices.set(key, candidate(repo, item));
+  };
+  const since = Date.parse(issue.created_at) - 86_400_000;
+  if (!Number.isFinite(since)) throw new TriageError("Invalid issue date.");
+  for (const repo of sharedRepos) {
+    if ((await reader.rest("repos/" + repo)).visibility !== "public") throw new Error("Public evidence required");
+    const recent = await recentIssues(reader, repo, since);
+    for (const item of recent.filter(openIssue).slice(0, limit)) add(repo, item);
+  }
+  const parent = current.parent ? issueRef(current.parent) : saved?.parent;
+  if (parent) {
+    const existing = await readIssue(report, parent);
+    for (const child of existing?.subIssues.nodes.slice(0, limit) || []) {
+      const target = issueRef(child);
+      const item = await readIssue(report, target);
+      if (item) add(target.repo, item);
+    }
+  }
+  return { node: issue.node_id, number: issue.number, body: hash(issue.body || ""), title: hash(issue.title),
+    input: question(report, [...choices.values()], saved?.plan.owner || null) };
+}
+
+function classifier({ evidence, plan }, target) {
+  const { candidates, source } = evidence.input;
+  if (source !== target.repo || evidence.number !== Number(target.number)) {
+    throw new Error("Foreign issue");
+  }
+  // Search order can change between intake and publication. Match the text the model actually saw.
+  const identity = item => JSON.stringify([issueKey(item), item.title, item.excerpt]);
+  const original = candidates.map(identity);
+  return input => {
+    if (input.source !== source) throw new Error("Mismatched issue source");
+    const current = new Map(input.candidates.map(item => [identity(item), item.index]));
+    if (input.shared_owner_hint && input.candidates.some(item => !original.includes(identity(item)))) {
+      throw new Error("Related work changed. Refresh issue evidence before writing.");
+    }
+    const match = index => current.get(original[index - 1]) || 0;
+    const parent = match(plan.parent);
+    const sisters = plan.sisters.map(match).filter(Boolean);
+    if (!input.shared_owner_hint && ((plan.parent && !parent) || sisters.length !== plan.sisters.length)) {
+      throw new Error("Unverified issue selection");
+    }
+    return { ...plan, parent, sisters };
+  };
+}
+
+module.exports = { routeOpenedIssue, intake, prepareIssue, classifier };

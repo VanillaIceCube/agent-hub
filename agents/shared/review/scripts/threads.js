@@ -126,7 +126,8 @@ async function reconcileOnce({ github, context, core, parsed, appSlug, readGithu
     const current = async () => {
       const { data } = await github.rest.pulls.get(args);
       const sameRepo = data.head.repo?.full_name === `${context.repo.owner}/${context.repo.repo}`;
-      if (data.head.sha !== expected || data.state !== "open" || !sameRepo || data.labels?.some(protectedLabel)) {
+      if (data.head.sha !== expected || data.base.sha !== pull.base.sha || data.state !== "open" ||
+          !sameRepo || data.labels?.some(protectedLabel)) {
         throw new Error("stale_or_ineligible_head");
       }
     };

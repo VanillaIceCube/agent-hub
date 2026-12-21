@@ -6,8 +6,8 @@ const { setTimeout: sleep } = require("node:timers/promises");
 const {
   apiHeaders, githubClient, githubError, githubFetch, request, TriageError,
 } = require("../../../agents/shared/core/scripts/github");
-const { requestResponse } = require("../../../agents/shared/core/scripts/openai");
-const { intake, routeOpenedIssue } = require("../../../agents/clerk-kent/triage/scripts/triage-issue");
+const { writeTask, readDecision } = require("../../scripts/triage-task");
+const { intake, routeOpenedIssue, prepareIssue, classifier } = require("../../../agents/clerk-kent/triage/scripts/triage-issue");
 const { allowed, appSlug } = require("../../../agents/clerk-kent/triage/scripts/issue-access");
 
 function ensureLane(id, options) {
@@ -71,17 +71,14 @@ function issueAccess(env) {
   };
 }
 
-async function run(env, { access, laneFor = ensureLane, send = requestResponse } = {}, wait = sleep) {
-  const source = {
-    repo: env.ISSUE_REPOSITORY?.toLowerCase(),
-    number: env.ISSUE_NUMBER,
-    model: env.TRIAGE_MODEL,
-  };
-  const apiKey = env.TRIAGE_OPENAI_API_KEY;
-  const projectId = env.OPENAI_PROJECT_ID;
-  const requestModel = apiKey && projectId ? body => send(body, { apiKey, projectId, timeout: 30_000 }) : null;
+function sourceFor(env) {
+  return { repo: env.ISSUE_REPOSITORY?.toLowerCase(), number: env.ISSUE_NUMBER };
+}
+
+async function run(env, { access, laneFor = ensureLane, decide, expected } = {}, wait = sleep) {
+  const source = sourceFor(env);
   const retry = {};
-  const attempt = () => intake(source, { access: access ?? issueAccess(env), laneFor, send: requestModel }, retry);
+  const attempt = () => intake(source, { access: access ?? issueAccess(env), laneFor, decide, expected }, retry);
 
   for (const delay of [15_000, 60_000]) {
     try {
@@ -101,8 +98,20 @@ async function main(env) {
     fs.appendFileSync(env.GITHUB_OUTPUT, `triage=${routeEvent(event)}\n`);
     return;
   }
-  if (env.OPERATION !== "triage") throw new TriageError("Expected route or triage.");
-  await run(env);
+  if (env.OPERATION === "prepare") {
+    const evidence = await prepareIssue(sourceFor(env), issueAccess(env));
+    if (!evidence) return;
+    if (!evidence.replay) writeTask(env, evidence);
+    fs.appendFileSync(env.GITHUB_OUTPUT, "route=" + (evidence.replay ? "replay" : "draft") + "\n");
+    return;
+  }
+  if (env.OPERATION !== "triage") throw new TriageError("Expected route, prepare or triage.");
+  if (env.TASK_DIGEST) {
+    const result = readDecision(env);
+    await run(env, { decide: classifier(result, sourceFor(env)), expected: result.evidence });
+  } else {
+    await run(env, { decide: () => { throw new Error("No verified classification"); } });
+  }
 }
 
 if (require.main === module) main(process.env).catch(error => {
@@ -110,4 +119,4 @@ if (require.main === module) main(process.env).catch(error => {
   process.exitCode = 1;
 });
 
-module.exports = { issueAccess, routeEvent, run };
+module.exports = { sourceFor, issueAccess, routeEvent, run };

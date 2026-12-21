@@ -24,7 +24,7 @@ git([
   `--config-env=http.${remote}.extraheader=REVIEW_GIT_AUTH`,
   "-c", "credential.helper=", "-c", "http.followRedirects=false",
   "fetch", "--quiet", "--no-tags", "--no-recurse-submodules", "--no-auto-maintenance",
-  "--depth=1", remote, BASE_SHA, HEAD_SHA,
+  "--depth=12", remote, BASE_SHA, HEAD_SHA,
 ], { ...gitEnv, GIT_TERMINAL_PROMPT: "0", REVIEW_GIT_AUTH: auth });
 
 // Populate the bare index for tracked-file searches. Git never writes a PR worktree.

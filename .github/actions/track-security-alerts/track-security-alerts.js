@@ -2,9 +2,9 @@
 
 const fs = require("node:fs");
 const path = require("node:path");
-const { reviewerSettings } = require("../../../agents/shared/review/scripts/request");
+const { writeTask, readDecision } = require("../../scripts/triage-task");
 const { collectAlerts, validateFeed } = require("../../../agents/robo-cop/triage/scripts/collect-alerts");
-const { groupsFromDraft } = require("../../../agents/robo-cop/triage/scripts/alert-groups");
+const { anonymize, restoreGroups, groupsFromDraft } = require("../../../agents/robo-cop/triage/scripts/alert-groups");
 const { loadIssuePlanning } = require("../../../agents/robo-cop/triage/scripts/alert-planning");
 const { synchronizeSecurityAlerts } = require("../../../agents/robo-cop/triage/scripts/sync-security-alerts");
 const { sisterRepositories } = require("../../../agents/robo-cop/triage/scripts/link-security-sisters");
@@ -12,24 +12,28 @@ const { sisterRepositories } = require("../../../agents/robo-cop/triage/scripts/
 function validateConfiguration(env) {
   validateFeed(env.FEED);
   if (!env.ROBOCOP_TOKEN) throw new Error("Missing RoboCop installation token for the selected alert feed");
-  return reviewerSettings(env);
 }
 
 async function writeSource({ github, context, core }, env = process.env) {
-  const config = validateConfiguration(env);
+  validateConfiguration(env);
   const planning = await loadIssuePlanning(github, context.repo);
-  fs.writeFileSync(path.join(env.RUNNER_TEMP, "security-alert-planning.json"), JSON.stringify(planning));
   const source = await collectAlerts(github, context.repo, env.FEED);
-  fs.writeFileSync(path.join(env.RUNNER_TEMP, "security-alerts.json"), JSON.stringify(source));
-  for (const [key, value] of Object.entries(config)) core.setOutput(key, value);
-  core.setOutput("has_alerts", String(source.alerts.length > 0));
-  core.info(`Found ${source.alerts.length} open ${source.feed} alert(s).`);
+  source.alerts.sort((a, b) => a.ref.localeCompare(b.ref));
+  const hasAlerts = source.alerts.length > 0;
+  if (env.OPERATION === "prepare") {
+    if (hasAlerts) writeTask(env, anonymize(source));
+    return;
+  }
+  if (env.OPERATION !== "reconcile" || hasAlerts !== Boolean(env.TASK_DIGEST)) {
+    throw new Error("Alert inventory changed");
+  }
+  const draft = hasAlerts ? restoreGroups(source, readDecision(env)) : null;
+  fs.writeFileSync(path.join(env.RUNNER_TEMP, "security-alerts.json"), JSON.stringify({ planning, source, draft }), { flag: "wx" });
 }
 
 async function reconcile({ github, context, core }, env = process.env) {
-  const fields = JSON.parse(fs.readFileSync(path.join(env.RUNNER_TEMP, "security-alert-planning.json"), "utf8"));
-  const source = JSON.parse(fs.readFileSync(path.join(env.RUNNER_TEMP, "security-alerts.json"), "utf8"));
-  const groups = groupsFromDraft(source, env.LLM_OUTPUT, core);
+  const { planning: fields, source, draft } = JSON.parse(fs.readFileSync(path.join(env.RUNNER_TEMP, "security-alerts.json"), "utf8"));
+  const groups = groupsFromDraft(source, draft);
   await synchronizeSecurityAlerts({
     issueGithub: github, fields, core, context, source, groups,
     parentNumber: env.ROBOCOP_PARENT_ISSUE, publish: env.PUBLISH === "true",
@@ -39,4 +43,4 @@ async function reconcile({ github, context, core }, env = process.env) {
   }
 }
 
-module.exports = { validateConfiguration, writeSource, reconcile };
+module.exports = { writeSource, reconcile };

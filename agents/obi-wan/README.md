@@ -1,10 +1,10 @@
 # ⚔️ Obi-Wan Code-nobi
 
-Obi-Wan reviews pull requests for defects, design problems and missing tests. The [code review workflow](../../.github/workflows/review-code.yml) supplies the exact base and head commits.
+Obi-Wan reviews pull requests for defects, design problems and missing tests. The [code review workflow](../../.github/workflows/review-code.yml) supplies the exact base and head commits. His [Jedi mentor persona](prompts/persona.md) uses small examples to teach and keeps serious risks direct.
 
 ## Code review
 
-[Context](review/scripts/context.js) collects the file map and the current contents of changed text files from Git. The [shared review code](../shared/README.md#pull-requests) adds prior discussion and a numbered diff. The [review prompts](review/prompts/) tell Obi-Wan how to weigh that evidence.
+[Obi-Wan’s instructions](review/prompts/review.md) guide the [evidence reader](../../.github/scripts/inspect-review.js) through changed and unchanged code, prior findings, intent and caller impact. [Review operations](../../docs/MAINTENANCE.md#codex-review-operations)
 
 For a Dependabot change confined to `frontend/package-lock.json`, the [lockfile collector](review/scripts/get-lockfile-evidence.js) compares the two Git blobs against Dependabot’s declared package versions. It accepts version, registry tarball and integrity changes together, including npm v2’s mirrored dependency records. The model sees the changed package locations and versions. When a Dependabot PR includes source changes, Obi-Wan reviews the visible diff alongside the scan results for that commit. The generated npm lockfile stays out of the prompt. A successful scan alone cannot confirm an omitted version.
 

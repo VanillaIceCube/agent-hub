@@ -12,30 +12,20 @@ const load = name => YAML.parse(fs.readFileSync(path.resolve(root, name), 'utf8'
 
 const manifest = load('.github/actions/track-security-alerts/action.yml');
 
-const draftStep = manifest.runs.steps.find(step => step.id === "openai");
-
-test("repository variables resolve in the ticket workflow and validated settings reach the model", () => {
+test("triage keeps repository variables in trusted workflows", () => {
   for (const dir of fs.readdirSync(path.join(root, ".github/actions"))) {
     const file = path.join(root, ".github/actions", dir, "action.yml");
     if (fs.existsSync(file) && load(file).runs.using === "composite") {
       assert.doesNotMatch(fs.readFileSync(file, "utf8"), /\$\{\{[^}]*\bvars(?:\.|\[)/);
     }
   }
-  const fetchStep = manifest.runs.steps.find(step => step.id === "alerts");
-  const workflow = load(".github/workflows/triage-security.yml");
-  const call = workflow.jobs.aggregate.steps.find(step => step.uses === "./.github/actions/track-security-alerts");
-  assert.equal(call.with.feed, "${{ inputs.feed }}");
-  assert.equal(call.with["robocop-token"], "${{ steps.codeql-token.outputs.token || steps.dependabot-token.outputs.token }}");
-  for (const [input, variable, output] of [
-    ["model", "MODEL", "model"],
-    ["reasoning-effort", "REASONING_EFFORT", "reasoning_effort"],
-    ["max-output-tokens", "MAX_OUTPUT_TOKENS", "max_output_tokens"],
-  ]) {
-    assert.equal(call.with[input], "${{ vars.AI_REVIEW_" + variable + " }}");
-    assert.equal(fetchStep.env[variable], "${{ inputs." + input + " }}");
-    assert.equal(draftStep.with[output], "${{ steps.alerts.outputs." + output + " }}");
-  }
-  assert.equal(draftStep.if, "steps.alerts.outputs.has_alerts == 'true'");
+  const { intake, draft, aggregate } = load(".github/workflows/triage-security.yml").jobs;
+  const step = intake.steps.find(step => step.id === "prepare");
+  assert.equal(step.with.operation, "prepare");
+  assert.equal(step.with.publish, false);
+  assert.equal(draft.with.role, "alerts");
+  assert.match(aggregate.if, /needs.draft.result == 'success'/);
+  assert.equal(aggregate.steps.find(step => step.id === "triage").with.operation, "reconcile");
 });
 
 test("only missing sister links request a write token for the affected repositories", async () => {
@@ -61,12 +51,11 @@ test("ticket previews and publication use separate repository-scoped tokens", ()
   assert.deepEqual(worker.permissions, {});
   const job = worker.jobs.aggregate;
   assert.deepEqual(job.permissions, { contents: "read" });
-  assert.equal(job.if, "vars.AGENT_HUB_SECURITY_TRIAGE_ENABLED == 'true' && " +
-    "github.ref == format('refs/heads/{0}', github.event.repository.default_branch) && " +
-    "(github.event_name == 'schedule' || github.event_name == 'workflow_dispatch')");
-
+  assert.match(worker.jobs.intake.if, /AGENT_HUB_SECURITY_TRIAGE_ENABLED/);
+  assert.match(worker.jobs.intake.if, /schedule/);
+  assert.match(worker.jobs.intake.if, /workflow_dispatch/);
   const tokens = job.steps.filter(step => step.uses?.startsWith("actions/create-github-app-token@"));
-  assert.equal(tokens.length, 5);
+  assert.equal(tokens.length, 4);
   for (const token of tokens) {
     assert.equal(token.with.owner, "${{ github.repository_owner }}");
     if (!token.id.startsWith("sister-")) {
@@ -78,12 +67,15 @@ test("ticket previews and publication use separate repository-scoped tokens", ()
   function scopes(token) {
     return Object.fromEntries(Object.entries(token.with).filter(([name]) => name.startsWith("permission-")));
   }
-  const codeql = tokens.find(step => step.id === "codeql-token");
-  assert.equal(codeql.if, "inputs.feed == 'codeql'");
-  assert.deepEqual(scopes(codeql), { "permission-issues": "read", "permission-security-events": "read" });
-  const dependabot = tokens.find(step => step.id === "dependabot-token");
-  assert.equal(dependabot.if, "inputs.feed == 'vulnerability' || inputs.feed == 'malware'");
-  assert.deepEqual(scopes(dependabot), { "permission-issues": "read", "permission-vulnerability-alerts": "read" });
+  for (const phase of [worker.jobs.intake, job]) {
+    const feed = phase.steps.find(step => step.id === "feed-reader");
+    assert.equal(feed.with.repositories, "${{ github.event.repository.name }}");
+    assert.deepEqual(scopes(feed), {
+      "permission-issues": "read",
+      "permission-security-events": "${{ inputs.feed == 'codeql' && 'read' || '' }}",
+      "permission-vulnerability-alerts": "${{ inputs.feed != 'codeql' && 'read' || '' }}",
+    });
+  }
   const writer = tokens.find(step => step.id === "publisher-token");
   assert.equal(writer.if, "inputs.publish");
   assert.deepEqual(scopes(writer), { "permission-issues": "write" });

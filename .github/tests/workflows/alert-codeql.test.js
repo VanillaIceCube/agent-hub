@@ -16,7 +16,7 @@ test("the daily codeql run sends only its own feed and RoboCop credentials to tr
   assert.deepEqual(workflow.permissions, {});
   assert.equal(job.concurrency ?? workflow.concurrency, "security-alerts-codeql");
   assert.equal(job.uses, "./.github/workflows/triage-security.yml");
-  assert.deepEqual(job.permissions, { contents: "read" });
+  assert.deepEqual(job.permissions, { contents: "read", actions: "read", issues: "read", checks: "read", "pull-requests": "read", "id-token": "write" });
   assert.deepEqual(job.with, { feed: "codeql", publish: true });
   assert.deepEqual(job.secrets, {
     ROBOCOP_PRIVATE_KEY: "${{ secrets.ROBOCOP_PRIVATE_KEY }}",

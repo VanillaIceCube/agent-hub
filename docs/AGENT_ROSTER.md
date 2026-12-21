@@ -7,4 +7,6 @@
 | [🤖 RoboCop](../agents/robo-cop/README.md) | Reviews security evidence and maintains alert tickets. | [Security review](../.github/workflows/review-security.yml) · [Alert triage](../.github/workflows/triage-security.yml) |
 | [👓 Clerk Kent](../agents/clerk-kent/README.md) | Fills missing fields on new issues and links related work. | [Issue intake](../.github/workflows/triage-issues.yml) |
 
+Only the three PR reviewers participate in [GitHub consultation](MAINTENANCE.md#codex-review-operations). Clerk Kent and RoboCop’s security alert triage stay independent.
+
 See [shared agent code](../agents/shared/README.md) for common operations and [workflows](WORKFLOWS.md) for triggers and schedules.

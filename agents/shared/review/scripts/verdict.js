@@ -1,9 +1,8 @@
 "use strict";
 
-const { commentMarkerPrefix } = require("../../core/scripts/judeverse");
 const { changeBlocks } = require("./diff");
 
-const reviewDeliveryPattern = /(?:\r?\n\r?\n)?<!-- agent-hub-run:(\d+):([a-f0-9]+)(?::([1-9]\d*))? -->$/;
+const reviewDeliveryPattern = /(?:\r?\n\r?\n)?<!-- agent-hub-run:(\d+):([a-f0-9]+):([1-9]\d*) -->$/;
 
 function stripCodeFences(text) {
   const trimmed = text.trim();
@@ -118,14 +117,6 @@ function addedLinesByFile(files) {
 function parseReview(raw, reviewer, evidence) {
   const personaName = reviewer.name;
   const reviewJson = String(raw || "").trim();
-  if (
-    !reviewJson ||
-    reviewJson.startsWith("Missing secret") ||
-    reviewJson.startsWith("OpenAI ")
-  ) {
-    return { unavailable: reviewJson || `${personaName} did not return a review.` };
-  }
-
   let parsed;
   try {
     parsed = JSON.parse(stripCodeFences(reviewJson));
@@ -147,40 +138,6 @@ function parseReview(raw, reviewer, evidence) {
   }
   const assessment = reviewer.assess?.(parsed, evidence);
   return { parsed, reviewer, summary, findings: cleanFindings(parsed.findings), ...assessment };
-}
-
-function unavailableReviewMarker(personaName, headSha, repository) {
-  const persona = personaName.toLowerCase().replace(/[^a-z0-9]+/g, "-");
-  return `<!-- ${commentMarkerPrefix(repository)}-ai-review-unavailable:${persona}:${headSha} -->`;
-}
-
-function unavailableReviewBody(reviewer, marker) {
-  return [
-    marker,
-    `## ${reviewer.format.icon} ${reviewer.name}`,
-    "",
-    "**Review unavailable.** OpenAI could not produce a usable review for this commit.",
-    "",
-    "This is not an approval or a finding. See the independent CI gates for their results. Restore OpenAI access, then rerun this review for the current commit.",
-  ].join("\n");
-}
-
-function incompleteReview(reviewer, diffBytes, maxBytes) {
-  const size = Number(diffBytes);
-  const limit = Number(maxBytes);
-  if (!Number.isSafeInteger(size) || !Number.isSafeInteger(limit) || limit <= 0 || size <= limit) {
-    throw new Error("Expected a diff larger than the review budget.");
-  }
-  return {
-    reviewer,
-    summary: reviewer.incomplete.summary,
-    findings: [],
-    parsed: {
-      event: "COMMENT",
-      evidence: [`The reviewable source diff is ${size} bytes; my review budget is ${limit} bytes.`],
-      actions: [reviewer.incomplete.action],
-    },
-  };
 }
 
 function placeComments(proposed, files, priorComments) {
@@ -258,6 +215,6 @@ function prepareReview(review, { files, ownPriorReviews, priorComments }) {
 }
 
 module.exports = {
-  parseReview, prepareReview, incompleteReview, renderReviewBody, compactText, cleanList,
-  unavailableReviewMarker, unavailableReviewBody, reviewDeliveryPattern, reviewStateForEvent,
+  parseReview, prepareReview, renderReviewBody, compactText, cleanList,
+  reviewDeliveryPattern, reviewStateForEvent,
 };

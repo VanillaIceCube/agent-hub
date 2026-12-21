@@ -14,7 +14,7 @@ test("each PR reviewer has a unique publishing identity and alert triage has non
     const reviewer = require(path.join(root, file));
     assert.equal(reviewerFor(reviewer.name), reviewer);
   }
-  assert.equal(taskFor("security-alerts.json").reviewer, undefined);
+  assert.throws(() => taskFor("triage"), /PR reviewer/);
   assert.throws(() => reviewerFor(undefined), /Unknown reviewer/);
 });
 
@@ -24,7 +24,7 @@ test("thread checks use the actual GitHub job names for each reviewer", () => {
     const workflow = YAML.parse(fs.readFileSync(path.join(__dirname, "../../workflows", file), "utf8"));
     const job = workflow.jobs.review;
     const publisher = job.steps.find(step => step.uses === "./.github/actions/publish-ai-review");
-    expected[publisher.with.persona_name] = [job.name, `${workflow.name} / ${job.name}`];
+    expected[taskFor(publisher.with.role).reviewer.name] = [job.name, `${workflow.name} / ${job.name}`];
   }
   assert.deepEqual(reviewChecks, expected);
 });
@@ -52,4 +52,26 @@ test("each agent script has a matching test under its responsibility", () => {
   });
   const actual = fs.globSync("*/tests/**/*.test.js", { cwd: root });
   assert.deepEqual(actual.sort(), expected.sort());
+});
+
+test("role registry, personas and workflow rounds agree with the shared policy", () => {
+  const { reviewers, limits } = require("../../../agents/shared/core/scripts/policy");
+  const { jobs } = YAML.parse(fs.readFileSync(path.resolve(__dirname, "../../workflows/review-handoff.yml"), "utf8"));
+  assert.equal(Object.keys(jobs).filter(name => name.startsWith("consult")).length, limits.rounds);
+  assert.equal(Object.keys(reviewChecks).length, reviewers.length);
+  for (const role of reviewers) {
+    const { agent, reviewer } = taskFor(role);
+    assert.ok(fs.readFileSync(path.join(root, agent, "prompts/persona.md"), "utf8").includes(reviewer.name));
+    assert.equal(typeof reviewer.required, "function");
+    assert.equal(typeof reviewer.prerequisites, "function");
+    assert.ok(jobs.questions.if.includes("inputs.role == '" + role + "'"));
+  }
+});
+
+test("review and task consumers load without the evidence preparation job", () => {
+  const preparation = require.resolve("../../scripts/prepare-review");
+  for (const name of ["review-session", "triage-task"]) {
+    require("../../scripts/" + name);
+    assert.equal(require.cache[preparation], undefined, name);
+  }
 });

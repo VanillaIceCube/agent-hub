@@ -2,7 +2,7 @@
 
 const { execFileSync } = require('node:child_process');
 const path = require('node:path');
-const { saveEvidence } = require('../../../shared/review/scripts/context');
+const { saveEvidence } = require('../../../shared/review/scripts/evidence');
 const { listPullFiles } = require('../../../shared/core/scripts/github');
 const { evaluateCodeqlResults, LANGUAGE_DEFINITIONS } = require('./evaluate-codeql-results');
 

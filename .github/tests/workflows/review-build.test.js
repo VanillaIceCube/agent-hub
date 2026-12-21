@@ -1,24 +1,21 @@
 "use strict";
 
+const test = require("node:test");
 const assert = require("node:assert/strict");
 const fs = require("node:fs");
 const path = require("node:path");
-const test = require("node:test");
 const YAML = require("yaml");
-
 const workflow = YAML.parse(fs.readFileSync(path.join(__dirname, "../../workflows/review-build.yml"), "utf8"));
+const { steps } = workflow.jobs.evidence;
+const snapshot = steps.find(step => step.id === "snapshot");
 
-test("the build reviewer passes both diagnostic logs to Lint Eastwood and skips incomplete diffs", () => {
-  const { steps } = workflow.jobs.review;
-  const context = steps.find(step => step.uses === "./.github/actions/write-review-context");
-  const request = steps.find(step => step.id === "openai");
-  assert.equal(context.if, "steps.pr-diff.outputs.truncated != 'true'");
-  assert.equal(request.if, context.if);
-  for (const gate of ["lint", "test"]) {
-    const name = gate.toUpperCase();
-    assert.equal(context.env[name + "_RESULT"], "${{ inputs." + gate + "_result || 'unknown' }}");
-    assert.equal(context.env[name + "_EVIDENCE"], "${{ inputs." + gate + "_evidence || '{}' }}");
+test("build evidence is prepared independently before Codex starts", () => {
+  assert.equal(snapshot.env.ROLE, "build");
+  assert.equal(snapshot.env.TRUNCATED, "${{ steps.target.outputs.truncated }}");
+  assert.equal(snapshot.env.REVIEW_INPUTS, "${{ toJSON(inputs) }}");
+  assert.equal(steps.find(step => step.id === "app-token").with["permission-pull-requests"], "read");
+  assert.equal(workflow.jobs.draft.needs, "evidence");
+  for (const input of ["test_result", "lint_result", "test_evidence", "lint_evidence"]) {
+    assert.equal(workflow.on.workflow_call.inputs[input].type, "string");
   }
-  assert.equal(request.with.api_key, "${{ secrets.LINT_EASTWOOD_OPENAI_API_KEY }}");
-  assert.equal(request.with.diff_path, context.with.context_path);
 });
