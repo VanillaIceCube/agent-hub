@@ -43,4 +43,10 @@ test("intake runs trusted code on main and gives the board credential only to ro
   assert.equal(publish.steps.at(-1).with.project_token, "${{ secrets.JUDEVERSE_PROJECT_TOKEN }}");
   assert.equal(publish.steps.at(-1).with.private_key, "${{ secrets.CLERK_KENT_PRIVATE_KEY }}");
   assert.match(publish.if, /route == 'replay'/);
+  assert.match(publish.if, /github.ref == 'refs\/heads\/main'/);
+  assert.match(publish.if, /github.event_name == 'issues' \|\| github.event_name == 'workflow_dispatch'/);
+  const code = publish.steps.find(step => step.uses?.startsWith("actions/checkout@"));
+  assert.deepEqual(code.with, {
+    repository: "VanillaIceCube/agent-hub", ref: "${{ job.workflow_sha }}", "persist-credentials": false,
+  });
 });

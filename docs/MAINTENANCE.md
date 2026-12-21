@@ -51,8 +51,8 @@ Run [RoboCop’s triage tests](../agents/robo-cop/tests/triage/) for alert group
 | --- | --- |
 | [resolve-review](../.github/actions/resolve-review/action.yml) | Checks the trigger, switches, repository, PR and CI run. Manual replies also require the original question and current write permission. |
 | [get-pr-diff](../.github/actions/get-pr-diff/action.yml) | Fetches the exact PR base and head without creating a worktree, numbers added lines for review and reports whether the complete source diff fits the budget. |
-| [exchange-review](../.github/actions/exchange-review/action.yml) | Posts reserved questions and answers as the assigned App. Sends only verified incoming questions to a specialist. |
-| [publish-ai-review](../.github/actions/publish-ai-review/action.yml) | Loads this attempt’s draft and final answers. Checks the [session](../.github/scripts/review-session.js), App, PR base, head, tested commit and usage record before delivering a review or reply. Only the owner can reconcile a thread. |
+| [exchange-review](../.github/actions/exchange-review/action.yml) | Posts verified questions and answers as the assigned App. Sends only verified incoming questions to a specialist. |
+| [publish-ai-review](../.github/actions/publish-ai-review/action.yml) | Loads this attempt’s draft and final answers. Checks the [session](../.github/scripts/review-session.js), App, PR base, head and tested commit before delivering a review or reply. Only the owner can reconcile a thread. |
 | [triage-issues](../.github/actions/triage-issues/action.yml) | Routes issue events and gives Clerk Kent scoped access for one issue. |
 | [track-security-alerts](../.github/actions/track-security-alerts/action.yml) | Validates the native issue schema, fetches one feed, groups open findings and reconciles the tracking issues. |
 
@@ -125,6 +125,10 @@ For issue intake, pass `CLERK_KENT_OPENAI_API_KEY` through Infrastructure’s bo
 The [task validator](../.github/scripts/triage-task.js) caps evidence and decisions separately at 64,000 bytes. It binds the digest to repository ID, workflow revision, run, attempt and role. Treat custom artifacts as untrusted even when gh-aw detection succeeds. Verify access to automatic diagnostics before enablement. Both workflow sources disable OTLP export and the optional metrics file. No telemetry variable is required.
 
 ### Model access and shutdown
+
+Both gh-aw sources pin `gpt-6-luna`. Change the model in both sources and recompile the locks together. Repository variables select the project and enable features.
+
+Treat the digest-pinned gh-aw MCP gateway as trusted runner software. It has the Docker socket, a writable job workspace (including the bare PR objects for review) and the job’s read-only repository token. Its isolation does not protect the job from a compromised gateway. Keep App keys, deployment credentials and GitHub publication in separate jobs. Review changes to gateway pins and mounts before merging.
 
 Keep each reviewer’s OpenAI key and GitHub App private key in Actions and Dependabot under the same names. RoboCop also uses its Actions key for alerts. Clerk Kent needs only Actions secrets. Set `OPENAI_REVIEWERS_PROJECT_ID` to the intended project. Verify that each key can use the configured model and Responses API in that project. Threat detection, consultations and manual previews can incur additional charges. The [agent switches](SETUP.md#agent-switches) do not impose a dollar limit.
 

@@ -3,7 +3,6 @@
 const test = require("node:test");
 const assert = require("node:assert/strict");
 const fs = require("node:fs");
-const path = require("node:path");
 const { prepare, collectEvidence, resourcesFor } = require("../../scripts/prepare-review");
 const target = { repository: "VanillaIceCube/agent-hub", id: 1474964210, base: "a".repeat(40), head: "b".repeat(40),
   pr: 17, run: 82, attempt: 1 };
@@ -49,6 +48,17 @@ test("indexed discussion includes new comments while attempt-unverified artifact
     assert.equal(result.artifacts[0].expired, true);
     assert.equal(result.artifacts[0].attempt, "unverified");
   }
+});
+
+test("only reviewer jobs and downstream results are excluded from CI evidence", async () => {
+  const { jobs, job, read } = fixture();
+  jobs.jobs.push(...["Required CI", "AI Security Review / Evidence", "AI Build Sheriff Review",
+    "Tests / RoboCop reviewer", "Tests / Obi-Wan and Lint Eastwood"].map(name => ({ ...job, name })));
+  jobs.total_count = jobs.jobs.length;
+  const { checks } = await collectEvidence(target, read);
+  assert.deepEqual(checks.map(check => check.name), [
+    "Tests / Backend", "Tests / RoboCop reviewer", "Tests / Obi-Wan and Lint Eastwood",
+  ]);
 });
 
 test("rejects foreign inputs, stale commits, wrong attempts, partial results and substituted artifacts", async () => {

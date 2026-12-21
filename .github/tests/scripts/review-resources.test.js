@@ -2,8 +2,6 @@
 
 const test = require("node:test");
 const assert = require("node:assert/strict");
-const fs = require("node:fs");
-const path = require("node:path");
 const { createHash } = require("node:crypto");
 const { collectSupplement, verifyArtifact, reference, diagnostic } = require("../../scripts/review-resources");
 

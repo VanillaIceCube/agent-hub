@@ -104,7 +104,8 @@ test("review, consultation and triage share the same provider-hosted research po
     assert.deepEqual(network.allowed, []);
     assert.deepEqual(tools, { "web-search": null, github: false, bash: false, "cli-proxy": false });
     const allowed = network["hosted-web"].allowed.toSorted();
-    assert.ok(allowed.includes("docs.github.com") && allowed.includes("nvd.nist.gov"));
+    const hosts = new Set(allowed);
+    assert.ok(hosts.has("docs.github.com") && hosts.has("nvd.nist.gov"));
     assert.ok(allowed.every(host => /^[a-z0-9.-]+$/.test(host)));
     domains ??= allowed;
     assert.deepEqual(allowed, domains);

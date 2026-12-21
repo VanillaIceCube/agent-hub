@@ -96,6 +96,8 @@ jobs:
     needs: [intake, draft]
     if: >-
       !cancelled() && needs.intake.result == 'success' &&
+      github.ref == 'refs/heads/main' &&
+      (github.event_name == 'issues' || github.event_name == 'workflow_dispatch') &&
       ((needs.intake.outputs.route == 'draft' && needs.intake.outputs.digest != '' && needs.draft.result == 'success') ||
        (needs.intake.outputs.route == 'replay' && needs.intake.outputs.digest == '' && needs.draft.result == 'skipped'))
     runs-on: ubuntu-latest
@@ -113,7 +115,7 @@ jobs:
         run: test "$ACTUAL" = "$IMPLEMENTATION"
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
         with:
-          repository: ${{ job.workflow_repository }}
+          repository: VanillaIceCube/agent-hub
           ref: ${{ job.workflow_sha }}
           persist-credentials: false
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
