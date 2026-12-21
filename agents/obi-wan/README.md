@@ -1,6 +1,6 @@
 # ⚔️ Obi-Wan Code-nobi
 
-Obi-Wan reviews pull requests for defects, design problems and missing tests. The [code review workflow](../../.github/workflows/review-code.yml) supplies the exact base and head commits.
+[Obi-Wan](system.md) reviews pull requests for defects, design problems and missing tests. The [code review workflow](../../.github/workflows/review-code.yml) supplies the exact base and head commits.
 
 ## Code review
 

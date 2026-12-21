@@ -66,7 +66,7 @@ Check the active session's system-provided agent identity before adding Codex at
 ## 📁 Where to work
 
 - Give each agent a short `agents/<name>/README.md` for maintainers. Explain its decisions and link its workflows, prompts and tests. Link the guide from the [agent roster](docs/AGENT_ROSTER.md).
-- Use `review/` for pull requests and `triage/` for issues and security alerts. Keep model instructions in `prompts/` and JavaScript in `scripts/`. Give each script a matching `agents/<name>/tests/<responsibility>/<script>.test.js`. Keep reusable fixtures in `agents/<name>/tests/fixtures/`.
+- Use `review/` for pull requests and `triage/` for issues and security alerts. Keep one `system.md` at each agent’s root for identity, voice and standing rules. Each responsibility owns its task in `prompts/prompt.md` and JavaScript in `scripts/`. Give each script a matching `agents/<name>/tests/<responsibility>/<script>.test.js`. Keep reusable fixtures in `agents/<name>/tests/fixtures/`.
 - Follow the same layout in [shared agent code](agents/shared/README.md). Use `review/` for common review logic, `triage/` for issue operations and `core/` for code both use. Add `prompts/` only when the domain has shared Markdown. Keep decisions local to each agent. For example, only RoboCop can raise the priority of an urgent alert.
 - Keep triggers, permissions, credentials and job order in workflows. Give each reusable operation an action with its private helpers. Reserve `.github/scripts/` for shared utilities and standalone commands. The hidden `.agents/` directory holds Codex skills.
 - Pair each GitHub script, action and workflow with a matching `<name>.test.js` in `.github/tests/scripts/`, `actions/` or `workflows/`. Keep `fixtures/` alongside those groups.

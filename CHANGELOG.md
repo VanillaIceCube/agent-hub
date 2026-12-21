@@ -6,6 +6,7 @@ All notable changes to this project are documented in this file.
 
 ### Changed
 
+- Each agent now keeps its identity in one `system.md`. RoboCop uses the same voice in PR reviews and alert summaries while keeping ticket titles and recommendations practical.
 - Group workflow names by responsibility in Actions. CI and scheduled CodeQL scans now use Infrastructure’s `gate-codeql.yml`.
 - Clerk Kent’s issue workflow adds opened and reopened issues to JudeVerse even when AI triage is off. Use `triage-issues.yml` for manual retries.
 - GitHub Actions now shows the agent’s name alongside each of the three review tasks and two triage tasks.

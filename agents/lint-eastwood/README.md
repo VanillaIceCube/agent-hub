@@ -1,6 +1,6 @@
 # 🤠 Lint Eastwood
 
-Lint Eastwood explains the build, lint and test results for the current pull request commit. The caller runs the checks and passes their results to the [build review workflow](../../.github/workflows/review-build.yml).
+[Lint Eastwood](system.md) explains the build, lint and test results for the current pull request commit. The caller runs the checks and passes their results to the [build review workflow](../../.github/workflows/review-build.yml).
 
 ## Build review
 

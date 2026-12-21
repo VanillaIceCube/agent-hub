@@ -4,7 +4,7 @@ Put an operation here when several agents use it. Pass each agent’s decisions 
 
 ## Core
 
-[Core scripts](core/scripts/) provide the GitHub and OpenAI clients and the list of participating repositories. Both review and triage use them.
+[Core scripts](core/scripts/) provide the [prompt loader](core/scripts/prompts.js), GitHub and OpenAI clients and the list of participating repositories. Both review and triage use them.
 
 ## Pull requests
 
