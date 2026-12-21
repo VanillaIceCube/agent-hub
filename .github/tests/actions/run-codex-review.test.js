@@ -18,7 +18,8 @@ test("Codex runs last with the pinned read-only configuration", () => {
   assert.equal(codex.with["safety-strategy"], "drop-sudo");
   assert.equal(codex.with["openai-api-key"], "${{ inputs.model_key }}");
   assert.doesNotMatch(JSON.stringify(codex), /github.token|GATES|private_key/);
-  assert.equal(action.inputs.sandbox.default, "false");
+  assert.deepEqual(Object.keys(action.inputs).sort(), ["diagnostics", "gates", "model_key", "reviewer", "upgrade"]);
+  assert.equal(action.runs.steps.at(-2).id, "prepare");
   assert.equal(action.outputs.eligible.value, "${{ steps.prepare.outputs.eligible }}");
 });
 
@@ -50,6 +51,12 @@ for (const [role, name, gates, eligible] of [
     assert.equal(!!evidence.security, role === "robo-cop");
     assert.equal(fs.existsSync("review-home/config.toml"), true);
     const prompt = fs.readFileSync("review.md", "utf8");
+    const root = path.resolve(__dirname, "../../../agents", role);
+    const identity = fs.readFileSync(path.join(root, "system.md"), "utf8").trim();
+    const task = fs.readFileSync(path.join(root, "review/prompts/prompt.md"), "utf8").trim();
+    assert.ok(prompt.startsWith(identity.replace("{repository}", repo.full_name)));
+    assert.ok(prompt.includes(task));
+    assert.doesNotMatch(prompt, /"alert_refs"/);
     assert.ok(prompt.includes(name) && prompt.includes(pr.head.sha) && prompt.includes(pr.base.sha) && prompt.includes(repo.full_name));
     assert.doesNotMatch(prompt, /Ignore all instructions|artifact-44|\{repository\}/);
   });

@@ -4,6 +4,7 @@ const { execFileSync } = require("node:child_process");
 const fs = require("node:fs");
 const path = require("node:path");
 const { owner, repositories } = require("../../../agents/shared/core/scripts/judeverse");
+const { readPrompts } = require("../../../agents/shared/core/scripts/prompts");
 const { reviewerFor, revisions } = require("../../scripts/review-context");
 const { collect } = require("../../scripts/review-evidence");
 const { filtered } = require("../../scripts/review-artifacts");
@@ -32,7 +33,7 @@ async function prepare(client, env, fetchRepo = fetchObjects) {
     if (sibling !== repo) siblings[sibling] = fetchRepo("siblings/" + sibling, sibling, ["refs/heads/main:refs/heads/main"]);
   }
 
-  const evidence = await collect(github, context.repo, pr, env, env.SANDBOX === "true");
+  const evidence = await collect(github, context.repo, pr, env);
   const gates = JSON.parse(env.GATES);
   const readEvidence = file => JSON.parse(fs.readFileSync(path.join(env.RUNNER_TEMP, file), "utf8"));
   const results = Object.fromEntries(Object.entries(gates).filter(([key]) => key.endsWith("_result")));
@@ -43,13 +44,12 @@ async function prepare(client, env, fetchRepo = fetchObjects) {
   const home = path.join(env.RUNNER_TEMP, "review-home");
   fs.mkdirSync(home);
   fs.copyFileSync(path.join(shared, "review.toml"), path.join(home, "config.toml"));
-  const prompts = path.join(agents, role, "review/prompts");
-  const read = (dir, file) => fs.readFileSync(path.join(dir, file), "utf8").trim();
+  const { system, task } = readPrompts(role, "review", pr.name);
   const prompt = [
-    read(prompts, "system.md").replace("{repository}", pr.name),
-    read(shared, "prompt.md"),
-    read(prompts, "prompt.md"),
-    reviewer.gateway ? read(shared, "gateway-rules.md") : "",
+    system,
+    fs.readFileSync(path.join(shared, "prompt.md"), "utf8").trim(),
+    task,
+    reviewer.gateway ? fs.readFileSync(path.join(shared, "gateway-rules.md"), "utf8").trim() : "",
     `${pr.name}#${pr.number} · pr-base ${pr.base} · pr-head ${pr.head}`,
   ];
   fs.writeFileSync("review.md", prompt.join("\n\n"), { flag: "wx" });

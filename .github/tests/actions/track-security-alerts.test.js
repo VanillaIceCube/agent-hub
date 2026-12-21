@@ -114,6 +114,7 @@ async function runFeed(t, feed, { empty = false, settings = {}, severity = "medi
     }] };
     const output = path.join(dir, "provider-output");
     await requestReview({
+      GITHUB_REPOSITORY: "VanillaIceCube/agent-hub",
       MODEL: outputs.model,
       REASONING_EFFORT: outputs.reasoning_effort,
       MAX_OUTPUT_TOKENS: outputs.max_output_tokens,
@@ -128,8 +129,9 @@ async function runFeed(t, feed, { empty = false, settings = {}, severity = "medi
       assert.equal(request.model, settings.MODEL || "gpt-6-luna");
       assert.equal(request.reasoning.effort, settings.REASONING_EFFORT || "medium");
       assert.equal(request.max_output_tokens, Number(settings.MAX_OUTPUT_TOKENS || 16000));
-      assert.match(request.instructions, /You turn security alerts/);
-      assert.match(request.input, /^Group every alert/);
+      assert.match(request.instructions, /^You are RoboCop/);
+      assert.match(request.instructions, /"alert_refs"/);
+      assert.equal(request.input, fs.readFileSync(path.join(dir, "security-alerts.json"), "utf8"));
       assert.match(request.input, /Authoritative advisory|synthetic\.py/);
       return JSON.stringify({ output: [{ type: "message", content: [
         { type: "output_text", text: JSON.stringify(draft) },

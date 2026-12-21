@@ -16,9 +16,6 @@ inputs:
   upgrade:
     description: Dependabot metadata for a major upgrade
     default: ''
-  sandbox:
-    description: Enable the offline test tools
-    default: 'false'
 outputs:
   review:
     description: Untrusted structured review
@@ -42,17 +39,12 @@ runs:
         REVIEWER: ${{ inputs.reviewer }}
         GATES: ${{ inputs.gates }}
         UPGRADE: ${{ inputs.upgrade }}
-        SANDBOX: ${{ inputs.sandbox }}
         READ_TOKEN: ${{ github.token }}
         DIAGNOSTICS: ${{ inputs.diagnostics }}
       with:
         script: |
           const prepare = require(process.env.GITHUB_WORKSPACE + '/.github/actions/run-codex-review/run-codex-review.js')
           await prepare({ github, context, core }, process.env)
-    - name: Connect offline test tools
-      if: inputs.sandbox == 'true'
-      shell: bash
-      run: node .github/scripts/review-sandbox.js
     - name: Investigate the pull request
       id: codex
       uses: openai/codex-action@72a8252ca7bc8723ad872daa57b92783c378dc11 # v1.16

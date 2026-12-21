@@ -4,7 +4,8 @@ const fs = require("node:fs");
 const path = require("node:path");
 const { randomUUID } = require("node:crypto");
 const { requestResponse } = require("../../../agents/shared/core/scripts/openai");
-const { readPrompts, payload, decodeResponse, metrics } = require("../../../agents/shared/review/scripts/request");
+const { readPrompts } = require("../../../agents/shared/core/scripts/prompts");
+const { payload, decodeResponse, metrics } = require("../../../agents/shared/review/scripts/request");
 
 function writeContent(content, env, unavailable) {
   const delimiter = `OPENAI_CONTENT_${randomUUID()}`;
@@ -19,13 +20,13 @@ function writeContent(content, env, unavailable) {
 async function readReviewContext(env) {
   const name = "security-alerts.json";
   if (env.DIFF_PATH !== path.join(env.RUNNER_TEMP, name)) throw new Error("Unexpected reviewer context path");
-  const { instructions, prefix } = readPrompts("robo-cop/triage", env.GITHUB_REPOSITORY);
+  const { system, task } = readPrompts("robo-cop", "triage", env.GITHUB_REPOSITORY);
   const { O_RDONLY, O_NOFOLLOW, O_NONBLOCK } = fs.constants;
   const file = await fs.promises.open(env.DIFF_PATH, O_RDONLY | O_NOFOLLOW | O_NONBLOCK);
   try {
     const stat = await file.stat();
     if (!stat.isFile() || stat.nlink !== 1) throw new Error("Expected a regular, single-link reviewer context file");
-    return { instructions, input: prefix + await file.readFile("utf8") };
+    return { instructions: system + "\n\n" + task, input: await file.readFile("utf8") };
   } finally {
     await file.close();
   }

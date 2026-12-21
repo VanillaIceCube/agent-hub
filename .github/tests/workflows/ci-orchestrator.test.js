@@ -50,7 +50,9 @@ test("all reviewers keep separate credentials and run trusted code before and af
     }
     assert.equal(investigate.steps.at(-1).uses, "./.github/actions/run-codex-review");
     assert.equal(investigate.steps.at(-1).with.gates, "${{ toJSON(inputs) }}");
-    assert.match(investigate.steps.at(-1).with.sandbox, /== 'true'.*base.ref == 'main'/);
+    const inputs = ["diagnostics", "gates", "model_key", "reviewer"];
+    if (kind === "code") inputs.push("upgrade");
+    assert.deepEqual(Object.keys(investigate.steps.at(-1).with).sort(), inputs);
     assert.doesNotMatch(JSON.stringify(investigate), /PRIVATE_KEY|prior-ai|write-review-context/);
     assert.equal(review.needs, "investigate");
     assert.equal(review.steps[0].run, "exit 1");

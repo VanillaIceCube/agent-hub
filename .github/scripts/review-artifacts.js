@@ -54,7 +54,7 @@ async function download(route, token, limit, request = fetch) {
   return bounded(file.body, limit);
 }
 
-async function entries(bytes, role, media, nested = false) {
+async function entries(bytes, role, nested = false) {
   const zip = await fromBufferPromise(bytes, { strictFileNames: true });
   const result = [];
   let remaining = nested ? entryLimit : 8 * 1024 * 1024;
@@ -76,11 +76,7 @@ async function entries(bytes, role, media, nested = false) {
         item.status = "size limit";
       } else if (!nested && /trace[^/]*\.zip$/i.test(name) && remaining >= entryLimit) {
         remaining -= entryLimit;
-        item.trace = await entries(await bounded(await zip.openReadStreamPromise(entry), entryLimit), role, media, true);
-      } else if (media && media.length < 6 && /\.(?:png|jpe?g|mp4|webm)$/i.test(name)) {
-        const data = await bounded(await zip.openReadStreamPromise(entry), entryLimit);
-        remaining -= data.length;
-        media.push({ item, data, type: name.split(".").at(-1).toLowerCase() });
+        item.trace = await entries(await bounded(await zip.openReadStreamPromise(entry), entryLimit), role, true);
       } else if (/\.(?:txt|jsonl?|xml|csv|log|md|ya?ml|sarif|lcov|info|css|html?|js|ts|map|svg|toml|properties|out|diff|patch|trace)$/i.test(name)) {
         const data = await bounded(await zip.openReadStreamPromise(entry), entryLimit);
         remaining -= data.length;
@@ -96,7 +92,7 @@ async function entries(bytes, role, media, nested = false) {
   }
 }
 
-async function inspectArtifact(item, run, role, read, sandbox) {
+async function inspectArtifact(item, run, role, read) {
   if (item.expired) return { status: "expired" };
   const source = item.workflow_run;
   if (!Number.isSafeInteger(item.id) || source?.id !== run.id || source.head_sha !== run.head_sha ||
@@ -109,13 +105,7 @@ async function inspectArtifact(item, run, role, read, sandbox) {
   if (bytes.length !== item.size_in_bytes || item.digest !== "sha256:" + createHash("sha256").update(bytes).digest("hex")) {
     return { status: "integrity failure" };
   }
-  const media = sandbox ? [] : undefined;
-  const contents = await entries(bytes, role, media);
-  for (const [index, { item: member, data, type }] of (media || []).entries()) {
-    const base = "media-" + item.id + "-" + index + "-" + type;
-    fs.writeFileSync("evidence/" + base + ".bin", data, { flag: "wx" });
-    member.previewIfAvailable = "evidence/" + base + ".png";
-  }
+  const contents = await entries(bytes, role);
   // Member names are never interpreted as paths. Only the numeric GitHub ID names an output.
   const file = "evidence/artifact-" + item.id + ".json";
   fs.writeFileSync(file, JSON.stringify(contents, null, 2), { flag: "wx" });

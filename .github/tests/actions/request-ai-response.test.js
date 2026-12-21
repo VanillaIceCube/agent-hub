@@ -94,9 +94,10 @@ test('Responses action validates requests and handles unavailable output without
   assert.equal(request.options.headers.Authorization, 'Bearer synthetic-key');
   assert.equal(request.options.headers['OpenAI-Project'], 'synthetic-project');
   const body = request.body;
-  assert.ok(body.input.startsWith("Group every alert"));
-  assert.ok(body.input.endsWith('Source alerts:\nquoted "change"\nsecond line'));
-  assert.match(body.instructions, /^You turn security alerts/);
+  assert.match(body.instructions, /^You are RoboCop, the AI Security Officer for example\/app\./);
+  assert.match(body.instructions, /Return only valid JSON/);
+  assert.doesNotMatch(body.instructions, /quoted "change"|approval_eligible|\{repository\}/);
+  assert.equal(body.input, 'quoted "change"\nsecond line');
   assert.equal(body.max_output_tokens, 100);
   assert.deepEqual(body.tools, [{ type: 'web_search', search_context_size: 'medium' }]);
   assert.equal(body.tool_choice, 'required');
