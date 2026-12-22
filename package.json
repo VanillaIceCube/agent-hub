@@ -1,0 +1,21 @@
+{
+  "name": "agent-hub",
+  "private": true,
+  "engines": {
+    "node": "24"
+  },
+  "devDependencies": {
+    "yaml": "2.9.1"
+  },
+  "scripts": {
+    "test": "node --test .github/tests/*/*.test.js agents/*/tests/*/*.test.js"
+  },
+  "dependencies": {
+    "@octokit/auth-app": "8.3.1",
+    "@octokit/request": "10.0.19",
+    "@openai/agents": "0.25.0",
+    "openai": "7.80.0",
+    "yauzl": "3.4.0",
+    "zod": "4.6.7"
+  }
+}

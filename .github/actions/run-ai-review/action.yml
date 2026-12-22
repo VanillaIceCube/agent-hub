@@ -1,0 +1,63 @@
+name: Investigate a pull request
+description: Prepare read-only evidence and investigate one PR as one reviewer
+inputs:
+  reviewer:
+    description: Fixed reviewer identity from the called workflow
+    required: true
+  model_key:
+    description: Reviewer OpenAI key
+    required: true
+  gates:
+    description: Existing workflow inputs from the calling CI jobs
+    required: true
+  diagnostics:
+    description: Optional bounded production facts
+    default: ''
+outputs:
+  major:
+    description: Whether Dependabot identified a major upgrade
+    value: ${{ steps.dependabot-metadata.outputs.update-type == 'version-update:semver-major' }}
+  review:
+    description: Untrusted structured review
+    value: ${{ steps.investigate.outputs.review }}
+  eligible:
+    description: Whether trusted upstream evidence permits approval
+    value: ${{ steps.prepare.outputs.eligible }}
+runs:
+  using: composite
+  steps:
+    - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7
+      with:
+        node-version-file: package.json
+        package-manager-cache: false
+    - shell: bash
+      run: npm ci --omit=dev --ignore-scripts --no-audit --no-fund
+    - name: Fetch Dependabot metadata
+      id: dependabot-metadata
+      if: github.event.pull_request.user.login == 'dependabot[bot]'
+      # The code reviewer requires this lookup. Other reviewers can continue with a recorded gap.
+      continue-on-error: true
+      uses: dependabot/fetch-metadata@25dd0e34f4fe68f24cc83900b1fe3fe149efef98 # v3.1.0
+      with:
+        github-token: ${{ github.token }}
+    - name: Prepare Git and verified Actions evidence
+      id: prepare
+      uses: actions/github-script@3a2844b7e9c422d3c10d287c895573f7108da1b3 # v9.0.0
+      env:
+        REVIEWER: ${{ inputs.reviewer }}
+        GATES: ${{ inputs.gates }}
+        METADATA_STATUS: ${{ steps.dependabot-metadata.outcome }}
+        UPGRADE: ${{ steps.dependabot-metadata.outputs.update-type == 'version-update:semver-major' && steps.dependabot-metadata.outputs.updated-dependencies-json || '' }}
+        READ_TOKEN: ${{ github.token }}
+        DIAGNOSTICS: ${{ inputs.diagnostics }}
+      with:
+        script: |
+          const { prepare } = require(process.env.GITHUB_WORKSPACE + '/.github/actions/run-ai-review/run-ai-review.js')
+          await prepare({ github, context, core }, process.env)
+    - name: Investigate the pull request
+      id: investigate
+      shell: bash
+      env:
+        OPENAI_API_KEY: ${{ inputs.model_key }}
+        REVIEWER: ${{ inputs.reviewer }}
+      run: node "$GITHUB_ACTION_PATH/run-ai-review.js"
