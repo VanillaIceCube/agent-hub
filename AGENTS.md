@@ -68,6 +68,8 @@ Check the active session's system-provided agent identity before adding Codex at
 - Give each agent a short `agents/<name>/README.md` for maintainers. Explain its decisions and link its workflows, prompts and tests. Link the guide from the [agent roster](docs/AGENT_ROSTER.md).
 - Use `review/` for pull requests and `triage/` for issues and security alerts. Keep one `system.md` at each agent’s root for identity, voice and standing rules. Each responsibility owns its task in `prompts/prompt.md` and JavaScript in `scripts/`. Give each script a matching `agents/<name>/tests/<responsibility>/<script>.test.js`. Keep reusable fixtures in `agents/<name>/tests/fixtures/`.
 - Follow the same layout in [shared agent code](agents/shared/README.md). Use `review/` for common review logic, `triage/` for issue operations and `core/` for code both use. Add `prompts/` only when the domain has shared Markdown. Keep decisions local to each agent. For example, only RoboCop can raise the priority of an urgent alert.
+- Put model-callable tools in `agents/shared/core/tools/`, grouped by capability. Put helpers invoked by application code in `scripts/`. Give each tool module a matching test in `agents/shared/tests/core/`. Each task registers the tools it can use and supplies its own evidence and permissions.
+- Keep SDK execution in the relevant agent responsibility. The repository root owns the Node.js package and lockfile for both agents and GitHub actions.
 - Keep triggers, permissions, credentials and job order in workflows. Give each reusable operation an action with its private helpers. Reserve `.github/scripts/` for shared utilities and standalone commands. The hidden `.agents/` directory holds Codex skills.
 - Pair each GitHub script, action and workflow with a matching `<name>.test.js` in `.github/tests/scripts/`, `actions/` or `workflows/`. Keep `fixtures/` alongside those groups.
 - An agent can import its own modules and `agents/shared/`. Keep shared code independent of individual agents and GitHub Actions. Infrastructure owns the project board, required checks, merge gates and releases.
@@ -81,6 +83,6 @@ Use the existing ticket when it covers the task. Keep its description, fields, a
 
 ## 🧪 Verification
 
-- Run `npm ci --prefix .github --ignore-scripts --no-audit --no-fund` and `npm test --prefix .github` on Node.js 24 for action or workflow changes. Run workflow lint for YAML changes.
+- Run `npm ci --ignore-scripts --no-audit --no-fund` and `npm test` on Node.js 24 for action or workflow changes. Run workflow lint for YAML changes.
 - When migrating a reviewer, compare previews on the same PR head with publishing disabled. Pilot one authorized caller at a time and verify rollback before wider adoption. [Preview and cutover](docs/MAINTENANCE.md#-preview-and-cutover)
 - Use Playwright MCP for browser verification in a locally running consumer app when a change affects its browser behavior. [Playwright MCP setup](docs/SETUP.md#playwright-mcp)

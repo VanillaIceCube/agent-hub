@@ -7,12 +7,12 @@
 Use Node.js 24. From the repository root, install the locked test dependencies.
 
 ```sh
-npm ci --prefix .github --ignore-scripts --no-audit --no-fund
+npm ci --ignore-scripts --no-audit --no-fund
 ```
 
 ## 🧪 Verify locally
 
-Run `npm test --prefix .github` to test all four agents and their shared actions. The tests simulate GitHub and OpenAI. [Test coverage and fixtures](MAINTENANCE.md#-local-checks)
+Run `npm test` to test all four agents and their shared actions. The tests simulate GitHub and OpenAI. [Test coverage and fixtures](MAINTENANCE.md#-local-checks)
 
 ### Playwright MCP
 
@@ -47,17 +47,17 @@ Restart Codex and type `/mcp` to confirm `playwright` is connected. Start the af
 - **RoboCop sister links.** Give the RoboCop installation access to all [six JudeVerse repositories](../agents/shared/core/scripts/judeverse.js). After local publication, a read token covers Issues and either Dependabot alerts or Code scanning alerts and Contents. A separate Issues write token covers only repositories with missing links. Previews and empty feeds skip both tokens. [Matching and recovery](MAINTENANCE.md#alert-tickets-and-recovery)
 - **Connecting a caller.** The calling repo supplies the selected workflow's named inputs and credentials. Preview a review on the same PR head before enabling publication in that caller. [Workflow interfaces](MAINTENANCE.md#-reviewers-and-alert-triage) · [Preview and cutover](MAINTENANCE.md#-preview-and-cutover)
 
-### Codex reviews
+### AI reviews
 
-Each caller passes the reviewer’s existing named key and GitHub App private key. Use `OBI_WAN_OPENAI_API_KEY`, `LINT_EASTWOOD_OPENAI_API_KEY` and `ROBOCOP_OPENAI_API_KEY` for their respective roles. The [three workflows](WORKFLOWS.md#codex-reviews) share the pinned Codex Action, model, effort and tool configuration. The Responses API token setting applies to alert grouping only.
+Each caller passes the reviewer’s existing named key and GitHub App private key. Use `OBI_WAN_OPENAI_API_KEY`, `LINT_EASTWOOD_OPENAI_API_KEY` and `ROBOCOP_OPENAI_API_KEY` for their respective roles. The [three workflows](WORKFLOWS.md#ai-reviews) use the [same model and tools](../agents/shared/review/scripts/investigate.js). Each key needs access to `gpt-6-luna` through the Responses API. The runner reads no interactive session or Codex configuration. Alert grouping has separate settings.
 
 Grant each investigation and AI triage job read access to Actions, checks, contents, deployments, issues, pull requests, security events, statuses and vulnerability alerts. Keep each caller in sync with [the review workflow](../.github/workflows/review-code.yml). The board-only job and publishers retain separate scopes. The secret gate shares Gitleaks rule IDs, paths and line numbers. Native GitHub secret scanning alerts require different credentials and are excluded. GitHub’s built-in token reads the caller’s evidence during preparation. Public Git fetches provide sibling snapshots. Unavailable administrative data stays unknown. Enable reviews only where filtered data and run summaries can be public.
 
-The [collector](../.github/actions/run-codex-review/review-evidence.js) limits each job to 80 file requests and 64 MiB of successful downloads. Job logs have a 4 MiB download limit and retain the final 96,000 characters after filtering. An archive can be up to 16 MiB, with up to 256 entries, 2 MiB per member and 8 MiB of expanded content. No archive paths are extracted. Previously generated review material, private keys and unsupported file formats are withheld. Automated filtering cannot guarantee that arbitrary test output is safe to disclose.
+The [collector](../.github/actions/run-ai-review/review-evidence.js) limits each job to 80 file requests and 64 MiB of successful downloads. Job logs have a 4 MiB download limit and retain the final 96,000 characters after filtering. An archive can be up to 16 MiB, with up to 256 entries, 2 MiB per member and 8 MiB of expanded content. No archive paths are extracted. Previously generated review material, private keys and unsupported file formats are withheld. Automated filtering cannot guarantee that arbitrary test output is safe to disclose.
 
 Leave `REVIEW_DIAGNOSTICS` unset unless an operator separately approves public-safe production observations. This optional Actions variable accepts a JSON array of up to 30 records. Bind each to the exact `service` (owner/repository), `head`, `environment` (`production`), `operation`, UTC `observedAt` and `expires`, `windowMinutes` (1–60) and allowlisted `values`. Records expire within an hour. Only aggregate container, ingress, storage, mail, OAuth, MCP and cost facts are accepted. Reviewers have no live infrastructure or production database credentials.
 
-Use the [field types](../.github/actions/run-codex-review/review-evidence.js) for each operation. For example, storage accepts an integer `pendingMigrations` and a boolean `schemaMatches`. A warning reports rejected observations without printing their contents. Malformed JSON or more than 30 records discards the entire list. Individual invalid or expired records leave the others available.
+Use the [field types](../.github/actions/run-ai-review/review-evidence.js) for each operation. For example, storage accepts an integer `pendingMigrations` and a boolean `schemaMatches`. A warning reports rejected observations without printing their contents. Malformed JSON or more than 30 records discards the entire list. Individual invalid or expired records leave the others available.
 
 ### Agent switches
 

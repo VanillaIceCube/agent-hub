@@ -7,6 +7,7 @@ const { owner, repositories } = require("../../../agents/shared/core/scripts/jud
 const { readPrompts } = require("../../../agents/shared/core/scripts/prompts");
 const { reviewerFor, revisions } = require("../../scripts/review-context");
 const { collect, dependencyEvidence, securityEvidence } = require("./review-evidence");
+const { investigate, failureMessage } = require("../../../agents/shared/review/scripts/investigate");
 const shared = path.resolve(__dirname, "../../../agents/shared/review");
 
 function fetchObjects(directory, repo, refs) {
@@ -36,13 +37,12 @@ async function prepare(client, env, fetchRepo = fetchObjects) {
   Object.assign(evidence, await dependencyEvidence(client, env));
   evidence.security = await securityEvidence(client, gates, env);
   const results = Object.fromEntries(Object.entries(gates).filter(([key]) => key.endsWith("_result")));
-  const eligible = await reviewer.prepare({ client, gates, evidence });
+  const blockers = reviewer.approvalBlockers({ gates, evidence });
+  const eligible = blockers.length === 0;
   core.setOutput("eligible", String(eligible));
+  core.setOutput("blockers", blockers.join(". "));
   fs.writeFileSync("evidence.json", JSON.stringify({ pr, siblings, run: context.runId,
-    attempt: Number(env.GITHUB_RUN_ATTEMPT), results, eligible, ...evidence }, null, 2), { flag: "wx" });
-  const home = path.join(env.RUNNER_TEMP, "review-home");
-  fs.mkdirSync(home);
-  fs.copyFileSync(path.join(shared, "config/review.toml"), path.join(home, "config.toml"));
+    attempt: Number(env.GITHUB_RUN_ATTEMPT), results, eligible, blockers, ...evidence }, null, 2), { flag: "wx" });
   const { system, task } = readPrompts(role, "review", pr.name);
   const prompt = [
     system,
@@ -54,4 +54,21 @@ async function prepare(client, env, fetchRepo = fetchObjects) {
   fs.writeFileSync("review.md", prompt.join("\n\n"), { flag: "wx" });
 }
 
-module.exports = prepare;
+async function run(env, fetch) {
+  const raw = await investigate({
+    role: env.REVIEWER,
+    apiKey: env.OPENAI_API_KEY,
+    instructions: fs.readFileSync("review.md", "utf8"),
+    index: JSON.parse(fs.readFileSync("evidence.json", "utf8")),
+  }, fetch);
+  fs.appendFileSync(env.GITHUB_OUTPUT, "review=" + raw + "\n");
+}
+
+if (require.main === module) {
+  run(process.env).catch(error => {
+    console.error("::error::" + failureMessage(error));
+    process.exitCode = 1;
+  });
+}
+
+module.exports = { prepare, run };

@@ -5,20 +5,24 @@ const fs = require("node:fs");
 const test = require("node:test");
 const YAML = require("yaml");
 const path = require("node:path");
+const report = require("../../actions/publish-ai-review/publish-ai-review");
+const { reviewWorkspace } = require("../../../agents/shared/tests/fixtures/review-workspace");
+const { readPrompts } = require("../../../agents/shared/core/scripts/prompts");
+const schema = require("../../../agents/shared/review/config/review.schema.json");
+const { response, message, call } = require("../../../agents/shared/tests/fixtures/responses");
 const { client, repo, pr } = require("../../../agents/shared/tests/fixtures/review");
-const prepare = require("../../actions/run-codex-review/run-codex-review");
+const { prepare, run } = require("../../actions/run-ai-review/run-ai-review");
 const { temporaryDirectory } = require("../../../agents/shared/tests/fixtures/temporary-directory");
 const { repositories } = require("../../../agents/shared/core/scripts/judeverse");
 
-test("Codex runs last with the pinned read-only configuration", () => {
-  const action = YAML.parse(fs.readFileSync(path.join(__dirname, "../../actions/run-codex-review/action.yml"), "utf8"));
-  const codex = action.runs.steps.at(-1);
-  assert.match(codex.uses, /^openai\/codex-action@[a-f0-9]{40}$/);
-  assert.equal(codex.with["output-schema-file"], "agents/shared/review/config/review.schema.json");
-  assert.equal(codex.with["permission-profile"], ":read-only");
-  assert.equal(codex.with["safety-strategy"], "drop-sudo");
-  assert.equal(codex.with["openai-api-key"], "${{ inputs.model_key }}");
-  assert.doesNotMatch(JSON.stringify(codex), /github.token|GATES|private_key/);
+test("only the final investigation step receives the model key", () => {
+  const action = YAML.parse(fs.readFileSync(path.join(__dirname, "../../actions/run-ai-review/action.yml"), "utf8"));
+  const investigate = action.runs.steps.at(-1);
+  assert.equal(investigate.run, 'node "$GITHUB_ACTION_PATH/run-ai-review.js"');
+  assert.equal(investigate.env.OPENAI_API_KEY, "${{ inputs.model_key }}");
+  assert.equal(action.outputs.review.value, "${{ steps.investigate.outputs.review }}");
+  assert.doesNotMatch(JSON.stringify(action.runs.steps.slice(0, -1)), /model_key/);
+  assert.doesNotMatch(JSON.stringify(investigate), /github.token|GATES|private_key/);
   assert.deepEqual(Object.keys(action.inputs).sort(), ["diagnostics", "gates", "model_key", "reviewer"]);
   const prepareStep = action.runs.steps.at(-2);
   assert.equal(prepareStep.id, "prepare");
@@ -29,6 +33,7 @@ test("Codex runs last with the pinned read-only configuration", () => {
   assert.match(prepareStep.env.UPGRADE, /version-update:semver-major.*updated-dependencies-json/);
   assert.match(action.outputs.major.value, /dependabot-metadata.outputs.update-type == 'version-update:semver-major'/);
   assert.equal(action.outputs.eligible.value, "${{ steps.prepare.outputs.eligible }}");
+  assert.equal(action.outputs.blockers.value, "${{ steps.prepare.outputs.blockers }}");
 });
 
 for (const [role, name, gates, eligible] of [
@@ -49,6 +54,8 @@ for (const [role, name, gates, eligible] of [
       return pr.base.sha;
     });
     assert.equal(run.core.eligible, String(eligible));
+    if (eligible) assert.equal(run.core.blockers, "");
+    if (!eligible) assert.match(run.core.blockers, role === "robo-cop" ? /CodeQL/ : /Tests did not pass/);
     assert.deepEqual(fetches[0], ["subject", "macromapper",
       [pr.base.sha + ":refs/heads/pr-base", pr.head.sha + ":refs/heads/pr-head"]]);
     const evidence = JSON.parse(fs.readFileSync("evidence.json", "utf8"));
@@ -59,8 +66,6 @@ for (const [role, name, gates, eligible] of [
     assert.equal(evidence.security.file, "evidence/security.json");
     assert.equal(evidence.security.codeql_interpretation.approval_eligible, false);
     assert.ok(fs.existsSync(evidence.security.file));
-    const config = path.resolve(__dirname, "../../../agents/shared/review/config/review.toml");
-    assert.deepEqual(fs.readFileSync("review-home/config.toml"), fs.readFileSync(config));
     const prompt = fs.readFileSync("review.md", "utf8");
     const root = path.resolve(__dirname, "../../../agents", role);
     const identity = fs.readFileSync(path.join(root, "system.md"), "utf8").trim();
@@ -182,4 +187,64 @@ test("the same PR gives every reviewer identical filtered security evidence", as
   }
   assert.deepEqual(snapshots[0], snapshots[1]);
   assert.deepEqual(snapshots[0], snapshots[2]);
+});
+
+const approval = { verdict: "APPROVE", summary: "Checked the change.", findings: [], major_upgrade_brief: null };
+const env = { REVIEWER: "obi-wan", OPENAI_API_KEY: "fixture", GITHUB_OUTPUT: "output" };
+
+for (const role of ["obi-wan", "lint-eastwood", "robo-cop"]) {
+  test(role + " uses the Responses API and reads evidence and Git before returning a structured verdict", async t => {
+    reviewWorkspace(t);
+    const { system, task } = readPrompts(role, "review", "VanillaIceCube/macromapper");
+    fs.writeFileSync("review.md", system + "\n" + task);
+    const requests = [];
+    await run({ ...env, REVIEWER: role }, async (url, options) => {
+      assert.equal(String(url), "https://api.openai.com/v1/responses");
+      requests.push(JSON.parse(options.body));
+      if (requests.length === 1) return response([
+        { type: "reasoning", id: "rs_fixture", encrypted_content: "opaque", summary: [] },
+        call("read_evidence", { file: "evidence.json", section: null, offset: 0 }),
+      ]);
+      if (requests.length === 2) return response(call("get_diff", { view: "patch", path: null, offset: 0 }));
+      return response(message(JSON.stringify(approval)));
+    });
+    assert.equal(requests.length, 3);
+    const first = requests[0];
+    assert.equal(first.model, "gpt-6-luna");
+    assert.equal(first.reasoning.effort, "medium");
+    assert.equal(first.store, false);
+    assert.ok(first.include.includes("reasoning.encrypted_content"));
+    assert.ok(requests[1].input.some(item => item.type === "reasoning" && item.encrypted_content === "opaque"));
+    assert.equal(requests[1].previous_response_id, undefined);
+    assert.equal(first.parallel_tool_calls, false);
+    assert.equal(first.text.format.strict, true);
+    assert.deepEqual(first.text.format.schema, schema);
+    assert.ok(first.instructions.includes(system) && first.instructions.includes(task));
+    assert.deepEqual(first.tools.filter(tool => tool.type === "function").map(tool => tool.name).sort(),
+      ["context7", "get_diff", "git_blame", "git_history", "list_files", "read_evidence", "read_file", "search_code", "search_web"]);
+    assert.ok(first.tools.every(tool => tool.type === "function"));
+    assert.match(JSON.stringify(requests[1].input), /eligible/);
+    assert.match(JSON.stringify(requests[2].input), /\+added/);
+    assert.doesNotMatch(JSON.stringify(requests[2].input), /hidden/);
+    const output = fs.readFileSync("output", "utf8");
+    assert.equal(output, "review=" + JSON.stringify(approval) + "\n");
+    const preview = client();
+    await report(preview, { REVIEWER: role, REVIEW: output.slice("review=".length), ELIGIBLE: "true", PUBLISH: "false" });
+    assert.equal(preview.core.failure, undefined);
+    assert.match(preview.core.rendered, /Checked the change/);
+  });
+}
+
+test("an incomplete review reaches the preview but fails the check", async t => {
+  reviewWorkspace(t);
+  fs.writeFileSync("review.md", "Review the fixture.");
+  const incomplete = { ...approval, verdict: "INCOMPLETE", summary: "Missing scanner report." };
+  await assert.rejects(run(env, async () => response(message("invalid"))));
+  assert.equal(fs.existsSync("output"), false);
+  await run(env, async () => response(message(JSON.stringify(incomplete))));
+  const preview = client();
+  await report(preview, { REVIEWER: env.REVIEWER, REVIEW: fs.readFileSync("output", "utf8").slice("review=".length),
+    ELIGIBLE: "true", PUBLISH: "false" });
+  assert.match(preview.core.rendered, /Missing scanner report/);
+  assert.match(preview.core.failure, /unavailable/);
 });

@@ -61,9 +61,10 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 25
     outputs:
-      review: ${{ steps.codex.outputs.review }}
-      eligible: ${{ steps.codex.outputs.eligible }}
-      major: ${{ steps.codex.outputs.major }}
+      review: ${{ steps.investigate.outputs.review }}
+      eligible: ${{ steps.investigate.outputs.eligible }}
+      blockers: ${{ steps.investigate.outputs.blockers }}
+      major: ${{ steps.investigate.outputs.major }}
     steps:
       - name: Check out the workflow implementation
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
@@ -71,9 +72,9 @@ jobs:
           repository: ${{ job.workflow_repository }}
           ref: ${{ job.workflow_sha }}
           persist-credentials: false
-      - name: Run independent Codex review
-        id: codex
-        uses: ./.github/actions/run-codex-review
+      - name: Run independent AI review
+        id: investigate
+        uses: ./.github/actions/run-ai-review
         with:
           reviewer: obi-wan
           model_key: ${{ secrets.OBI_WAN_OPENAI_API_KEY }}
@@ -107,6 +108,7 @@ jobs:
           reviewer: obi-wan
           review: ${{ needs.investigate.outputs.review }}
           eligible: ${{ needs.investigate.outputs.eligible }}
+          blockers: ${{ needs.investigate.outputs.blockers }}
           major: ${{ needs.investigate.outputs.major }}
           publish: ${{ inputs.publish }}
           app_id: ${{ vars.OBI_WAN_CODE_NOBI_APP_ID }}

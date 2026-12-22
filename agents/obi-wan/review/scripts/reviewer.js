@@ -63,11 +63,11 @@ function assess(parsed, { requireMajorUpgradeBrief }) {
   return { details };
 }
 
-function prepare({ evidence }) {
+function approvalBlockers({ evidence }) {
   if (evidence.majorUpgrade?.status || evidence.autoMerge?.status) {
     throw new Error("Required dependency or auto-merge evidence is unavailable.");
   }
-  return true;
+  return [];
 }
 
-module.exports = { name, prepare, assess };
+module.exports = { name, approvalBlockers, assess };

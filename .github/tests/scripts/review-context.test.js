@@ -9,17 +9,19 @@ const root = path.resolve(__dirname, "../../../agents");
 
 test("only registered reviewers may use the shared review action", () => {
   for (const role of ["obi-wan", "lint-eastwood", "robo-cop"]) {
-    assert.equal(typeof reviewerFor(role).prepare, "function");
+    assert.equal(typeof reviewerFor(role).approvalBlockers, "function");
   }
   for (const role of ["", "__proto__", "constructor", "../robo-cop"]) assert.throws(() => reviewerFor(role));
 });
 
-test("agent scripts depend only on their own code and shared agent code", () => {
-  for (const file of fs.globSync("**/scripts/**/*.js", { cwd: root })) {
+test("agent scripts and tools use only their own code, shared code and declared dependencies", () => {
+  const packages = Object.keys(require("../../../package.json").dependencies).map(name => require.resolve(name));
+  for (const file of fs.globSync("**/{scripts,tools}/**/*.js", { cwd: root })) {
     const owner = file.split(path.sep)[0];
     const script = path.join(root, file);
     require(script);
     for (const dependency of require.cache[script].children) {
+      if (packages.includes(dependency.filename)) continue;
       const target = path.relative(root, dependency.filename);
       const [directory] = target.split(path.sep);
       assert.ok(directory === owner || directory === "shared", `${file} imports ${target}`);
@@ -27,10 +29,11 @@ test("agent scripts depend only on their own code and shared agent code", () => 
   }
 });
 
-test("each agent script has a matching test under its responsibility", () => {
-  const scripts = fs.globSync("*/*/scripts/*.js", { cwd: root });
+test("each agent script and tool has a matching test under its responsibility", () => {
+  const scripts = fs.globSync("*/*/{scripts,tools}/*.js", { cwd: root });
   const expected = scripts.map(file => {
-    const [agent, task, , name] = file.split(path.sep);
+    const [agent, task, kind, name] = file.split(path.sep);
+    if (kind === "tools") assert.deepEqual([agent, task], ["shared", "core"]);
     assert.match(agent, /^[a-z]+(?:-[a-z]+)*$/);
     assert.match(name, /^[a-z0-9]+(?:-[a-z0-9]+)*\.js$/);
     return path.join(agent, "tests", task, name.replace(/\.js$/, ".test.js"));

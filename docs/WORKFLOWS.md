@@ -13,11 +13,11 @@ See [agent switches](SETUP.md#agent-switches) to enable issue triage, alert tria
 
 The board job runs even when AI triage is off. RoboCop tickets still reach the board. Clerk Kent skips their field updates but can link them to other issues. A generated parent gets a project status check. Neither path needs a model call. [Setup and manual retries](SETUP.md#github-issue-intake)
 
-## Codex reviews
+## AI reviews
 
 Each repository’s CI orchestrator calls [code review](../.github/workflows/review-code.yml), [build review](../.github/workflows/review-build.yml) and [security review](../.github/workflows/review-security.yml) directly. The three reviewers start in parallel after the applicable checks finish, so each gets the same results and reports. The diagram below shows Agent Hub’s own dependencies.
 
-Each workflow runs one independent Codex session on a fresh runner. The [shared action](../.github/actions/run-codex-review/action.yml) selects the role’s instructions and prepares read-only tools and an evidence index. CI runs the tests. Reviewers inspect the resulting evidence without executing PR code, reading PR conversations, sharing verdicts or making edits. An investigation has a 25-minute job limit. Each session can incur a separate charge. [Configuration](SETUP.md#codex-reviews)
+Each workflow runs one independent OpenAI Agents SDK review on a fresh runner. The [shared action](../.github/actions/run-ai-review/action.yml) selects the role’s instructions and prepares read-only tools and an evidence index. CI runs the tests. Reviewers inspect the resulting evidence without executing PR code, reading PR conversations, sharing verdicts or making edits. An investigation has a 25-minute job limit. Each reviewer uses its own API key and can incur model and web search charges. [Configuration](SETUP.md#ai-reviews)
 
 | Evidence | How to inspect it |
 | --- | --- |
@@ -25,9 +25,9 @@ Each workflow runs one independent Codex session on a fresh runner. The [shared 
 | GitHub | Read the evidence index for the target PR, linked closing issues and fields, rules, protection, Actions permissions, recent releases and deployments. Missing permission is recorded separately from missing data. |
 | Checks | The index lists runs on the same head and jobs from the current CI run across attempts. Look in `evidence/job-*.json` for check summaries, annotations and log tails. Review jobs are excluded. All reviewers see filtered CodeQL results, vulnerability and malware reports, and open CodeQL and Dependabot alerts. Gitleaks reports include only rule IDs and locations, with up to 100 entries. Raw secret logs and artifacts are excluded. |
 | Artifacts | Browse the inventory across matching runs. The current CI run and recognized release workflows can supply digest-verified archives. Read `evidence/artifact-*.json` for filtered text, reports, manifests and nested Playwright trace text. Screenshots, videos and other unsupported binaries appear in the inventory only. Retry artifacts without an attempt ID are historical context. Never infer a passing check from missing evidence. |
-| Public research | Use [domain-limited web search and Context7](../agents/shared/review/config/review.toml) with public technology names and versions. Keep source, log text and credentials out of queries. |
+| Public research | Search [the web](../agents/shared/core/tools/web-search.js) by topic or site. [Context7](../agents/shared/core/tools/context7.js) accepts any library name or known ID. Keep private data out of both tools’ queries. |
 
-A fresh job [validates the review](../.github/actions/publish-ai-review/action.yml) against the event’s base and head, checks eligibility and verifies that each finding points to an added line. A preview shows the proposed review in the Actions summary. The same checks apply with publication enabled.
+The reviewer must open the evidence index and the start of a patch. A verified blocking finding can stop the review early. To pass, the reviewer must retrieve every patch page, either across the whole PR or for each changed path. A fresh job [validates the review](../.github/actions/publish-ai-review/action.yml) against the event’s base and head, checks eligibility and verifies that each finding points to an added line. The Actions summary separates the proposed verdict from the check outcome, lists blocking checks and shows whether publication was confirmed. Previews run the same checks without posting.
 
 | Verdict | Reviewer check | GitHub review when publishing is enabled |
 | --- | --- | --- |

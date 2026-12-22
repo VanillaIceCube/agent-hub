@@ -1,4 +1,4 @@
-name: Validate and publish a Codex review
+name: Validate and publish an AI review
 description: Check the verdict and PR revision on a clean runner before posting
 inputs:
   reviewer:
@@ -10,6 +10,9 @@ inputs:
   eligible:
     description: Trusted approval eligibility
     required: true
+  blockers:
+    description: Gate failures from the trusted preparation step
+    default: ''
   major:
     description: Require a major upgrade brief
     default: 'false'
@@ -41,6 +44,7 @@ runs:
         REVIEWER: ${{ inputs.reviewer }}
         REVIEW: ${{ inputs.review }}
         ELIGIBLE: ${{ inputs.eligible }}
+        BLOCKERS: ${{ inputs.blockers }}
         MAJOR: ${{ inputs.major }}
         PUBLISH: ${{ inputs.publish }}
         APP_SLUG: ${{ steps.publisher.outputs.app-slug }}

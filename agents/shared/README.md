@@ -6,9 +6,18 @@ Put reusable capabilities here, even when only one workflow currently has permis
 
 [Core scripts](core/scripts/) provide the [prompt loader](core/scripts/prompts.js), GitHub and OpenAI clients and the list of participating repositories. Both review and triage use them.
 
+[Tools](core/tools/) are capabilities an agent can invoke. The [review runner](review/scripts/investigate.js) registers the same set for all three reviewers. The calling workflow supplies the evidence and credentials.
+
+| Module | Capability |
+| --- | --- |
+| [Git](core/tools/git.js) | Read diffs, files, history and blame. Search pinned revisions across JudeVerse. |
+| [Evidence](core/tools/evidence.js) | Read the evidence index, job reports, security results and verified artifacts. |
+| [Context7](core/tools/context7.js) | Resolve any package name or query a known library ID directly. |
+| [Web search](core/tools/web-search.js) | Search any public topic or domain in a separate request without review history. |
+
 ## Pull requests
 
-The [shared action](../../.github/actions/run-codex-review/) prepares read-only Git, CI and artifact access. [Shared prompts](review/prompts/) guide the investigation. The [review configuration](review/config/) defines tool access and the verdict format. The [verdict validator](review/scripts/validate-verdict.js) checks the result and approval eligibility. The [publisher](../../.github/actions/publish-ai-review/) verifies added lines and checks the live revisions before writing.
+The [shared action](../../.github/actions/run-ai-review/) prepares read-only Git, CI and artifact access. [Shared prompts](review/prompts/) guide the investigation. The [review configuration](review/config/) defines the verdict format. The [verdict validator](review/scripts/validate-verdict.js) checks the result and approval eligibility. The [publisher](../../.github/actions/publish-ai-review/) verifies added lines and checks the live revisions before writing.
 
 Each PR reviewer can inspect [major upgrade releases](review/scripts/get-major-upgrade-evidence.js) and [auto-merge evidence](review/scripts/get-auto-merge-evidence.js) when relevant. Infrastructure skips the auto-merge lookup. The [scanner reader](review/scripts/get-security-evidence.js) collects evidence separately from the [CodeQL coverage assessment](review/scripts/evaluate-codeql-results.js). All three reviewers see the same filtered details. RoboCop uses the assessment to decide whether a security approval is possible.
 

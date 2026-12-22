@@ -1,10 +1,13 @@
 "use strict";
 
-function prepare({ evidence }) {
+function approvalBlockers({ evidence }) {
   const { upstream_gates, codeql_interpretation } = evidence.security;
-  const required = ["secret_scan", "dependency_vulnerability", "dependency_malware"];
-  return codeql_interpretation?.approval_eligible === true &&
-    required.every(key => upstream_gates?.[key] === "success");
+  const blockers = [];
+  if (codeql_interpretation?.approval_eligible !== true) blockers.push("CodeQL coverage or results unverified");
+  if (upstream_gates?.secret_scan !== "success") blockers.push("Secret scan did not pass");
+  if (upstream_gates?.dependency_vulnerability !== "success") blockers.push("Vulnerability scan did not pass");
+  if (upstream_gates?.dependency_malware !== "success") blockers.push("Malware scan did not pass");
+  return blockers;
 }
 
-module.exports = { name: "RoboCop", prepare };
+module.exports = { name: "RoboCop", approvalBlockers };

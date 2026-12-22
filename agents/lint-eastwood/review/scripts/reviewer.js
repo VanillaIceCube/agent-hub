@@ -1,7 +1,10 @@
 "use strict";
 
-function prepare({ gates }) {
-  return gates.lint_result === "success" && gates.test_result === "success";
+function approvalBlockers({ gates }) {
+  const blockers = [];
+  if (gates.lint_result !== "success") blockers.push("Lint did not pass");
+  if (gates.test_result !== "success") blockers.push("Tests did not pass");
+  return blockers;
 }
 
-module.exports = { name: "Lint Eastwood", prepare };
+module.exports = { name: "Lint Eastwood", approvalBlockers };

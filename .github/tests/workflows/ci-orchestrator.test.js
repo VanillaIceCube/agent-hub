@@ -39,7 +39,7 @@ test("Required CI waits for all gates and restricts reviewer credentials to same
   }
 });
 
-test("all reviewers keep separate credentials and run trusted code before and after Codex", () => {
+test("all reviewers keep separate credentials and run trusted code before and after the investigation", () => {
   for (const kind of ["code", "build", "security"]) {
     const caller = workflow.jobs[kind + "-review"];
     assert.equal(caller.with.lint_evidence, undefined);
@@ -62,7 +62,11 @@ test("all reviewers keep separate credentials and run trusted code before and af
       assert.equal(checkout.with.ref, "${{ job.workflow_sha }}");
       assert.equal(checkout.with["persist-credentials"], false);
     }
-    assert.equal(investigate.steps.at(-1).uses, "./.github/actions/run-codex-review");
+    assert.equal(investigate.steps.at(-1).uses, "./.github/actions/run-ai-review");
+    assert.equal(investigate.steps.at(-1).id, "investigate");
+    assert.equal(investigate.outputs.review, "${{ steps.investigate.outputs.review }}");
+    assert.equal(investigate.outputs.eligible, "${{ steps.investigate.outputs.eligible }}");
+    assert.equal(investigate.outputs.blockers, "${{ steps.investigate.outputs.blockers }}");
     assert.equal(investigate.steps.at(-1).with.gates, "${{ toJSON(inputs) }}");
     const inputs = ["diagnostics", "gates", "model_key", "reviewer"];
     assert.equal(flow.permissions["security-events"], "read");
@@ -75,6 +79,7 @@ test("all reviewers keep separate credentials and run trusted code before and af
     const publish = review.steps.at(-1);
     assert.equal(publish.uses, "./.github/actions/publish-ai-review");
     assert.equal(publish.with.eligible, "${{ needs.investigate.outputs.eligible }}");
+    assert.equal(publish.with.blockers, "${{ needs.investigate.outputs.blockers }}");
     assert.equal(publish.with.review, "${{ needs.investigate.outputs.review }}");
     assert.equal(publish.with.publish, "${{ inputs.publish }}");
     assert.doesNotMatch(JSON.stringify(review), /OPENAI_API_KEY/);

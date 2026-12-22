@@ -1,4 +1,4 @@
-name: Run a Codex review
+name: Investigate a pull request
 description: Prepare read-only evidence and investigate one PR as one reviewer
 inputs:
   reviewer:
@@ -19,19 +19,22 @@ outputs:
     value: ${{ steps.dependabot-metadata.outputs.update-type == 'version-update:semver-major' }}
   review:
     description: Untrusted structured review
-    value: ${{ steps.codex.outputs.final-message }}
+    value: ${{ steps.investigate.outputs.review }}
   eligible:
     description: Whether trusted upstream evidence permits approval
     value: ${{ steps.prepare.outputs.eligible }}
+  blockers:
+    description: Gate failures from the trusted preparation step
+    value: ${{ steps.prepare.outputs.blockers }}
 runs:
   using: composite
   steps:
     - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7
       with:
-        node-version-file: .github/package.json
+        node-version-file: package.json
         package-manager-cache: false
     - shell: bash
-      run: npm ci --prefix .github --omit=dev --ignore-scripts --no-audit --no-fund
+      run: npm ci --omit=dev --ignore-scripts --no-audit --no-fund
     - name: Fetch Dependabot metadata
       id: dependabot-metadata
       if: github.event.pull_request.user.login == 'dependabot[bot]'
@@ -52,18 +55,12 @@ runs:
         DIAGNOSTICS: ${{ inputs.diagnostics }}
       with:
         script: |
-          const prepare = require(process.env.GITHUB_WORKSPACE + '/.github/actions/run-codex-review/run-codex-review.js')
+          const { prepare } = require(process.env.GITHUB_WORKSPACE + '/.github/actions/run-ai-review/run-ai-review.js')
           await prepare({ github, context, core }, process.env)
     - name: Investigate the pull request
-      id: codex
-      uses: openai/codex-action@72a8252ca7bc8723ad872daa57b92783c378dc11 # v1.16
-      with:
-        openai-api-key: ${{ inputs.model_key }}
-        codex-version: '0.179.0'
-        safety-strategy: drop-sudo
-        permission-profile: ':read-only'
-        codex-home: ${{ runner.temp }}/review-home
-        prompt-file: review.md
-        output-schema-file: agents/shared/review/config/review.schema.json
-        model: gpt-6-luna
-        effort: medium
+      id: investigate
+      shell: bash
+      env:
+        OPENAI_API_KEY: ${{ inputs.model_key }}
+        REVIEWER: ${{ inputs.reviewer }}
+      run: node "$GITHUB_ACTION_PATH/run-ai-review.js"

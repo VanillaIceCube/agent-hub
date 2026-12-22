@@ -61,8 +61,9 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 25
     outputs:
-      review: ${{ steps.codex.outputs.review }}
-      eligible: ${{ steps.codex.outputs.eligible }}
+      review: ${{ steps.investigate.outputs.review }}
+      eligible: ${{ steps.investigate.outputs.eligible }}
+      blockers: ${{ steps.investigate.outputs.blockers }}
     steps:
       - name: Check out the workflow implementation
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
@@ -70,9 +71,9 @@ jobs:
           repository: ${{ job.workflow_repository }}
           ref: ${{ job.workflow_sha }}
           persist-credentials: false
-      - name: Run independent Codex review
-        id: codex
-        uses: ./.github/actions/run-codex-review
+      - name: Run independent AI review
+        id: investigate
+        uses: ./.github/actions/run-ai-review
         with:
           reviewer: lint-eastwood
           model_key: ${{ secrets.LINT_EASTWOOD_OPENAI_API_KEY }}
@@ -106,6 +107,7 @@ jobs:
           reviewer: lint-eastwood
           review: ${{ needs.investigate.outputs.review }}
           eligible: ${{ needs.investigate.outputs.eligible }}
+          blockers: ${{ needs.investigate.outputs.blockers }}
           publish: ${{ inputs.publish }}
           app_id: ${{ vars.LINT_EASTWOOD_APP_ID }}
           private_key: ${{ inputs.publish && secrets.LINT_EASTWOOD_PRIVATE_KEY || '' }}
