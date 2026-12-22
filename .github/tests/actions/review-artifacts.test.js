@@ -21,12 +21,15 @@ test("artifact filters distinguish sensitive paths and key files from similarly 
   for (const name of [
     ".env", "app/.env.production", "app/.env-prod", ".env.local.md", ".ssh/config", "user/.npmrc",
     "aws/credentials", "credentials.json", "credentials-prod.json", "credentials/report.md",
+    "reports/Credentials/guide.md", "docs/.ENV.production.MD",
     ".ssh/README.md", "docs/credentials.md", "credentials.json.md", "gitleaks-guide.md",
     "certs/server.PEM", "client.key", "backup.pfx", "gitleaks.sarif", "prior-reviews.json",
   ]) {
     assert.equal(withholdEntry(name), true, name);
   }
-  for (const name of ["docs/.environment.md", "credentials-guide.md", "docs/client.key.md", "logs/result.json"]) {
+  for (const name of [
+    "docs/.environment.md", "credentials-guide.md", "docs/Credentials-Guide.MD", "docs/client.key.md", "logs/result.json",
+  ]) {
     assert.equal(withholdEntry(name), false, name);
   }
 });
