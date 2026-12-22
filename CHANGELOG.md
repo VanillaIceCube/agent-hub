@@ -2,6 +2,13 @@
 
 All notable changes to this project are documented in this file.
 
+## 2026-12-22
+
+### Changed
+
+- Keep Dependabot Policy running under both CI titles while the orchestrator is renamed.
+- Run lint and tests through the shared gates and keep the existing required check during migration. Clerk Kent now adds issues to JudeVerse independently of AI classification.
+
 ## 2026-12-21
 
 ### Added

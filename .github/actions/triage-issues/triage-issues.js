@@ -11,7 +11,7 @@ const { intake, routeOpenedIssue } = require("../../../agents/clerk-kent/triage/
 const { allowed, appSlug } = require("../../../agents/clerk-kent/triage/scripts/issue-access");
 
 function ensureLane(id, options) {
-  const { ensureIssueLane } = require(path.resolve("policy/.github/actions/judeverse-project/judeverse-project.js"));
+  const { ensureIssueLane } = require(path.resolve("policy/.github/scripts/judeverse-project.js"));
   try {
     return ensureIssueLane(id, options).lane;
   } catch {
