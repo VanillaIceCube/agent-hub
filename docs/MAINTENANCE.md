@@ -67,7 +67,7 @@ RoboCop accepts calls to reusable workflows on `main` in VanillaIceCube/infrastr
 
 All three reviewers can inspect major Dependabot releases and applicable auto-merge checks. If the Dependabot metadata step fails or a required auto-merge lookup fails, Obi-Wan stops and the others see the evidence gap. Only Obi-Wan must supply a sourced recommendation for major upgrades.
 
-**Budget.** Each PR investigation uses the pinned Codex Action with medium effort. The [Responses API settings](../agents/shared/triage/scripts/request.js) govern alert grouping independently.
+**Budget.** Each PR investigation uses the pinned Codex Action with medium effort. The [Responses API settings](../agents/shared/triage/scripts/request.js) govern alert grouping independently. The alert summary includes both model requests when RoboCop looks up repository evidence. A total is unknown if either request lacks the corresponding measurement. Pricing eligibility is checked per request.
 
 **Shared ticket handling.** Clerk Kent and RoboCop read back the planning values they write and confirm a new parent on the child. They check sister links on both issues across all pages before and after a write. Clerk Kent checks dependencies in both directions.
 

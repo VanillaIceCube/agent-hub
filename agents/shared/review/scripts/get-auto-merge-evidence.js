@@ -1,9 +1,8 @@
 "use strict";
 
-const { saveEvidence } = require("./save-evidence");
 const { apiHeaders, apiVersion, listPullFiles } = require("../../core/scripts/github");
 
-module.exports = async function getAutoMergeEvidence({ github, context, core }, env) {
+module.exports = async function getAutoMergeEvidence({ github, context, core }) {
   const files = await listPullFiles(github, context);
   const affectsAutoMerge = files.some(({ filename }) =>
     filename.startsWith(".github/actions/manage-dependabot-auto-merge/") ||
@@ -27,7 +26,6 @@ module.exports = async function getAutoMergeEvidence({ github, context, core }, 
   if (!evidence.rule_types.includes("required_status_checks") || !evidence.auto_merge_input_fields.includes("expectedHeadOid")) {
     throw new Error("Live GitHub API contracts do not satisfy protected auto-merge requirements.");
   }
-  saveEvidence(env, "auto-merge-api-evidence.json", evidence);
   core.info(JSON.stringify(evidence));
   return evidence;
 };

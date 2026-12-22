@@ -4,6 +4,11 @@ All notable changes to this project are documented in this file.
 
 ## 2026-12-21
 
+### Fixed
+
+- Missing CI step details no longer hide other jobs from reviewers. Invalid optional production observations produce a warning and leave the review running.
+- Alert grouping now includes the initial repository lookup request in token totals and estimated cost.
+
 ### Changed
 
 - Reviewers can pass their check with a non-blocking suggestion in the PR review summary. Dependabot auto-merge still requires three explicit approvals on the current revision.

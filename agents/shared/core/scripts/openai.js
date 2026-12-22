@@ -48,7 +48,7 @@ function messageTexts(output) {
 }
 
 // A triage event has no PR head. Offer a single bounded read of the caller's repository.
-async function respondWithEvidence(send, body, options, env) {
+async function respondWithEvidence(send, body, { onEvidenceRequest, ...options }, env) {
   if (!env.READ_TOKEN) return send(body, options);
   const tool = {
     type: "function", name: "read_repository_evidence", strict: true,
@@ -63,6 +63,7 @@ async function respondWithEvidence(send, body, options, env) {
   try { result = JSON.parse(raw); } catch { return raw; }
   const calls = result?.output?.filter(item => item.type === "function_call") || [];
   if (!calls.length) return raw;
+  onEvidenceRequest?.(result);
   const [call] = calls;
   if (calls.length !== 1 || call.name !== tool.name || !call.call_id) throw new Error("Unexpected evidence request.");
   const { topic } = JSON.parse(call.arguments);

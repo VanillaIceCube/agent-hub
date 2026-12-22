@@ -48,19 +48,16 @@ function payload(env, { instructions, input }) {
 
 const count = value => Number.isSafeInteger(value) && value >= 0 ? value : null;
 
-function metrics(response, elapsedMs, env) {
-  const settings = triageSettings(env);
+function requestUsage(response, model) {
   const usage = response?.usage;
   const input = count(usage?.input_tokens);
   const output = count(usage?.output_tokens);
   const cached = count(usage?.input_tokens_details?.cached_tokens);
   const reasoning = count(usage?.output_tokens_details?.reasoning_tokens);
-  const pricedModel = response?.model === settings.model && response.model === PRICING.model;
+  const pricedModel = response?.model === model && response.model === PRICING.model;
   const known = pricedModel && response.service_tier === PRICING.tier &&
     input !== null && output !== null && cached !== null && cached <= input && input <= 272000;
   return {
-    ...settings,
-    request_latency_ms: count(elapsedMs),
     input_tokens: input,
     cached_input_tokens: cached,
     output_tokens: output,
@@ -68,6 +65,22 @@ function metrics(response, elapsedMs, env) {
     estimated_known_token_cost_usd: known
       ? ((input - cached) * PRICING.input + cached * PRICING.cached_input + output * PRICING.output) / 1e6
       : null,
+  };
+}
+
+function metrics(responses, elapsedMs, env) {
+  const settings = triageSettings(env);
+  // Pricing limits apply per request. A partial measurement cannot establish a total.
+  const requests = responses.map(response => requestUsage(response, settings.model));
+  const totals = {};
+  for (const key of Object.keys(requests[0])) {
+    totals[key] = requests.some(request => request[key] === null)
+      ? null : requests.reduce((total, request) => total + request[key], 0);
+  }
+  return {
+    ...settings,
+    request_latency_ms: count(elapsedMs),
+    ...totals,
     total_billed_cost_usd: null,
     pricing: PRICING,
     note: "Standard short-context token estimate only. Cache writes, tools, regional and other fees are excluded. " +

@@ -2,7 +2,7 @@
 
 const { reviewerFor, revisions } = require("../../scripts/review-context");
 const { listPullFiles, pullRequestParams } = require("../../../agents/shared/core/scripts/github");
-const { changeBlocks } = require("../../../agents/shared/review/scripts/parse-diff");
+const { addedLines } = require("../../../agents/shared/review/scripts/parse-diff");
 const { validateVerdict } = require("../../../agents/shared/review/scripts/validate-verdict");
 
 const reviewStates = {
@@ -20,14 +20,7 @@ async function report(client, env) {
   const pr = await revisions(client);
   if (review.findings.length) {
     const files = await listPullFiles(github, context);
-    const added = new Map();
-    for (const file of files) {
-      const lines = new Set();
-      for (const block of changeBlocks(file.patch)) {
-        for (const line of block.added) lines.add(line.line);
-      }
-      added.set(file.filename, lines);
-    }
+    const added = new Map(files.map(file => [file.filename, addedLines(file.patch)]));
     for (const finding of review.findings) {
       if (!added.get(finding.path)?.has(finding.line)) throw new Error("Finding is outside the verified PR additions.");
     }

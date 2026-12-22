@@ -57,6 +57,8 @@ The [collector](../.github/actions/run-codex-review/review-evidence.js) limits e
 
 Leave `REVIEW_DIAGNOSTICS` unset unless an operator separately approves public-safe production observations. This optional Actions variable accepts a JSON array of up to 30 records. Bind each to the exact `service` (owner/repository), `head`, `environment` (`production`), `operation`, UTC `observedAt` and `expires`, `windowMinutes` (1–60) and allowlisted `values`. Records expire within an hour. Only aggregate container, ingress, storage, mail, OAuth, MCP and cost facts are accepted. Reviewers have no live infrastructure or production database credentials.
 
+Use the [field types](../.github/actions/run-codex-review/review-evidence.js) for each operation. For example, storage accepts an integer `pendingMigrations` and a boolean `schemaMatches`. A warning reports rejected observations without printing their contents. Malformed JSON or more than 30 records discards the entire list. Individual invalid or expired records leave the others available.
+
 ### Agent switches
 
 Set these repository variables in **Settings → Secrets and variables → Actions → Variables**. The shared workflows use the calling repository’s values. Set a switch to `true` to enable it. An unset or `false` switch has the effects below.

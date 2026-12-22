@@ -6,7 +6,7 @@ const { filtered, cleanEvidence, repositoryEvidence } = require("../../../agents
 const getSecurityEvidence = require("../../../agents/shared/review/scripts/get-security-evidence");
 const { owner, repositories } = require("../../../agents/shared/core/scripts/judeverse");
 const getAutoMergeEvidence = require("../../../agents/shared/review/scripts/get-auto-merge-evidence");
-const { writeUpstreamMajorUpgradeEvidence } = require("../../../agents/shared/review/scripts/get-major-upgrade-evidence");
+const { readUpstreamMajorUpgradeEvidence } = require("../../../agents/shared/review/scripts/get-major-upgrade-evidence");
 
 function failure(error) {
   if ([401, 403].includes(error.status)) return "denied";
@@ -24,31 +24,61 @@ async function optional(read) {
 }
 
 // Production and service data enter only through short-lived, operator-provided facts.
+const flag = value => typeof value === "boolean";
+const count = value => Number.isSafeInteger(value) && value >= 0;
+const measurement = value => Number.isFinite(value) && value >= 0;
 const facts = {
-  container: ["imageMatches", "restarts", "ready", "cpuPercent", "memoryPercent"],
-  ingress: ["redirectLayer", "upstreamStatus", "tlsValid", "dnsMatches", "cacheHit", "errors"],
-  storage: ["pendingMigrations", "backupAgeMinutes", "schemaMatches"],
-  mail: ["sent", "bounces"], oauth: ["discoveryPassed"], mcp: ["syntheticPassed"],
-  costs: ["runnerMinutes", "microUSD", "tokens"],
+  container: { imageMatches: flag, restarts: count, ready: flag, cpuPercent: measurement, memoryPercent: measurement },
+  ingress: {
+    redirectLayer: value => ["cloudflare", "nginx", "none"].includes(value),
+    upstreamStatus: value => Number.isInteger(value) && value >= 100 && value <= 599,
+    tlsValid: flag, dnsMatches: flag, cacheHit: flag, errors: count,
+  },
+  storage: { pendingMigrations: count, backupAgeMinutes: measurement, schemaMatches: flag },
+  mail: { sent: count, bounces: count },
+  oauth: { discoveryPassed: flag },
+  mcp: { syntheticPassed: flag },
+  costs: { runnerMinutes: measurement, microUSD: count, tokens: count },
 };
+
+function validFacts(operation, values) {
+  if (typeof operation !== "string" || !Object.hasOwn(facts, operation)) return false;
+  if (!values || typeof values !== "object" || Array.isArray(values)) return false;
+  const rules = facts[operation];
+  const keys = Object.keys(values);
+  return keys.length > 0 && keys.every(key => Object.hasOwn(rules, key) && rules[key](values[key]));
+}
 
 function diagnostics(value, pr, now = Date.now()) {
   if (!value) return [];
-  const records = JSON.parse(value);
-  if (!Array.isArray(records) || records.length > 30) throw new Error("Invalid diagnostic list");
-  return records.flatMap(({ service, environment, head, operation, observedAt, expires, windowMinutes, values }) => {
+  let records;
+  try {
+    records = JSON.parse(value);
+  } catch {
+    console.warn("Ignoring REVIEW_DIAGNOSTICS because it is not valid JSON.");
+    return [];
+  }
+  if (!Array.isArray(records) || records.length > 30) {
+    console.warn("Ignoring REVIEW_DIAGNOSTICS because it must be a list of up to 30 observations.");
+    return [];
+  }
+  const accepted = [];
+  for (const record of records) {
+    if (!record || typeof record !== "object") continue;
+    const { service, environment, head, operation, observedAt, expires, windowMinutes, values } = record;
+    if (service !== pr.name || head !== pr.head || environment !== "production") continue;
+    if (typeof observedAt !== "string" || typeof expires !== "string") continue;
     const at = Date.parse(observedAt);
     const until = Date.parse(expires);
-    if (service !== pr.name || head !== pr.head || environment !== "production" ||
-        !(at <= now && now < until && until - at <= 3600000) ||
-        !Number.isInteger(windowMinutes) || windowMinutes < 1 || windowMinutes > 60 ||
-        !Object.hasOwn(facts, operation) || !values || !Object.keys(values).length ||
-        !Object.entries(values).every(([key, v]) => facts[operation].includes(key) &&
-          (typeof v === "boolean" || (Number.isFinite(v) && v >= 0) ||
-           (key === "redirectLayer" && ["cloudflare", "nginx", "none"].includes(v))))) return [];
-    return [{ service, head, environment, operation, observedAt: new Date(at).toISOString(),
-      expires: new Date(until).toISOString(), windowMinutes, values }];
-  });
+    if (!(at <= now && now < until && until - at <= 3600000)) continue;
+    if (!Number.isInteger(windowMinutes) || windowMinutes < 1 || windowMinutes > 60) continue;
+    if (!validFacts(operation, values)) continue;
+    accepted.push({ service, head, environment, operation, observedAt: new Date(at).toISOString(),
+      expires: new Date(until).toISOString(), windowMinutes, values });
+  }
+  const rejected = records.length - accepted.length;
+  if (rejected) console.warn("Ignored invalid, stale or unrelated REVIEW_DIAGNOSTICS observations: " + rejected);
+  return accepted;
 }
 
 async function repositoryContext(github, target, pr, env) {
@@ -78,12 +108,14 @@ async function repositoryContext(github, target, pr, env) {
 }
 
 async function jobEvidence(github, target, run, read) {
-  const jobs = await github.paginate(github.rest.actions.listJobsForWorkflowRun,
-    { ...target, run_id: run.id, filter: "all", per_page: 100 });
+  const jobs = await optional(() => github.paginate(github.rest.actions.listJobsForWorkflowRun,
+    { ...target, run_id: run.id, filter: "all", per_page: 100 }));
+  if (!Array.isArray(jobs)) return jobs;
   const results = [];
   for (const job of jobs) {
-    if (job.run_id !== run.id || job.head_sha !== run.head_sha || !Number.isSafeInteger(job.id) ||
-        !Number.isSafeInteger(job.run_attempt) || job.run_attempt < 1 || job.run_attempt > run.run_attempt) continue;
+    if (typeof job?.name !== "string" || job.run_id !== run.id || job.head_sha !== run.head_sha) continue;
+    if (!Number.isSafeInteger(job.id) || !Number.isSafeInteger(job.run_attempt) ||
+        job.run_attempt < 1 || job.run_attempt > run.run_attempt) continue;
     const build = /^(?:Tests? \/|Lints? \/|Build |Automation tests)/i.test(job.name);
     const scan = /^(?:CodeQL|Malware|Vulnerability|Secret scan) \//i.test(job.name);
     if (!build && !scan) continue;
@@ -91,19 +123,21 @@ async function jobEvidence(github, target, run, read) {
       status: job.status, conclusion: job.conclusion, started: job.started_at, finished: job.completed_at };
     results.push(record);
     if (/^Secret scan /i.test(job.name)) continue;
-    record.steps = job.steps.map(step => ({ name: filtered(step.name), conclusion: step.conclusion }));
+    record.steps = Array.isArray(job.steps) && job.steps.every(step => typeof step?.name === "string")
+      ? job.steps.map(step => ({ name: filtered(step.name), conclusion: step.conclusion }))
+      : { status: "unavailable" };
     if (job.status !== "completed" || job.conclusion === "skipped") continue;
     const details = {};
     const check = await optional(async () => (await github.rest.checks.get({ ...target, check_run_id: job.id })).data);
-    if (check.id === job.id && check.head_sha === run.head_sha && check.app?.slug === "github-actions") {
-      details.summary = filtered(check.output?.summary || "").slice(0, 12000);
+    if (check?.id === job.id && check.head_sha === run.head_sha && check.app?.slug === "github-actions") {
+      details.summary = typeof check.output?.summary === "string" ? filtered(check.output.summary).slice(0, 12000) : "";
       if (check.output?.annotations_count) {
         details.annotations = await optional(async () => (await github.paginate(
           github.rest.checks.listAnnotations, { ...target, check_run_id: job.id, per_page: 100 }))
           .slice(0, 100).map(a => ({ path: filtered(a.path), line: a.start_line, message: filtered(a.message).slice(0, 2000) })));
       }
     } else {
-      details.summary = check.status || "unverified";
+      details.summary = check?.status || "unverified";
     }
     details.log = await optional(async () => {
       const bytes = await read("jobs/" + job.id + "/logs", 4 * 1024 * 1024);
@@ -116,8 +150,7 @@ async function jobEvidence(github, target, run, read) {
   return results;
 }
 
-async function collect(github, target, pr, env) {
-  fs.mkdirSync("evidence");
+async function runEvidence(github, target, pr, env) {
   let remaining = 64 * 1024 * 1024;
   let requests = 80;
   const read = async (path, limit) => {
@@ -126,40 +159,48 @@ async function collect(github, target, pr, env) {
     remaining -= bytes.length;
     return bytes;
   };
-  const runs = await optional(async () => {
-    const list = await github.paginate(github.rest.actions.listWorkflowRunsForRepo,
-      { ...target, head_sha: pr.head, per_page: 100 });
-    const result = [];
-    // Give the active CI run the first use of the download budget.
-    list.sort((a, b) => Number(b.id === Number(env.GITHUB_RUN_ID)) - Number(a.id === Number(env.GITHUB_RUN_ID)));
-    for (const run of list) {
-      if (run.head_sha !== pr.head || run.head_repository?.id !== pr.id || run.repository?.id !== pr.id ||
-          run.head_repository.full_name !== pr.name || !Number.isSafeInteger(run.id) ||
-          !Number.isSafeInteger(run.run_attempt) || run.run_attempt < 1) continue;
-      const record = { run: run.id, workflow: run.path, event: run.event, latestAttempt: run.run_attempt,
-        status: run.status, conclusion: run.conclusion };
-      result.push(record);
-      const ci = run.path === ".github/workflows/ci-orchestrator.yml" && run.event === "pull_request";
-      const release = run.path === ".github/workflows/cd-deploy.yml";
-      record.artifacts = await optional(async () => {
-        const artifacts = await github.paginate(github.rest.actions.listWorkflowRunArtifacts,
-          { ...target, run_id: run.id, per_page: 100 });
-        const files = [];
-        for (const item of artifacts) {
-          // GitHub identifies the run on an artifact, but does not identify its attempt on retries.
-          const attempt = run.run_attempt === 1 ? 1 : null;
-          const content = (ci && run.id === Number(env.GITHUB_RUN_ID)) || release
-            ? await optional(() => inspectArtifact(item, run, read)) : { status: "inventory only" };
-          files.push({ id: item.id, name: filtered(item.name), size: item.size_in_bytes, digest: item.digest,
-            created: item.created_at, expired: item.expired, attempt, ...content });
-        }
-        return files;
-      });
-      if (ci && run.id === Number(env.GITHUB_RUN_ID)) record.jobs = await optional(() => jobEvidence(github, target, run, read));
-    }
-    return result;
-  });
-  return { runs, repository: await repositoryContext(github, target, pr, env), diagnostics: diagnostics(env.DIAGNOSTICS, pr) };
+  const list = await optional(() => github.paginate(github.rest.actions.listWorkflowRunsForRepo,
+    { ...target, head_sha: pr.head, per_page: 100 }));
+  if (!Array.isArray(list)) return list;
+  const runs = [];
+  const currentRun = Number(env.GITHUB_RUN_ID);
+  // Give the active CI run the first use of the download budget.
+  list.sort((a, b) => Number(b?.id === currentRun) - Number(a?.id === currentRun));
+  for (const run of list) {
+    if (run?.head_sha !== pr.head || run.head_repository?.id !== pr.id || run.repository?.id !== pr.id ||
+        run.head_repository.full_name !== pr.name || !Number.isSafeInteger(run.id) ||
+        !Number.isSafeInteger(run.run_attempt) || run.run_attempt < 1) continue;
+    const record = { run: run.id, workflow: run.path, event: run.event, latestAttempt: run.run_attempt,
+      status: run.status, conclusion: run.conclusion };
+    runs.push(record);
+    const ci = run.path === ".github/workflows/ci-orchestrator.yml" && run.event === "pull_request";
+    const release = run.path === ".github/workflows/cd-deploy.yml";
+    record.artifacts = await optional(async () => {
+      const artifacts = await github.paginate(github.rest.actions.listWorkflowRunArtifacts,
+        { ...target, run_id: run.id, per_page: 100 });
+      const files = [];
+      for (const item of artifacts) {
+        // GitHub identifies the run on an artifact, but does not identify its attempt on retries.
+        const attempt = run.run_attempt === 1 ? 1 : null;
+        const content = (ci && run.id === currentRun) || release
+          ? await optional(() => inspectArtifact(item, run, read)) : { status: "inventory only" };
+        files.push({ id: item.id, name: filtered(item.name), size: item.size_in_bytes, digest: item.digest,
+          created: item.created_at, expired: item.expired, attempt, ...content });
+      }
+      return files;
+    });
+    if (ci && run.id === currentRun) record.jobs = await jobEvidence(github, target, run, read);
+  }
+  return runs;
+}
+
+async function collect(github, target, pr, env) {
+  fs.mkdirSync("evidence");
+  return {
+    runs: await runEvidence(github, target, pr, env),
+    repository: await repositoryContext(github, target, pr, env),
+    diagnostics: diagnostics(env.DIAGNOSTICS, pr),
+  };
 }
 
 async function dependencyEvidence(client, env) {
@@ -167,12 +208,10 @@ async function dependencyEvidence(client, env) {
   if (env.METADATA_STATUS === "failure") {
     evidence.majorUpgrade = { status: "unavailable" };
   } else if (env.UPGRADE) {
-    evidence.majorUpgrade = await optional(() => writeUpstreamMajorUpgradeEvidence(client, {
-      RUNNER_TEMP: env.RUNNER_TEMP, UPDATED_DEPENDENCIES_JSON: env.UPGRADE,
-    }));
+    evidence.majorUpgrade = await optional(() => readUpstreamMajorUpgradeEvidence(client, env.UPGRADE));
   }
   if (client.context.repo.repo !== "infrastructure") {
-    evidence.autoMerge = await optional(() => getAutoMergeEvidence(client, env));
+    evidence.autoMerge = await optional(() => getAutoMergeEvidence(client));
   }
   return evidence;
 }

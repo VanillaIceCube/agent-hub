@@ -1,6 +1,5 @@
 "use strict";
 
-const { saveEvidence } = require("./save-evidence");
 
 const DEFAULT_RELEASE_NOTE_LIMIT = 12000;
 
@@ -186,7 +185,7 @@ async function getMajorUpgradeEvidence({
   return evidence;
 }
 
-async function writeUpstreamMajorUpgradeEvidence({ github, context, fetchResponse = fetch }, env) {
+async function readUpstreamMajorUpgradeEvidence({ github, context, fetchResponse = fetch }, updatedDependenciesJson) {
   const fetchJson = async (url) => {
     const response = await fetchResponse(url, {
       headers: {
@@ -199,22 +198,19 @@ async function writeUpstreamMajorUpgradeEvidence({ github, context, fetchRespons
     }
     return response.json();
   };
-  const evidence = await getMajorUpgradeEvidence({
-    updatedDependenciesJson: env.UPDATED_DEPENDENCIES_JSON,
+  return getMajorUpgradeEvidence({
+    updatedDependenciesJson,
     fetchJson,
     getReleaseByTag: async (request) => {
       const { data } = await github.rest.repos.getReleaseByTag(request);
       return data;
     },
   });
-
-  saveEvidence(env, "upstream-major-upgrade-evidence.json", evidence);
-  return evidence;
 }
 
 module.exports = {
   getMajorUpgradeEvidence,
-  writeUpstreamMajorUpgradeEvidence,
+  readUpstreamMajorUpgradeEvidence,
   githubRepository,
   packageRepositoryUrl,
 };

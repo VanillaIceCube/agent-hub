@@ -41,16 +41,19 @@ async function run(env, send = requestResponse) {
   const prompt = await readAlertContext(env);
   const body = payload(env, prompt);
   const start = Date.now();
+  const responses = [];
   let result;
   try {
     result = decodeResponse(await respondWithEvidence(send, body, {
       apiKey: env.OPENAI_API_KEY, projectId: env.OPENAI_PROJECT_ID,
+      onEvidenceRequest: response => responses.push(response),
     }, env));
   } catch {
     result = { content: "OpenAI request failed before a response was received." };
   }
   const { response, content } = result;
-  const usage = metrics(response, Date.now() - start, env);
+  responses.push(response);
+  const usage = metrics(responses, Date.now() - start, env);
   console.log(`OpenAI usage evidence: ${JSON.stringify(usage)}`);
   if (env.GITHUB_STEP_SUMMARY) fs.appendFileSync(env.GITHUB_STEP_SUMMARY,
     `\n### OpenAI usage evidence\n\n\`\`\`json\n${JSON.stringify(usage, null, 2)}\n\`\`\`\n`);

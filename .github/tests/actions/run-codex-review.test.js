@@ -116,7 +116,6 @@ for (const role of ["obi-wan", "lint-eastwood", "robo-cop"]) {
     const { majorUpgrade, autoMerge, security } = JSON.parse(fs.readFileSync("evidence.json", "utf8"));
     assert.deepEqual(autoMerge.rule_types, ["required_status_checks"]);
     assert.equal(security.file, "evidence/security.json");
-    assert.deepEqual(majorUpgrade, JSON.parse(fs.readFileSync("upstream-major-upgrade-evidence.json", "utf8")));
     assert.deepEqual(majorUpgrade.dependencies.map(({ previous_version, new_version }) => [previous_version, new_version]),
       [["1.0.0", "1.1.0"], ["6", "7"]]);
     assert.deepEqual(requests, ["7", "v7", "7.0.0", "v7.0.0"].map(tag => ["example", "later", tag]));

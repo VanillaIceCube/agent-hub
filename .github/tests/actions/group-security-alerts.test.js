@@ -31,7 +31,7 @@ test('triage telemetry uses the settings sent to the provider', () => {
   ]) {
     const inputs = { ...overrides, ENABLE_WEB_SEARCH: 'false' };
     const body = payload(inputs, prompt);
-    const usage = metrics({}, 10, inputs);
+    const usage = metrics([{}], 10, inputs);
     assert.equal(body.model, 'gpt-6-luna');
     assert.equal(body.reasoning.effort, effort);
     assert.equal(body.max_output_tokens, budget);
@@ -104,6 +104,23 @@ test('Alert grouping validates requests and handles unavailable output without a
   assert.equal(body.tool_choice, 'required');
   assert.doesNotMatch(JSON.stringify(body), /synthetic-key/);
   assert.match(success.output, /fixture response/);
+  t.mock.method(global, "fetch", async () => Response.json([]));
+  const withLookup = await invoke({ GITHUB_REPOSITORY: "VanillaIceCube/notoli", READ_TOKEN: "mock" }, async body => {
+    const first = typeof body.input === "string";
+    return JSON.stringify({
+      model: "gpt-6-luna", service_tier: "default",
+      usage: { input_tokens: first ? 1000 : 2000, output_tokens: 50,
+        input_tokens_details: { cached_tokens: 100 }, output_tokens_details: { reasoning_tokens: 10 } },
+      output: first ? [{ type: "function_call", name: "read_repository_evidence", call_id: "1", arguments: '{"topic":"rules"}' }]
+        : [{ type: "message", content: [{ type: "output_text", text: "grouped alerts" }] }],
+    });
+  });
+  assert.match(withLookup.output, /grouped alerts/);
+  assert.match(withLookup.summary, /"input_tokens": 3000/);
+  assert.match(withLookup.summary, /"output_tokens": 100/);
+  assert.match(withLookup.summary, /"cached_input_tokens": 200/);
+  assert.match(withLookup.summary, /"reasoning_tokens": 20/);
+  assert.match(withLookup.summary, /"estimated_known_token_cost_usd": 0.000332/);
   let contacted = false;
   const missing = await invoke({ OPENAI_API_KEY: '' }, () => { contacted = true; });
   assert.equal(contacted, false);
