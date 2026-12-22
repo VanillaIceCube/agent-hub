@@ -7,7 +7,7 @@ const path = require("node:path");
 const test = require("node:test");
 const { temporaryDirectory } = require("../../../agents/shared/tests/fixtures/temporary-directory");
 const { filtered } = require("../../../agents/shared/core/scripts/repository-evidence");
-const { entries, download, inspectArtifact } = require("../../actions/run-codex-review/review-artifacts");
+const { entries, download, inspectArtifact, withholdEntry } = require("../../actions/run-codex-review/review-artifacts");
 
 const bytes = fs.readFileSync(path.join(__dirname, "../fixtures/review-diagnostics.zip"));
 const run = { id: 36, repository: { id: 120 }, head_sha: "a".repeat(40) };
@@ -16,6 +16,20 @@ const item = {
   digest: "sha256:" + createHash("sha256").update(bytes).digest("hex"),
   workflow_run: { id: 36, repository_id: 120, head_repository_id: 120, head_sha: run.head_sha },
 };
+
+test("artifact filters distinguish sensitive paths and key files from similarly named documentation", () => {
+  for (const name of [
+    ".env", "app/.env.production", "app/.env-prod", ".env.local.md", ".ssh/config", "user/.npmrc",
+    "aws/credentials", "credentials.json", "credentials-prod.json", "credentials/report.md",
+    ".ssh/README.md", "docs/credentials.md", "credentials.json.md", "gitleaks-guide.md",
+    "certs/server.PEM", "client.key", "backup.pfx", "gitleaks.sarif", "prior-reviews.json",
+  ]) {
+    assert.equal(withholdEntry(name), true, name);
+  }
+  for (const name of ["docs/.environment.md", "credentials-guide.md", "docs/client.key.md", "logs/result.json"]) {
+    assert.equal(withholdEntry(name), false, name);
+  }
+});
 
 test("verified archives expose inert, redacted nested evidence without extracting member paths", async t => {
   const cwd = process.cwd();

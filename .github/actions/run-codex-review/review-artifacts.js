@@ -8,6 +8,21 @@ const { fromBufferPromise } = require("yauzl");
 const archiveLimit = 16 * 1024 * 1024;
 const entryLimit = 2 * 1024 * 1024;
 const secretScan = /(?:gitleaks|secret[-_. ]?scan)/i;
+const sensitiveName = /^(?:\.env|\.ssh|\.npmrc|credentials)/i;
+
+function withholdEntry(name) {
+  if (secretScan.test(name) || discussion.test(name)) return true;
+  if (/\.(?:pem|key|pfx)$/i.test(name)) return true;
+
+  const parts = name.split("/");
+  const file = parts.pop();
+  if (parts.some(part => sensitiveName.test(part))) return true;
+  if (!sensitiveName.test(file)) return false;
+
+  // A guide can share a prefix with a secret. Keep dot variants such as .env.local.md private.
+  const suffix = file.replace(sensitiveName, "");
+  return suffix.startsWith(".") || !file.toLowerCase().endsWith(".md");
+}
 
 async function bounded(stream, limit) {
   const chunks = [];
@@ -54,8 +69,7 @@ async function entries(bytes, nested = false) {
       seen.add(name);
       const item = { name: filtered(name), size: entry.uncompressedSize };
       result.push(item);
-      if (secretScan.test(name) || discussion.test(name) ||
-          /(?:^|\/)(?:\.env|\.ssh|\.npmrc|credentials)|\.(?:pem|key|pfx)$/i.test(name)) {
+      if (withholdEntry(name)) {
         item.status = "withheld";
       } else if (entry.uncompressedSize > Math.min(remaining, entryLimit)) {
         item.status = "size limit";
@@ -96,4 +110,4 @@ async function inspectArtifact(item, run, read) {
   return { status: "verified", file };
 }
 
-module.exports = { download, inspectArtifact, entries };
+module.exports = { download, inspectArtifact, entries, withholdEntry };

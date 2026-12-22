@@ -4,6 +4,10 @@ All notable changes to this project are documented in this file.
 
 ## 2026-12-22
 
+### Fixed
+
+- Reviewers can read artifact guides such as `credentials-guide.md` without exposing key files or files inside credential directories.
+
 ### Changed
 
 - Dependabot Policy now listens for the renamed CI orchestrator. The previous CI title is retired.
