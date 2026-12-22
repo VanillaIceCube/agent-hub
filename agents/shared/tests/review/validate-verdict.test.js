@@ -10,7 +10,7 @@ const approval = { ...result, verdict: "APPROVE", findings: [] };
 
 test("rejects malformed, oversized and contradictory verdicts", () => {
   for (const raw of ["", "{", "a".repeat(48001), "null", ...[
-    { verdict: "APPROVE" }, { verdict: "ACCEPT" }, { findings: [] }, { summary: " " },
+    { verdict: "APPROVE" }, { verdict: "COMMENT" }, { verdict: "ACCEPT" }, { findings: [] }, { summary: " " },
     { findings: [{ ...finding, line: 0 }] }, { findings: [{ ...finding, body: "" }] },
     { extra: true }, { major_upgrade_brief: {} },
   ].map(change => JSON.stringify({ ...result, ...change }))]) {
@@ -18,10 +18,18 @@ test("rejects malformed, oversized and contradictory verdicts", () => {
   }
 });
 
+test("only eligible reviews can pass with an approval or a summary comment", () => {
+  for (const verdict of ["APPROVE", "COMMENT"]) {
+    const review = { ...approval, verdict };
+    const raw = JSON.stringify(review);
+    const checked = validateVerdict(raw, { eligible: true });
+    assert.deepEqual(checked.review, review);
+    assert.equal(checked.failure, undefined);
+    assert.match(validateVerdict(raw, { eligible: false }).failure, /upstream/);
+  }
+});
+
 test("keeps blocked verdicts available for the summary without allowing publication", () => {
-  const raw = JSON.stringify(approval);
-  assert.deepEqual(validateVerdict(raw, { eligible: true }).review, approval);
-  assert.match(validateVerdict(raw, { eligible: false }).failure, /upstream/);
   const incomplete = JSON.stringify({ ...approval, verdict: "INCOMPLETE" });
   assert.match(validateVerdict(incomplete, { eligible: true }).failure, /evidence/);
   assert.deepEqual(validateVerdict(JSON.stringify(result), { eligible: false }).review, result);

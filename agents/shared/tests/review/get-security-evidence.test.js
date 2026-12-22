@@ -32,7 +32,7 @@ test("The shared collector marks malware out of scope only after a successful ze
     rest: { checks: {}, pulls: {}, codeScanning: {} },
   };
   const context = {
-    repo: { owner: "fixture", repo: "agent-hub" },
+    repo: { owner: "fixture", repo: "infrastructure" },
     payload: { repository: { default_branch: "main" }, pull_request: { number: 1, head: { sha: "fixture" } } },
   };
   const header = "# Malware Review\n\nAdded/changed public registry package versions reviewed: ";

@@ -5,6 +5,12 @@ const { listPullFiles, pullRequestParams } = require("../../../agents/shared/cor
 const { changeBlocks } = require("../../../agents/shared/review/scripts/parse-diff");
 const { validateVerdict } = require("../../../agents/shared/review/scripts/validate-verdict");
 
+const reviewStates = {
+  APPROVE: "APPROVED",
+  COMMENT: "COMMENTED",
+  REQUEST_CHANGES: "CHANGES_REQUESTED",
+};
+
 async function report(client, env) {
   const { github, context, core } = client;
   const { name, assess } = reviewerFor(env.REVIEWER);
@@ -45,8 +51,7 @@ async function report(client, env) {
     await revisions(client);
     const { data } = await github.rest.pulls.createReview({ ...target, commit_id: pr.head,
       event: review.verdict, body, comments });
-    const state = review.verdict === "APPROVE" ? "APPROVED" : "CHANGES_REQUESTED";
-    if (data.commit_id !== pr.head || data.user?.login !== login || data.state !== state) {
+    if (data.commit_id !== pr.head || data.user?.login !== login || data.state !== reviewStates[review.verdict]) {
       throw new Error("GitHub did not confirm the expected review.");
     }
   }

@@ -1,6 +1,7 @@
 "use strict";
 
 const schema = require("../config/review.schema.json");
+const passingVerdicts = new Set(["APPROVE", "COMMENT"]);
 
 function parseReview(raw) {
   if (!raw || Buffer.byteLength(raw) > 48000) throw new Error("Missing or oversized review.");
@@ -16,7 +17,7 @@ function parseReview(raw) {
       throw new Error("Invalid review finding.");
     }
   }
-  if ((review.verdict === "APPROVE" && review.findings.length) ||
+  if ((passingVerdicts.has(review.verdict) && review.findings.length) ||
       (review.verdict === "REQUEST_CHANGES" && !review.findings.length)) {
     throw new Error("Review findings contradict the verdict.");
   }
@@ -39,8 +40,8 @@ function validateVerdict(raw, { eligible, major, assess }) {
     return { review, failure: "Essential review evidence was unavailable." };
   }
   if (brief.unavailable) return { review, failure: brief.unavailable };
-  if (review.verdict === "APPROVE" && !eligible) {
-    return { review, failure: "The upstream checks do not permit approval." };
+  if (passingVerdicts.has(review.verdict) && !eligible) {
+    return { review, failure: "The upstream checks do not permit a passing review." };
   }
   return { review, details: brief.details };
 }

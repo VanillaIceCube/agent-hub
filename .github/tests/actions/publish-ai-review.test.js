@@ -11,6 +11,7 @@ const report = require("../../actions/publish-ai-review/publish-ai-review");
 const finding = { path: "src/app.js", line: 42, body: "An empty list throws." };
 const result = { verdict: "REQUEST_CHANGES", summary: "Check empty lists.", findings: [finding], major_upgrade_brief: null };
 const approval = { ...result, verdict: "APPROVE", findings: [] };
+const comment = { ...approval, verdict: "COMMENT", summary: "Consider adding an empty-list example to the guide." };
 const env = { REVIEWER: "obi-wan", ELIGIBLE: "true", REVIEW: JSON.stringify(result), PUBLISH: "true", APP_SLUG: "reviewer" };
 
 test("only live reviews create App tokens, and data never enters the script source", () => {
@@ -23,31 +24,48 @@ test("only live reviews create App tokens, and data never enters the script sour
 });
 
 test("dry runs report findings without writing and still block on changes", async () => {
-  for (const review of [result, approval, { ...approval, verdict: "INCOMPLETE", summary: "\n# injected\n<img>" }]) {
+  for (const review of [result, approval, comment, { ...approval, verdict: "INCOMPLETE", summary: "\n# injected\n<img>" }]) {
     const run = client();
     await report(run, { ...env, REVIEW: JSON.stringify(review), PUBLISH: "false" });
     assert.ok(run.core.rendered.includes(pr.head.sha));
     assert.doesNotMatch(run.core.rendered, /^# injected|^<img>/m);
-    assert.equal(!!run.core.failure, review.verdict !== "APPROVE");
+    assert.equal(!!run.core.failure, review === result || review.verdict === "INCOMPLETE");
   }
 });
 
 test("publishes a native review against the expected commit and verifies the App response", async () => {
-  for (const review of [result, approval]) {
+  for (const [review, state] of [[result, "CHANGES_REQUESTED"], [approval, "APPROVED"], [comment, "COMMENTED"]]) {
     const run = client();
     let writes = 0;
     run.github.rest.pulls.createReview = async request => {
       writes++;
       assert.equal(request.commit_id, pr.head.sha);
       assert.equal(request.event, review.verdict);
+      assert.ok(request.body.includes(review.summary));
       assert.equal(request.pull_number, 638);
       assert.deepEqual(request.comments, review.findings.map(item => ({ ...item, side: "RIGHT" })));
-      return { data: { user: { login: "reviewer[bot]" }, commit_id: request.commit_id,
-        state: review === approval ? "APPROVED" : "CHANGES_REQUESTED" } };
+      return { data: { user: { login: "reviewer[bot]" }, commit_id: request.commit_id, state } };
     };
     await report(run, { ...env, REVIEW: JSON.stringify(review) });
     assert.equal(writes, 1);
-    assert.equal(!!run.core.failure, review !== approval);
+    assert.equal(!!run.core.failure, review === result);
+  }
+});
+
+test("a comment must be confirmed as a comment on the reviewed head", async () => {
+  const run = client();
+  run.github.rest.pulls.createReview = async () => ({
+    data: { user: { login: "reviewer[bot]" }, commit_id: pr.head.sha, state: "APPROVED" },
+  });
+  await assert.rejects(report(run, { ...env, REVIEW: JSON.stringify(comment) }), /did not confirm/);
+});
+
+test("comments cannot bypass missing evidence or a required major upgrade brief", async () => {
+  for (const patch of [{ MAJOR: "true" }, { ELIGIBLE: "" }, { REVIEWER: "robo-cop", ELIGIBLE: "false" },
+    { REVIEWER: "lint-eastwood", ELIGIBLE: "false" }]) {
+    const run = client();
+    await report(run, { ...env, REVIEW: JSON.stringify(comment), ...patch });
+    assert.ok(run.core.failure);
   }
 });
 

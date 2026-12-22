@@ -67,6 +67,7 @@ for (const [role, name, gates, eligible] of [
     const task = fs.readFileSync(path.join(root, "review/prompts/prompt.md"), "utf8").trim();
     assert.ok(prompt.startsWith(identity.replace("{repository}", repo.full_name)));
     assert.ok(prompt.includes(task));
+    assert.match(prompt, /COMMENT for a complete, eligible review/);
     assert.equal(prompt.includes("majorUpgrade in evidence.json"), role === "obi-wan");
     if (role !== "obi-wan") assert.doesNotMatch(prompt, /Obi-Wan/);
     assert.doesNotMatch(prompt, /"alert_refs"/);

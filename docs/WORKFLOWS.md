@@ -27,7 +27,16 @@ Each workflow runs one independent Codex session on a fresh runner. The [shared 
 | Artifacts | Browse the inventory across matching runs. The current CI run and recognized release workflows can supply digest-verified archives. Read `evidence/artifact-*.json` for filtered text, reports, manifests and nested Playwright trace text. Screenshots, videos and other unsupported binaries appear in the inventory only. Retry artifacts without an attempt ID are historical context. Never infer a passing check from missing evidence. |
 | Public research | Use [domain-limited web search and Context7](../agents/shared/review/config/review.toml) with public technology names and versions. Keep source, log text and credentials out of queries. |
 
-A fresh job [validates the review](../.github/actions/publish-ai-review/action.yml) against the event’s base and head, verifies each finding points to an added line and checks approval eligibility. Dry runs write the proposed review to the Actions summary. With publication enabled, the reviewer’s GitHub App posts a native review on that head. Requested changes, missing evidence required for approval, stale revisions and invalid results fail the reviewer check. Required CI independently evaluates all gates.
+A fresh job [validates the review](../.github/actions/publish-ai-review/action.yml) against the event’s base and head, checks eligibility and verifies that each finding points to an added line. A preview shows the proposed review in the Actions summary. The same checks apply with publication enabled.
+
+| Verdict | Reviewer check | GitHub review when publishing is enabled |
+| --- | --- | --- |
+| `APPROVE` | Pass | Approves the reviewed revision. |
+| `COMMENT` | Pass | Posts optional suggestions in the review summary without opening inline threads. |
+| `REQUEST_CHANGES` | Fail | Requests changes with blocking findings on added lines. |
+| `INCOMPLETE` | Fail | Reports missing evidence in Actions without publishing a review. |
+
+Both passing verdicts require a complete review and the same supporting evidence. Stale revisions and invalid results fail the check. A comment leaves existing review threads and change requests untouched. Required CI still evaluates every gate. Dependabot auto-merge requires explicit approvals from all three reviewers on the current head.
 
 <a id="on-pull-requests"></a>
 

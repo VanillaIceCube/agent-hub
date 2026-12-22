@@ -6,6 +6,8 @@ All notable changes to this project are documented in this file.
 
 ### Changed
 
+- Reviewers can pass their check with a non-blocking suggestion in the PR review summary. Dependabot auto-merge still requires three explicit approvals on the current revision.
+- RoboCop now requires a successful malware scan on Infrastructure PRs, matching the other five repositories.
 - Agent Hub now runs workflow lint and the full Node.js suite as independent Infrastructure gates. Reviewers receive both results even when one gate fails.
 - All three PR reviewers now wait for the same checks and can inspect the same filtered reports, alerts, major releases and auto-merge evidence. Issue and alert triage can request [repository evidence](docs/WORKFLOWS.md#shared-reads-and-separate-decisions) with the same read permissions. Publication stays separate.
 - Find alert grouping in [group-security-alerts](.github/actions/group-security-alerts/), evidence readers in [run-codex-review](.github/actions/run-codex-review/) and [verdict validation](agents/shared/review/scripts/validate-verdict.js) in shared review code.

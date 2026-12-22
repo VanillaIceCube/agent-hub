@@ -9,14 +9,13 @@ const path = require("node:path");
 
 test("RoboCop requires CodeQL coverage and successful applicable gates", () => {
   const gates = { dependency_vulnerability: "success", dependency_malware: "success", secret_scan: "success" };
-  const result = (upstream_gates, approval_eligible, repo = "app") => prepare({
-    client: { context: { repo: { repo } } },
+  const result = (upstream_gates, approval_eligible) => prepare({
     evidence: { security: { upstream_gates, codeql_interpretation: { approval_eligible } } },
   });
   assert.equal(result(gates, true), true);
   assert.equal(result(gates, false), false);
   for (const gate of Object.keys(gates)) assert.equal(result({ ...gates, [gate]: "failure" }, true), false);
-  assert.equal(result({ ...gates, dependency_malware: undefined }, true, "infrastructure"), true);
+  assert.equal(result({ ...gates, dependency_malware: undefined }, true), false);
 });
 
 test("RoboCop bounds CodeQL evidence and explains when it blocks approval", () => {
