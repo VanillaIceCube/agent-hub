@@ -3,7 +3,7 @@
 const fs = require("node:fs");
 const path = require("node:path");
 const { randomUUID } = require("node:crypto");
-const { requestResponse } = require("../../../agents/shared/core/scripts/openai");
+const { requestResponse, respondWithEvidence } = require("../../../agents/shared/core/scripts/openai");
 const { readPrompts } = require("../../../agents/shared/core/scripts/prompts");
 const { payload, decodeResponse, metrics } = require("../../../agents/shared/triage/scripts/request");
 
@@ -43,7 +43,9 @@ async function run(env, send = requestResponse) {
   const start = Date.now();
   let result;
   try {
-    result = decodeResponse(await send(body, { apiKey: env.OPENAI_API_KEY, projectId: env.OPENAI_PROJECT_ID }));
+    result = decodeResponse(await respondWithEvidence(send, body, {
+      apiKey: env.OPENAI_API_KEY, projectId: env.OPENAI_PROJECT_ID,
+    }, env));
   } catch {
     result = { content: "OpenAI request failed before a response was received." };
   }

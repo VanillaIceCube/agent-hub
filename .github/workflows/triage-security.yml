@@ -32,7 +32,15 @@ jobs:
       github.ref == format('refs/heads/{0}', github.event.repository.default_branch) &&
       (github.event_name == 'schedule' || github.event_name == 'workflow_dispatch')
     permissions:
+      actions: read
+      checks: read
       contents: read
+      deployments: read
+      issues: read
+      pull-requests: read
+      security-events: read
+      statuses: read
+      vulnerability-alerts: read
     runs-on: ubuntu-latest
     timeout-minutes: 15
     steps:

@@ -63,16 +63,11 @@ function assess(parsed, { requireMajorUpgradeBrief }) {
   return { details };
 }
 
-async function prepare({ client, env, evidence, readEvidence }) {
-  if (env.UPGRADE) {
-    const { writeUpstreamMajorUpgradeEvidence } = require("./get-major-upgrade-evidence");
-    await writeUpstreamMajorUpgradeEvidence(client, { RUNNER_TEMP: env.RUNNER_TEMP, UPDATED_DEPENDENCIES_JSON: env.UPGRADE });
-    evidence.majorUpgrade = readEvidence("upstream-major-upgrade-evidence.json");
-  }
-  if (client.context.repo.repo !== "infrastructure") {
-    evidence.autoMerge = await require("./get-auto-merge-evidence")(client, env);
+function prepare({ evidence }) {
+  if (evidence.majorUpgrade?.status || evidence.autoMerge?.status) {
+    throw new Error("Required dependency or auto-merge evidence is unavailable.");
   }
   return true;
 }
 
-module.exports = { name, gateway: true, prepare, assess };
+module.exports = { name, prepare, assess };

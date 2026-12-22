@@ -15,7 +15,7 @@ The board job runs even when AI triage is off. RoboCop tickets still reach the b
 
 ## Codex reviews
 
-Each repository’s CI orchestrator calls [code review](../.github/workflows/review-code.yml), [build review](../.github/workflows/review-build.yml) and [security review](../.github/workflows/review-security.yml) directly. It controls the timing. App code reviews wait for dependency scans. Build reviews follow lint and tests. Security reviews follow the applicable scanners. The diagram below shows Agent Hub’s own dependencies.
+Each repository’s CI orchestrator calls [code review](../.github/workflows/review-code.yml), [build review](../.github/workflows/review-build.yml) and [security review](../.github/workflows/review-security.yml) directly. The three reviewers start in parallel after the applicable checks finish, so each gets the same results and reports. The diagram below shows Agent Hub’s own dependencies.
 
 Each workflow runs one independent Codex session on a fresh runner. The [shared action](../.github/actions/run-codex-review/action.yml) selects the role’s instructions and prepares read-only tools and an evidence index. CI runs the tests. Reviewers inspect the resulting evidence without executing PR code, reading PR conversations, sharing verdicts or making edits. An investigation has a 25-minute job limit. Each session can incur a separate charge. [Configuration](SETUP.md#codex-reviews)
 
@@ -23,13 +23,24 @@ Each workflow runs one independent Codex session on a fresh runner. The [shared 
 | --- | --- |
 | Git | The bare repository under `subject/` has `pr-base` and `pr-head`. Each other repository has a separate `main` snapshot under `siblings/`. Their revisions appear in `evidence.json`. |
 | GitHub | Read the evidence index for the target PR, linked closing issues and fields, rules, protection, Actions permissions, recent releases and deployments. Missing permission is recorded separately from missing data. |
-| Checks | The index lists runs on the same head and jobs from the current CI run across attempts. Look in `evidence/job-*.json` for check summaries, annotations and log tails. Review jobs are excluded. Only RoboCop gets scanner details, and secret scanning exposes status only. |
+| Checks | The index lists runs on the same head and jobs from the current CI run across attempts. Look in `evidence/job-*.json` for check summaries, annotations and log tails. Review jobs are excluded. All reviewers see filtered CodeQL results, vulnerability and malware reports, and open CodeQL and Dependabot alerts. Gitleaks reports include only rule IDs and locations, with up to 100 entries. Raw secret logs and artifacts are excluded. |
 | Artifacts | Browse the inventory across matching runs. The current CI run and recognized release workflows can supply digest-verified archives. Read `evidence/artifact-*.json` for filtered text, reports, manifests and nested Playwright trace text. Screenshots, videos and other unsupported binaries appear in the inventory only. Retry artifacts without an attempt ID are historical context. Never infer a passing check from missing evidence. |
 | Public research | Use [domain-limited web search and Context7](../agents/shared/review/config/review.toml) with public technology names and versions. Keep source, log text and credentials out of queries. |
 
 A fresh job [validates the review](../.github/actions/publish-ai-review/action.yml) against the event’s base and head, verifies each finding points to an added line and checks approval eligibility. Dry runs write the proposed review to the Actions summary. With publication enabled, the reviewer’s GitHub App posts a native review on that head. Requested changes, missing evidence required for approval, stale revisions and invalid results fail the reviewer check. Required CI independently evaluates all gates.
 
 <a id="on-pull-requests"></a>
+
+### Shared reads and separate decisions
+
+All five AI jobs have the same read permissions in the calling repository. A model never receives the GitHub token. An unavailable source is an evidence gap.
+
+| Task | Evidence available to the model | Decision |
+| --- | --- | --- |
+| Code, build and security reviews | The same PR snapshots, configuration, current CI logs, verified text artifacts, filtered scan reports and repository alerts | Obi-Wan reviews correctness and major upgrades, Lint Eastwood evaluates the build, and RoboCop evaluates security. |
+| Issue and alert triage | The current issue or feed plus an optional [repository lookup](../agents/shared/core/scripts/repository-evidence.js) for CodeQL, Dependabot, rules, protection, Actions permissions or recent CI runs | Clerk Kent classifies and links issues. RoboCop groups alerts and maintains remediation tickets. |
+
+Triage uses the Responses API and has no PR checkout or associated CI run. A lookup can add one model request. The first 100 open alerts per feed are available for context. Reconciliation still reads its entire selected feed. The two task-specific GitHub Apps keep their own write scopes.
 
 ## 🔍 On pull requests
 
@@ -56,9 +67,7 @@ flowchart TD
     pr --> secrets
     pr --> dependencies
     pr --> pr_malware
-    pr --> code_review
-    lint --> build_review
-    codeql & secrets & dependencies & pr_malware --> security_review
+    lint & codeql & secrets & dependencies & pr_malware --> code_review & build_review & security_review
     lint & codeql & secrets & dependencies & pr_malware & code_review & build_review & security_review --> result
     result --> pr_status["PR status<br/>Checks and review results"]
 ```

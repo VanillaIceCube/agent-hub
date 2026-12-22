@@ -2,9 +2,8 @@
 
 const { execFileSync } = require('node:child_process');
 const path = require('node:path');
-const { saveEvidence } = require('../../../shared/review/scripts/save-evidence');
-const { listPullFiles } = require('../../../shared/core/scripts/github');
 const { evaluateCodeqlResults, LANGUAGE_DEFINITIONS } = require('./evaluate-codeql-results');
+const { listPullFiles } = require('../../core/scripts/github');
 
 async function readDefaultBranchScan(github, repository, branch) {
   if (!branch) throw new Error('Missing default branch.');
@@ -40,7 +39,7 @@ async function readDefaultBranchScan(github, repository, branch) {
   throw new Error('No recent default-branch CodeQL scan found.');
 }
 
-function readLanguagePresence(workspace, pull, defaultBranch) {
+function readLanguagePresence(workspace, pull, defaultBranch, languages) {
   const base = pull.base?.sha;
   const head = pull.head?.sha;
   if (!workspace || !defaultBranch || pull.base?.ref !== defaultBranch ||
@@ -55,7 +54,7 @@ function readLanguagePresence(workspace, pull, defaultBranch) {
     const baseFiles = readFiles(base);
     const headFiles = readFiles(head);
     // Match Infrastructure's tree scope. It always includes the Actions analyzer in tree mode.
-    return Object.fromEntries(Object.entries(LANGUAGE_DEFINITIONS)
+    return Object.fromEntries(Object.entries(languages)
       .filter(([, definition]) => definition.sourcePattern)
       .map(([language, { sourcePattern }]) => [language, {
         base: baseFiles.some(file => sourcePattern.test(file)),
@@ -134,7 +133,7 @@ module.exports = async function getSecurityEvidence({ github, context }, env) {
     }
   }
 
-  const codeqlInterpretation = evaluateCodeqlResults({
+  const codeql = {
     upstreamResult: env.CODEQL_RESULT,
     scopeStatus: env.CODEQL_SCOPE_STATUS,
     scope: {
@@ -142,7 +141,7 @@ module.exports = async function getSecurityEvidence({ github, context }, env) {
       javascript: env.CODEQL_SCOPE_JAVASCRIPT,
       actions: env.CODEQL_SCOPE_ACTIONS,
     },
-    languagePresence: readLanguagePresence(env.GITHUB_WORKSPACE, pull, defaultBranch),
+    languagePresence: readLanguagePresence(env.GITHUB_WORKSPACE, pull, defaultBranch, LANGUAGE_DEFINITIONS),
     checkRuns,
     securityAnnotations,
     headSha: pull.head.sha,
@@ -150,7 +149,7 @@ module.exports = async function getSecurityEvidence({ github, context }, env) {
     defaultBranch,
     defaultBranchScan,
     baselineQueryError,
-  });
+  };
 
   const malwareResult = env.DEPENDENCY_MALWARE_RESULT;
   const malwareReport = env.DEPENDENCY_MALWARE_REPORT || '';
@@ -173,7 +172,6 @@ module.exports = async function getSecurityEvidence({ github, context }, env) {
       ...(includeMalware && malwareOutOfScope && { dependency_malware_scope: 'out_of_scope' }),
       secret_scan: env.SECRET_SCAN_RESULT,
     },
-    codeql_interpretation: codeqlInterpretation,
     gate_reports: {
       dependency_vulnerability: env.DEPENDENCY_VULNERABILITY_REPORT || '',
       ...(includeMalware && { dependency_malware: malwareReport }),
@@ -183,6 +181,5 @@ module.exports = async function getSecurityEvidence({ github, context }, env) {
     security_annotations: securityAnnotations,
   };
 
-  saveEvidence(env, 'security-evidence.json', evidence);
-  return codeqlInterpretation.approval_eligible;
+  return { ...evidence, codeql_interpretation: evaluateCodeqlResults(codeql) };
 };

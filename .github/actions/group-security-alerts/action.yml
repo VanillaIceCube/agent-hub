@@ -33,6 +33,7 @@ runs:
     - id: chat
       shell: bash
       env:
+        READ_TOKEN: ${{ github.token }}
         OPENAI_API_KEY: ${{ inputs.api_key }}
         OPENAI_PROJECT_ID: ${{ inputs.project_id }}
         REASONING_EFFORT: ${{ inputs.reasoning_effort }}

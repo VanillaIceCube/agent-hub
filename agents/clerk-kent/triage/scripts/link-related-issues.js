@@ -3,9 +3,10 @@
 const { attachIfMissing } = require("../../../shared/triage/scripts/parents");
 const { linkedBothWays, linkIfMissing } = require("../../../shared/triage/scripts/links");
 const { issueKey, issueRef } = require("../../../shared/triage/scripts/issues");
-const { allowed, readIssue } = require("./issue-access");
+const { allowed } = require("../../../shared/triage/scripts/issue-reader");
+const { readIssue } = require("./issue-access");
 const { classify } = require("./classify-issue");
-const { candidate, explicitLinks, limit } = require("./issue-candidates");
+const { candidate, explicitLinks, limit } = require("../../../shared/triage/scripts/issue-candidates");
 const { originalReport, recordParent, resolveParent } = require("./issue-parents");
 const { finishParent } = require("./issue-planning");
 const { recordBranch } = require("./issue-branches");

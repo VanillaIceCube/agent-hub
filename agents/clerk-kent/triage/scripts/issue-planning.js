@@ -3,7 +3,8 @@
 const { TriageError } = require("../../../shared/core/scripts/github");
 const { loadIssueFields, missingFields } = require("../../../shared/triage/scripts/fields");
 const { issueAt, issueDefaults, issueKey, issueRef, restoreBacklog } = require("../../../shared/triage/scripts/issues");
-const { openIssue, readSource } = require("./issue-access");
+const { openIssue } = require("../../../shared/triage/scripts/issue-reader");
+const { readSource } = require("./issue-access");
 const { managed, marker } = require("./issue-parents");
 
 async function applyDefaults(report, current, lane) {

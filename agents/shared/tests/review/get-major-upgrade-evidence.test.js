@@ -1,23 +1,12 @@
 "use strict";
 
 const assert = require("node:assert/strict");
-const fs = require("node:fs");
-const path = require("node:path");
 const test = require("node:test");
 const {
   getMajorUpgradeEvidence,
   githubRepository,
   packageRepositoryUrl,
 } = require("../../review/scripts/get-major-upgrade-evidence");
-
-test("Obi-Wan requests a sourced recommendation on major upgrades", () => {
-  const prompt = fs.readFileSync(path.join(__dirname, "../../review/prompts/prompt.md"), "utf8");
-  assert.match(prompt, /Do not merely summarize release-note headings/);
-  assert.match(prompt, /"upgrade_story"/);
-  assert.match(prompt, /"repository_impact"/);
-  assert.match(prompt, /"recommendation"/);
-  assert.match(prompt, /"sources"/);
-});
 
 function dependency(dependencyName, packageEcosystem, prevVersion, newVersion, level = "major") {
   return { dependencyName, packageEcosystem, prevVersion, newVersion, updateType: "version-update:semver-" + level };

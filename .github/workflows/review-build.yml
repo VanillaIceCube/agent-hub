@@ -8,10 +8,30 @@ on:
         type: boolean
         default: false
       lint_result:
-        required: false
         type: string
       test_result:
-        required: false
+        type: string
+      secret_scan_report:
+        type: string
+      secret_scan_result:
+        type: string
+      codeql_result:
+        type: string
+      codeql_scope_status:
+        type: string
+      codeql_scope_python:
+        type: string
+      codeql_scope_javascript:
+        type: string
+      codeql_scope_actions:
+        type: string
+      dependency_vulnerability_result:
+        type: string
+      dependency_vulnerability_report:
+        type: string
+      dependency_malware_result:
+        type: string
+      dependency_malware_report:
         type: string
     secrets:
       LINT_EASTWOOD_OPENAI_API_KEY:
@@ -24,10 +44,15 @@ concurrency:
   cancel-in-progress: false
 
 permissions:
-  contents: read
-  pull-requests: read
   actions: read
   checks: read
+  contents: read
+  deployments: read
+  issues: read
+  pull-requests: read
+  security-events: read
+  statuses: read
+  vulnerability-alerts: read
 
 jobs:
   investigate:

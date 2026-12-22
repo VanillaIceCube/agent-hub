@@ -7,35 +7,31 @@ on:
         description: Allow this agent to publish to the calling repository.
         type: boolean
         default: false
+      lint_result:
+        type: string
+      test_result:
+        type: string
+      secret_scan_report:
+        type: string
       secret_scan_result:
-        required: false
         type: string
       codeql_result:
-        required: false
         type: string
       codeql_scope_status:
-        required: false
         type: string
       codeql_scope_python:
-        required: false
         type: string
       codeql_scope_javascript:
-        required: false
         type: string
       codeql_scope_actions:
-        required: false
         type: string
       dependency_vulnerability_result:
-        required: false
         type: string
       dependency_vulnerability_report:
-        required: false
         type: string
       dependency_malware_result:
-        required: false
         type: string
       dependency_malware_report:
-        required: false
         type: string
     secrets:
       ROBOCOP_OPENAI_API_KEY:
@@ -48,11 +44,15 @@ concurrency:
   cancel-in-progress: false
 
 permissions:
-  contents: read
-  pull-requests: read
   actions: read
   checks: read
+  contents: read
+  deployments: read
+  issues: read
+  pull-requests: read
   security-events: read
+  statuses: read
+  vulnerability-alerts: read
 
 jobs:
   investigate:

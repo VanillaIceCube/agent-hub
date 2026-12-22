@@ -1,6 +1,8 @@
 "use strict";
 
 const assert = require("node:assert/strict");
+const fs = require("node:fs");
+const path = require("node:path");
 const test = require("node:test");
 const { assess } = require("../../review/scripts/reviewer");
 
@@ -16,4 +18,13 @@ test("a major upgrade needs a complete repository-specific recommendation with u
   brief.sources.shift();
   assert.match(review().unavailable, /missing sources/);
   assert.deepEqual(assess({}, { requireMajorUpgradeBrief: false }), {});
+});
+
+test("Obi-Wan requests a sourced recommendation on major upgrades", () => {
+  const prompt = fs.readFileSync(path.join(__dirname, "../../review/prompts/prompt.md"), "utf8");
+  assert.match(prompt, /Do not merely summarize release-note headings/);
+  assert.match(prompt, /"upgrade_story"/);
+  assert.match(prompt, /"repository_impact"/);
+  assert.match(prompt, /"recommendation"/);
+  assert.match(prompt, /"sources"/);
 });

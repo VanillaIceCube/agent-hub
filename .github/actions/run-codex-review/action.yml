@@ -13,10 +13,10 @@ inputs:
   diagnostics:
     description: Optional bounded production facts
     default: ''
-  upgrade:
-    description: Dependabot metadata for a major upgrade
-    default: ''
 outputs:
+  major:
+    description: Whether Dependabot identified a major upgrade
+    value: ${{ steps.dependabot-metadata.outputs.update-type == 'version-update:semver-major' }}
   review:
     description: Untrusted structured review
     value: ${{ steps.codex.outputs.final-message }}
@@ -32,13 +32,22 @@ runs:
         package-manager-cache: false
     - shell: bash
       run: npm ci --prefix .github --omit=dev --ignore-scripts --no-audit --no-fund
+    - name: Fetch Dependabot metadata
+      id: dependabot-metadata
+      if: github.event.pull_request.user.login == 'dependabot[bot]'
+      # The code reviewer requires this lookup. Other reviewers can continue with a recorded gap.
+      continue-on-error: true
+      uses: dependabot/fetch-metadata@25dd0e34f4fe68f24cc83900b1fe3fe149efef98 # v3.1.0
+      with:
+        github-token: ${{ github.token }}
     - name: Prepare Git and verified Actions evidence
       id: prepare
       uses: actions/github-script@3a2844b7e9c422d3c10d287c895573f7108da1b3 # v9.0.0
       env:
         REVIEWER: ${{ inputs.reviewer }}
         GATES: ${{ inputs.gates }}
-        UPGRADE: ${{ inputs.upgrade }}
+        METADATA_STATUS: ${{ steps.dependabot-metadata.outcome }}
+        UPGRADE: ${{ steps.dependabot-metadata.outputs.update-type == 'version-update:semver-major' && steps.dependabot-metadata.outputs.updated-dependencies-json || '' }}
         READ_TOKEN: ${{ github.token }}
         DIAGNOSTICS: ${{ inputs.diagnostics }}
       with:

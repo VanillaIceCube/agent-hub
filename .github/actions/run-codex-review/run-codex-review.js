@@ -6,8 +6,7 @@ const path = require("node:path");
 const { owner, repositories } = require("../../../agents/shared/core/scripts/judeverse");
 const { readPrompts } = require("../../../agents/shared/core/scripts/prompts");
 const { reviewerFor, revisions } = require("../../scripts/review-context");
-const { collect } = require("./review-evidence");
-const { filtered } = require("./review-artifacts");
+const { collect, dependencyEvidence, securityEvidence } = require("./review-evidence");
 const shared = path.resolve(__dirname, "../../../agents/shared/review");
 
 function fetchObjects(directory, repo, refs) {
@@ -34,9 +33,10 @@ async function prepare(client, env, fetchRepo = fetchObjects) {
 
   const evidence = await collect(github, context.repo, pr, env);
   const gates = JSON.parse(env.GATES);
-  const readEvidence = file => JSON.parse(fs.readFileSync(path.join(env.RUNNER_TEMP, file), "utf8"));
+  Object.assign(evidence, await dependencyEvidence(client, env));
+  evidence.security = await securityEvidence(client, gates, env);
   const results = Object.fromEntries(Object.entries(gates).filter(([key]) => key.endsWith("_result")));
-  const eligible = await reviewer.prepare({ client, gates, evidence, readEvidence, filtered, env });
+  const eligible = await reviewer.prepare({ client, gates, evidence });
   core.setOutput("eligible", String(eligible));
   fs.writeFileSync("evidence.json", JSON.stringify({ pr, siblings, run: context.runId,
     attempt: Number(env.GITHUB_RUN_ATTEMPT), results, eligible, ...evidence }, null, 2), { flag: "wx" });
@@ -48,7 +48,7 @@ async function prepare(client, env, fetchRepo = fetchObjects) {
     system,
     fs.readFileSync(path.join(shared, "prompts/prompt.md"), "utf8").trim(),
     task,
-    reviewer.gateway ? fs.readFileSync(path.join(shared, "prompts/gateway-rules.md"), "utf8").trim() : "",
+    fs.readFileSync(path.join(shared, "prompts/gateway-rules.md"), "utf8").trim(),
     `${pr.name}#${pr.number} · pr-base ${pr.base} · pr-head ${pr.head}`,
   ];
   fs.writeFileSync("review.md", prompt.join("\n\n"), { flag: "wx" });

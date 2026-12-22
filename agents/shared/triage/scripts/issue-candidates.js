@@ -1,7 +1,7 @@
 "use strict";
 
-const { issueKey, issueRef } = require("../../../shared/triage/scripts/issues");
-const { allowed, eligible, issueDetails, openIssue } = require("./issue-access");
+const { issueKey, issueRef } = require("./issues");
+const { allowed, eligible, issueDetails, openIssue } = require("./issue-reader");
 
 const limit = 12;
 const stopWords = new Set([
@@ -76,7 +76,7 @@ async function search(reader, source, issue) {
   }
   if (!found.size) return [];
   const { nodes } = await reader.graphql(
-    `query FeedbackSearchEvidence($ids:[ID!]!) {
+    `query IssueSearchEvidence($ids:[ID!]!) {
       nodes(ids:$ids) { ... on Issue {
         ${issueDetails}
         parent { number title repository { nameWithOwner visibility } }

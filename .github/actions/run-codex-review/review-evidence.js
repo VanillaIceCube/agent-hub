@@ -1,10 +1,12 @@
 "use strict";
 
-const { reviewerFor } = require("../../scripts/review-context");
-
 const fs = require("node:fs");
-const { filtered, download, inspectArtifact } = require("./review-artifacts");
+const { download, inspectArtifact } = require("./review-artifacts");
+const { filtered, cleanEvidence, repositoryEvidence } = require("../../../agents/shared/core/scripts/repository-evidence");
+const getSecurityEvidence = require("../../../agents/shared/review/scripts/get-security-evidence");
 const { owner, repositories } = require("../../../agents/shared/core/scripts/judeverse");
+const getAutoMergeEvidence = require("../../../agents/shared/review/scripts/get-auto-merge-evidence");
+const { writeUpstreamMajorUpgradeEvidence } = require("../../../agents/shared/review/scripts/get-major-upgrade-evidence");
 
 function failure(error) {
   if ([401, 403].includes(error.status)) return "denied";
@@ -49,15 +51,10 @@ function diagnostics(value, pr, now = Date.now()) {
   });
 }
 
-async function repositoryEvidence(github, target, pr) {
+async function repositoryContext(github, target, pr, env) {
   const read = (route, select) => optional(async () => select((await github.request("GET /repos/{owner}/{repo}/" + route, target)).data));
   const [rules, protection, permissions, releases, deployments, linked] = await Promise.all([
-    read("rules/branches/main", list => list.map(rule => rule.type)),
-    read("branches/main/protection", data => ({
-      required: data.required_status_checks?.contexts, approvals: data.required_pull_request_reviews?.required_approving_review_count,
-    })),
-    read("actions/permissions", ({ enabled, allowed_actions, sha_pinning_required }) =>
-      ({ enabled, allowed_actions, sha_pinning_required })),
+    ...["rules", "protection", "permissions"].map(topic => repositoryEvidence(pr.name, env.READ_TOKEN, topic)),
     read("releases", list => list.slice(0, 10).map(({ tag_name, published_at }) => ({ tag: filtered(tag_name), published_at }))),
     read("deployments", list => list.slice(0, 10).map(({ id, environment, sha, created_at }) =>
       ({ id, environment: filtered(environment), sha, created_at }))),
@@ -80,7 +77,7 @@ async function repositoryEvidence(github, target, pr) {
   return { rules, protection, permissions, releases, deployments, linked };
 }
 
-async function jobEvidence(github, target, run, role, read) {
+async function jobEvidence(github, target, run, read) {
   const jobs = await github.paginate(github.rest.actions.listJobsForWorkflowRun,
     { ...target, run_id: run.id, filter: "all", per_page: 100 });
   const results = [];
@@ -93,7 +90,7 @@ async function jobEvidence(github, target, run, role, read) {
     const record = { id: job.id, name: filtered(job.name), attempt: job.run_attempt,
       status: job.status, conclusion: job.conclusion, started: job.started_at, finished: job.completed_at };
     results.push(record);
-    if (scan && (!reviewerFor(role).scans || job.name.startsWith("Secret scan"))) continue;
+    if (/^Secret scan /i.test(job.name)) continue;
     record.steps = job.steps.map(step => ({ name: filtered(step.name), conclusion: step.conclusion }));
     if (job.status !== "completed" || job.conclusion === "skipped") continue;
     const details = {};
@@ -121,7 +118,6 @@ async function jobEvidence(github, target, run, role, read) {
 
 async function collect(github, target, pr, env) {
   fs.mkdirSync("evidence");
-  const role = env.REVIEWER;
   let remaining = 64 * 1024 * 1024;
   let requests = 80;
   const read = async (path, limit) => {
@@ -153,17 +149,70 @@ async function collect(github, target, pr, env) {
           // GitHub identifies the run on an artifact, but does not identify its attempt on retries.
           const attempt = run.run_attempt === 1 ? 1 : null;
           const content = (ci && run.id === Number(env.GITHUB_RUN_ID)) || release
-            ? await optional(() => inspectArtifact(item, run, role, read)) : { status: "inventory only" };
+            ? await optional(() => inspectArtifact(item, run, read)) : { status: "inventory only" };
           files.push({ id: item.id, name: filtered(item.name), size: item.size_in_bytes, digest: item.digest,
             created: item.created_at, expired: item.expired, attempt, ...content });
         }
         return files;
       });
-      if (ci && run.id === Number(env.GITHUB_RUN_ID)) record.jobs = await optional(() => jobEvidence(github, target, run, role, read));
+      if (ci && run.id === Number(env.GITHUB_RUN_ID)) record.jobs = await optional(() => jobEvidence(github, target, run, read));
     }
     return result;
   });
-  return { runs, repository: await repositoryEvidence(github, target, pr), diagnostics: diagnostics(env.DIAGNOSTICS, pr) };
+  return { runs, repository: await repositoryContext(github, target, pr, env), diagnostics: diagnostics(env.DIAGNOSTICS, pr) };
 }
 
-module.exports = { collect, diagnostics };
+async function dependencyEvidence(client, env) {
+  const evidence = {};
+  if (env.METADATA_STATUS === "failure") {
+    evidence.majorUpgrade = { status: "unavailable" };
+  } else if (env.UPGRADE) {
+    evidence.majorUpgrade = await optional(() => writeUpstreamMajorUpgradeEvidence(client, {
+      RUNNER_TEMP: env.RUNNER_TEMP, UPDATED_DEPENDENCIES_JSON: env.UPGRADE,
+    }));
+  }
+  if (client.context.repo.repo !== "infrastructure") {
+    evidence.autoMerge = await optional(() => getAutoMergeEvidence(client, env));
+  }
+  return evidence;
+}
+
+// Gitleaks matches, snippets and messages never enter the reviewer workspace.
+function secretLocations(report) {
+  try {
+    const { count, locations, status } = JSON.parse(report);
+    if (!["complete", "partial"].includes(status) || !Number.isSafeInteger(count) ||
+        !Array.isArray(locations) || locations.length > 100 || count < locations.length ||
+        (status === "complete" && count !== locations.length)) throw new Error();
+    return { status, count, locations: locations.map(({ rule, path, line }) => {
+      if (typeof rule !== "string" || !/^[\w.-]{1,80}$/.test(rule) || typeof path !== "string" ||
+          !/^[\w./ @+-]{1,256}$/.test(path) || !Number.isSafeInteger(line) || line < 1) throw new Error();
+      return { rule, path: filtered(path), line };
+    }) };
+  } catch {
+    return { status: "unavailable" };
+  }
+}
+
+async function securityEvidence(client, gates, env) {
+  const inputs = Object.fromEntries(Object.entries(gates).map(([key, value]) => [key.toUpperCase(), value]));
+  const name = client.context.payload.pull_request.head.repo.full_name;
+  const [scan, codeql, dependabot] = await Promise.all([
+    optional(() => getSecurityEvidence(client, { ...inputs, GITHUB_WORKSPACE: env.GITHUB_WORKSPACE })),
+    repositoryEvidence(name, env.READ_TOKEN, "codeql"),
+    repositoryEvidence(name, env.READ_TOKEN, "dependabot"),
+  ]);
+  const { security_checks = [], security_annotations = [], gate_reports = {}, ...results } = scan;
+  const details = {
+    checks: security_checks.map(({ id, name, status, conclusion, output }) => ({ id, name, status, conclusion, output })),
+    annotations: security_annotations.map(({ check, path, start_line, end_line, annotation_level, title, message, collection_error }) =>
+      ({ check, path, start_line, end_line, annotation_level, title, message, unavailable: !!collection_error })),
+    open_alerts: { codeql, dependabot },
+  };
+  const file = "evidence/security.json";
+  fs.writeFileSync(file, JSON.stringify(cleanEvidence(details)), { flag: "wx" });
+  return { ...cleanEvidence(results), file, secret_scan: secretLocations(gates.secret_scan_report),
+    reports: Object.fromEntries(Object.entries(gate_reports).map(([key, value]) => [key, filtered(value)])) };
+}
+
+module.exports = { collect, diagnostics, dependencyEvidence, securityEvidence, secretLocations };

@@ -64,7 +64,7 @@ test("ticket previews and publication use separate repository-scoped tokens", ()
   assert.equal(worker.on.workflow_call.inputs.publish.default, false);
   assert.deepEqual(worker.permissions, {});
   const job = worker.jobs.aggregate;
-  assert.deepEqual(job.permissions, { contents: "read" });
+  assert.deepEqual(job.permissions, load(".github/workflows/review-code.yml").permissions);
   assert.equal(job.if, "vars.AGENT_HUB_SECURITY_TRIAGE_ENABLED == 'true' && " +
     "github.ref == format('refs/heads/{0}', github.event.repository.default_branch) && " +
     "(github.event_name == 'schedule' || github.event_name == 'workflow_dispatch')");

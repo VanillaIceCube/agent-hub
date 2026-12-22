@@ -8,7 +8,7 @@ const path = require("node:path");
 const test = require("node:test");
 const YAML = require("yaml");
 const { temporaryDirectory } = require("../../../agents/shared/tests/fixtures/temporary-directory");
-const { issueAccess, routeEvent, run } = require("../../actions/triage-issues/triage-issues");
+const { clerkAccess, routeEvent, run } = require("../../actions/triage-issues/triage-issues");
 const { TriageError } = require("../../../agents/shared/core/scripts/github");
 const { feedbackId } = require("../../../agents/clerk-kent/triage/scripts/issue-access");
 const { Site, repoOf, plan, bot, macro, notoli, mera, template, infra, hub } = require("../../../agents/clerk-kent/tests/fixtures/site");
@@ -24,6 +24,7 @@ test("the action returns its routing decision without App or model credentials",
   assert.equal(action.outputs.triage.value, "${{ steps.intake.outputs.triage }}");
   assert.equal(step.id, "intake");
   assert.deepEqual(step.env, {
+    READ_TOKEN: "${{ inputs.operation == 'triage' && github.token || '' }}",
     OPERATION: "${{ inputs.operation }}",
     GH_TOKEN: "${{ inputs.project_token }}",
     ISSUE_REPOSITORY: "${{ github.repository }}",
@@ -182,7 +183,7 @@ const { privateKey, publicKey } = generateKeyPairSync("rsa", { modulusLength: 20
 const credentials = { ISSUE_APP_ID: "123", ISSUE_PRIVATE_KEY: privateKey.export({ type: "pkcs8", format: "pem" }) };
 
 test("installation tokens use signed app credentials and scope writes to one public repo or a pair", async t => {
-  const access = issueAccess(credentials);
+  const access = clerkAccess(credentials);
   const scopes = [];
   let lookups = 0;
   let visibility = "public";
@@ -225,7 +226,7 @@ test("installation tokens use signed app credentials and scope writes to one pub
 
 test("a different GitHub App cannot publish as Clerk Kent", async t => {
   const fetcher = t.mock.method(global, "fetch", async () => Response.json({ app_slug: "other", id: 123 }));
-  await assert.rejects(issueAccess(credentials)([notoli], "write"), /Unexpected GitHub App/);
+  await assert.rejects(clerkAccess(credentials)([notoli], "write"), /Unexpected GitHub App/);
   assert.equal(fetcher.mock.callCount(), 1);
 });
 
@@ -234,7 +235,7 @@ test("token failures preserve throttling and exclude private response details", 
     if (url.endsWith("/installation")) return Response.json({ app_slug: "clerk-kent-bookkeeper", id: 123 });
     return Response.json({ message: "private details" }, { status: 403, headers: { "retry-after": "30" } });
   });
-  await assert.rejects(issueAccess(credentials)([notoli], "write"), error =>
+  await assert.rejects(clerkAccess(credentials)([notoli], "write"), error =>
     error instanceof TriageError && error.status === 429 && !error.message.includes("private"));
 });
 

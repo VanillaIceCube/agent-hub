@@ -1,22 +1,28 @@
 "use strict";
 
 const assert = require("node:assert/strict");
+const { evaluateCodeqlResults } = require("../../../shared/review/scripts/evaluate-codeql-results");
 const test = require("node:test");
 const { prepare } = require("../../review/scripts/reviewer");
-const { client } = require("../../../shared/tests/fixtures/review");
-const { temporaryDirectory } = require("../../../shared/tests/fixtures/temporary-directory");
 const fs = require("node:fs");
 const path = require("node:path");
 
-test("missing CodeQL evidence blocks approval and raw checks stay out of the review", async t => {
-  const root = temporaryDirectory(t);
-  const evidence = {};
-  const gates = { secret_scan_result: "success", dependency_vulnerability_result: "success",
-    dependency_malware_result: "success", dependency_malware_report: "sensitive data" };
-  const eligible = await prepare({ client: client(), gates, evidence, env: { RUNNER_TEMP: root },
-    readEvidence: file => JSON.parse(fs.readFileSync(path.join(root, file))),
-    filtered: () => "filtered" });
-  assert.equal(eligible, false);
-  assert.equal(evidence.security.reports.dependency_malware, "filtered");
-  assert.equal(evidence.security.security_annotations, undefined);
+test("RoboCop requires CodeQL coverage and successful applicable gates", () => {
+  const gates = { dependency_vulnerability: "success", dependency_malware: "success", secret_scan: "success" };
+  const result = (upstream_gates, approval_eligible, repo = "app") => prepare({
+    client: { context: { repo: { repo } } },
+    evidence: { security: { upstream_gates, codeql_interpretation: { approval_eligible } } },
+  });
+  assert.equal(result(gates, true), true);
+  assert.equal(result(gates, false), false);
+  for (const gate of Object.keys(gates)) assert.equal(result({ ...gates, [gate]: "failure" }, true), false);
+  assert.equal(result({ ...gates, dependency_malware: undefined }, true, "infrastructure"), true);
+});
+
+test("RoboCop bounds CodeQL evidence and explains when it blocks approval", () => {
+  const prompt = fs.readFileSync(path.join(__dirname, "../../review/prompts/prompt.md"), "utf8");
+  assert.match(prompt, /approval_eligible is false/);
+  assert.match(prompt, /informational_pr_caller/);
+  const evidence = evaluateCodeqlResults({ checkRuns: Array.from({ length: 100 }, (_, id) => ({ id, name: 'CodeQL', conclusion: 'neutral', output: { summary: 'x'.repeat(100000) } })) });
+  assert.ok(Buffer.byteLength(JSON.stringify(evidence)) < 16000);
 });

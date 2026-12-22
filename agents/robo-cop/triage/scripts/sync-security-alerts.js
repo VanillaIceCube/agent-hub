@@ -3,7 +3,7 @@
 const { apiHeaders } = require("../../../shared/core/scripts/github");
 const { attachIfMissing } = require("../../../shared/triage/scripts/parents");
 const { linkIfMissing } = require("../../../shared/triage/scripts/links");
-const { validateFeed } = require("./collect-alerts");
+const { validateFeed } = require("../../../shared/triage/scripts/collect-alerts");
 const { planReconciliation, validateGroups } = require("./alert-groups");
 const { alertRefsFromBody, buildIssueBody, managedFeedFromBody } = require("./alert-tickets");
 const { saveAlertIssue, retireAlertIssue } = require("./alert-lifecycle");

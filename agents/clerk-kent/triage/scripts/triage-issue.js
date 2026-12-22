@@ -3,7 +3,8 @@
 const { owner, sharedOwners, roboCop } = require("../../../shared/core/scripts/judeverse");
 const { TriageError } = require("../../../shared/core/scripts/github");
 const { issueAt } = require("../../../shared/triage/scripts/issues");
-const { allowed, clerkId, fromClerk, feedbackId, findComment, openIssue, readSource } = require("./issue-access");
+const { allowed, findComment, openIssue } = require("../../../shared/triage/scripts/issue-reader");
+const { clerkId, fromClerk, feedbackId, readSource } = require("./issue-access");
 const { propose, encode, decode } = require("./classify-issue");
 const { feedbackChanges, parentId, planMarker, splitBody } = require("./feedback-tickets");
 const { applyDefaults, fillFields } = require("./issue-planning");
@@ -58,7 +59,7 @@ async function triageFeedback(report) {
   const { issue, ticket } = report;
   let { marker } = splitBody(issue.body);
   if (!marker && issue.comments) {
-    const previous = await findComment(ticket, planMarker);
+    const previous = await findComment(ticket, comment => fromClerk(comment) && comment.body.startsWith(planMarker));
     marker = previous?.body.split("\n")[0];
   }
   let saved = marker ? decode(marker) : null;

@@ -1,28 +1,13 @@
 "use strict";
 
-const { reviewerFor } = require("../../scripts/review-context");
-
 const { createHash } = require("node:crypto");
 const fs = require("node:fs");
-const { stripVTControlCharacters } = require("node:util");
+const { filtered, discussion } = require("../../../agents/shared/core/scripts/repository-evidence");
 const { fromBufferPromise } = require("yauzl");
 
 const archiveLimit = 16 * 1024 * 1024;
 const entryLimit = 2 * 1024 * 1024;
-const discussion = /(?:prior[-_ ]?reviews?|pull_request_review|review[-_ ]?(?:comments|threads|input)|conversation[-_ ]?history|issue_comment|discussion_r\d+|\/pull\/\d+#|\/pulls\/\d+\/(?:reviews|comments))/i;
 const secretScan = /(?:gitleaks|secret[-_. ]?scan)/i;
-const security = /(?:security|codeql|vulnerab|malware|dependabot|sarif|secret.scan)/i;
-
-function filtered(text) {
-  if (discussion.test(text) || /-----BEGIN [A-Z ]*PRIVATE KEY-----/i.test(text)) return "[withheld]";
-  return stripVTControlCharacters(text)
-    .replace(/(?:github_pat_|gh[opusr]_|sk-|xox[baprs]-)[\w-]{8,}/gi, "[redacted]")
-    .replace(/https?:\/\/[^\s"'<>]+[?@][^\s"'<>]*/gi, "[redacted URL]")
-    .replace(/(?:bearer|basic)\s+\S+/gi, "[redacted]")
-    .replace(/^.*(?:authorization|cookie|password|passwd|token|api[_-]?key|secret|credentials?)["']?\s*[:=].*$/gim, "[redacted]")
-    .replace(/[\w.+-]{1,64}@[\w.-]{1,255}\.\w+/g, "[redacted email]")
-    .replace(/[\x00-\x08\x0b-\x1f\x7f]/g, "");
-}
 
 async function bounded(stream, limit) {
   const chunks = [];
@@ -54,7 +39,7 @@ async function download(route, token, limit, request = fetch) {
   return bounded(file.body, limit);
 }
 
-async function entries(bytes, role, nested = false) {
+async function entries(bytes, nested = false) {
   const zip = await fromBufferPromise(bytes, { strictFileNames: true });
   const result = [];
   let remaining = nested ? entryLimit : 8 * 1024 * 1024;
@@ -69,14 +54,14 @@ async function entries(bytes, role, nested = false) {
       seen.add(name);
       const item = { name: filtered(name), size: entry.uncompressedSize };
       result.push(item);
-      if (secretScan.test(name) || discussion.test(name) || (!reviewerFor(role).scans && security.test(name)) ||
+      if (secretScan.test(name) || discussion.test(name) ||
           /(?:^|\/)(?:\.env|\.ssh|\.npmrc|credentials)|\.(?:pem|key|pfx)$/i.test(name)) {
         item.status = "withheld";
       } else if (entry.uncompressedSize > Math.min(remaining, entryLimit)) {
         item.status = "size limit";
       } else if (!nested && /trace[^/]*\.zip$/i.test(name) && remaining >= entryLimit) {
         remaining -= entryLimit;
-        item.trace = await entries(await bounded(await zip.openReadStreamPromise(entry), entryLimit), role, true);
+        item.trace = await entries(await bounded(await zip.openReadStreamPromise(entry), entryLimit), true);
       } else if (/\.(?:txt|jsonl?|xml|csv|log|md|ya?ml|sarif|lcov|info|css|html?|js|ts|map|svg|toml|properties|out|diff|patch|trace)$/i.test(name)) {
         const data = await bounded(await zip.openReadStreamPromise(entry), entryLimit);
         remaining -= data.length;
@@ -92,24 +77,23 @@ async function entries(bytes, role, nested = false) {
   }
 }
 
-async function inspectArtifact(item, run, role, read) {
+async function inspectArtifact(item, run, read) {
   if (item.expired) return { status: "expired" };
   const source = item.workflow_run;
   if (!Number.isSafeInteger(item.id) || source?.id !== run.id || source.head_sha !== run.head_sha ||
       source.repository_id !== run.repository.id || source.head_repository_id !== run.repository.id ||
       !/^sha256:[a-f0-9]{64}$/.test(item.digest)) return { status: "unverified" };
-  if (secretScan.test(item.name) || discussion.test(item.name) || /^(?:call-\d+-|aic-|agent-|review-|gh-aw-)/i.test(item.name) ||
-      (!reviewerFor(role).scans && security.test(item.name))) return { status: "withheld" };
+  if (secretScan.test(item.name) || discussion.test(item.name) || /^(?:call-\d+-|aic-|agent-|review-|gh-aw-)/i.test(item.name)) return { status: "withheld" };
   if (item.size_in_bytes > archiveLimit) return { status: "size limit" };
   const bytes = await read("artifacts/" + item.id + "/zip", archiveLimit);
   if (bytes.length !== item.size_in_bytes || item.digest !== "sha256:" + createHash("sha256").update(bytes).digest("hex")) {
     return { status: "integrity failure" };
   }
-  const contents = await entries(bytes, role);
+  const contents = await entries(bytes);
   // Member names are never interpreted as paths. Only the numeric GitHub ID names an output.
   const file = "evidence/artifact-" + item.id + ".json";
   fs.writeFileSync(file, JSON.stringify(contents, null, 2), { flag: "wx" });
   return { status: "verified", file };
 }
 
-module.exports = { filtered, download, inspectArtifact, entries };
+module.exports = { download, inspectArtifact, entries };

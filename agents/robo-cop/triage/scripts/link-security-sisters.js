@@ -1,7 +1,7 @@
 "use strict";
 
 const { alertRefsFromBody, managedFeedFromBody, markerFor } = require("./alert-tickets");
-const { alertFeeds, openAlerts } = require("./collect-alerts");
+const { alertFeeds, openAlerts } = require("../../../shared/triage/scripts/collect-alerts");
 const { owner, repositories, roboCop } = require("../../../shared/core/scripts/judeverse");
 const { issueKey } = require("../../../shared/triage/scripts/issues");
 const { linkedBothWays, linkIfMissing } = require("../../../shared/triage/scripts/links");

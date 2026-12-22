@@ -7,9 +7,31 @@ on:
         description: Allow this agent to publish to the calling repository.
         type: boolean
         default: false
+      lint_result:
+        type: string
+      test_result:
+        type: string
+      secret_scan_report:
+        type: string
+      secret_scan_result:
+        type: string
+      codeql_result:
+        type: string
+      codeql_scope_status:
+        type: string
+      codeql_scope_python:
+        type: string
+      codeql_scope_javascript:
+        type: string
+      codeql_scope_actions:
+        type: string
       dependency_vulnerability_result:
         type: string
+      dependency_vulnerability_report:
+        type: string
       dependency_malware_result:
+        type: string
+      dependency_malware_report:
         type: string
     secrets:
       OBI_WAN_OPENAI_API_KEY:
@@ -22,10 +44,15 @@ concurrency:
   cancel-in-progress: false
 
 permissions:
-  contents: read
-  pull-requests: read
   actions: read
   checks: read
+  contents: read
+  deployments: read
+  issues: read
+  pull-requests: read
+  security-events: read
+  statuses: read
+  vulnerability-alerts: read
 
 jobs:
   investigate:
@@ -36,7 +63,7 @@ jobs:
     outputs:
       review: ${{ steps.codex.outputs.review }}
       eligible: ${{ steps.codex.outputs.eligible }}
-      major: ${{ steps.dependabot-metadata.outputs.update-type == 'version-update:semver-major' }}
+      major: ${{ steps.codex.outputs.major }}
     steps:
       - name: Check out the workflow implementation
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
@@ -44,12 +71,6 @@ jobs:
           repository: ${{ job.workflow_repository }}
           ref: ${{ job.workflow_sha }}
           persist-credentials: false
-      - name: Fetch Dependabot metadata
-        id: dependabot-metadata
-        if: github.event.pull_request.user.login == 'dependabot[bot]'
-        uses: dependabot/fetch-metadata@25dd0e34f4fe68f24cc83900b1fe3fe149efef98 # v3.1.0
-        with:
-          github-token: ${{ github.token }}
       - name: Run independent Codex review
         id: codex
         uses: ./.github/actions/run-codex-review
@@ -58,7 +79,6 @@ jobs:
           model_key: ${{ secrets.OBI_WAN_OPENAI_API_KEY }}
           diagnostics: ${{ vars.REVIEW_DIAGNOSTICS }}
           gates: ${{ toJSON(inputs) }}
-          upgrade: ${{ steps.dependabot-metadata.outputs.update-type == 'version-update:semver-major' && steps.dependabot-metadata.outputs.updated-dependencies-json || '' }}
 
   review:
     needs: investigate

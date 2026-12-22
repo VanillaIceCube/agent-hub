@@ -4,7 +4,7 @@ const assert = require("node:assert/strict");
 const fs = require("node:fs");
 const path = require("node:path");
 const test = require("node:test");
-const { temporaryDirectory } = require("../../../shared/tests/fixtures/temporary-directory");
+const { temporaryDirectory } = require("../fixtures/temporary-directory");
 const getEvidence = require("../../review/scripts/get-auto-merge-evidence");
 
 test("only auto-merge changes need live rule and schema evidence", async t => {

@@ -1,24 +1,14 @@
 "use strict";
 
 const assert = require("node:assert/strict");
-const { execFileSync } = require("node:child_process");
 const fs = require("node:fs");
 const path = require("node:path");
+const { execFileSync } = require("node:child_process");
+const { temporaryDirectory } = require("../fixtures/temporary-directory");
 const test = require("node:test");
-const { temporaryDirectory } = require("../../../shared/tests/fixtures/temporary-directory");
-const { evaluateCodeqlResults } = require("../../review/scripts/evaluate-codeql-results");
 const getSecurityEvidence = require("../../review/scripts/get-security-evidence");
 
-test("RoboCop bounds CodeQL evidence and explains when it blocks approval", () => {
-  const prompt = fs.readFileSync(path.join(__dirname, "../../review/prompts/prompt.md"), "utf8");
-  assert.match(prompt, /approval_eligible is false/);
-  assert.match(prompt, /informational_pr_caller/);
-  const evidence = evaluateCodeqlResults({ checkRuns: Array.from({ length: 100 }, (_, id) => ({ id, name: 'CodeQL', conclusion: 'neutral', output: { summary: 'x'.repeat(100000) } })) });
-  assert.ok(Buffer.byteLength(JSON.stringify(evidence)) < 16000);
-});
-
-test("RoboCop includes agent scripts and trusted prompts in Agent Hub's sensitive files", async t => {
-  const temp = temporaryDirectory(t);
+test("The shared collector includes agent scripts and trusted prompts in Agent Hub's sensitive files", async () => {
   const paths = ["agents/shared/core/scripts/prompts.js", "agents/obi-wan/system.md", "agents/robo-cop/triage/prompts/prompt.md", ".github/actions/example/action.yml"];
   const github = {
     rest: { checks: {}, pulls: { listFiles: "files" } },
@@ -32,13 +22,11 @@ test("RoboCop includes agent scripts and trusted prompts in Agent Hub's sensitiv
     repo: { owner: "fixture", repo: "agent-hub" },
     payload: { repository: { default_branch: "main" }, pull_request: { number: 64, head: { sha: "fixture" } } },
   };
-  await getSecurityEvidence({ github, context }, { RUNNER_TEMP: temp });
-  const evidence = JSON.parse(fs.readFileSync(path.join(temp, "security-evidence.json"), "utf8"));
+  const evidence = await getSecurityEvidence({ github, context }, {});
   assert.deepEqual(evidence.security_sensitive_files, paths);
 });
 
-test("RoboCop marks malware out of scope only after a successful zero-package scan", async t => {
-  const temp = temporaryDirectory(t);
+test("The shared collector marks malware out of scope only after a successful zero-package scan", async () => {
   const github = {
     paginate: async () => [],
     rest: { checks: {}, pulls: {}, codeScanning: {} },
@@ -56,10 +44,9 @@ test("RoboCop marks malware out of scope only after a successful zero-package sc
     ["success", "", undefined],
     ["unknown", "", undefined],
   ]) {
-    await getSecurityEvidence({ github, context }, {
-      RUNNER_TEMP: temp, DEPENDENCY_MALWARE_RESULT: result, DEPENDENCY_MALWARE_REPORT: report,
+    const evidence = await getSecurityEvidence({ github, context }, {
+      DEPENDENCY_MALWARE_RESULT: result, DEPENDENCY_MALWARE_REPORT: report,
     });
-    const evidence = JSON.parse(fs.readFileSync(path.join(temp, "security-evidence.json"), "utf8"));
     assert.equal(evidence.upstream_gates.dependency_malware, result);
     assert.equal(evidence.upstream_gates.dependency_malware_scope, scope);
     assert.equal(evidence.gate_reports.dependency_malware, report);
@@ -103,13 +90,12 @@ test("RoboCop verifies language presence in the exact PR Git trees", async t => 
     },
   };
   async function collect(base, head, ref = "main") {
-    await getSecurityEvidence({ github, context: {
+    const scan = await getSecurityEvidence({ github, context: {
       repo: { owner: "fixture", repo: "agent-hub" },
       payload: { repository: { default_branch: "main" },
         pull_request: { number: 1, base: { ref, sha: base }, head: { sha: head } } },
     } }, env);
-    return JSON.parse(fs.readFileSync(path.join(env.RUNNER_TEMP, "security-evidence.json"), "utf8"))
-      .codeql_interpretation;
+    return scan.codeql_interpretation;
   }
 
   const absent = await collect(javascriptOnly, javascriptOnly);
@@ -199,13 +185,10 @@ function codeqlReview(t) {
     },
   };
   async function collect() {
-    const passed = await getSecurityEvidence({ github, context: {
+    return getSecurityEvidence({ github, context: {
       repo: { owner: "fixture", repo: "app" }, runId: 78,
       payload: { repository: { default_branch: "main" }, pull_request: { number: 1220, head: { sha: head } } },
     } }, env);
-    const evidence = JSON.parse(fs.readFileSync(path.join(env.RUNNER_TEMP, "security-evidence.json"), "utf8"));
-    assert.equal(passed, evidence.codeql_interpretation.approval_eligible);
-    return evidence;
   }
   return { collect, runs, jobs, analyses, checks, annotations, actions, github };
 }

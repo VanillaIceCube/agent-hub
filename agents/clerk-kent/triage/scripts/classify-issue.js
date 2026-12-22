@@ -4,7 +4,7 @@ const { readPrompts } = require("../../../shared/core/scripts/prompts");
 const { messageTexts } = require("../../../shared/core/scripts/openai");
 const { sharedOwners } = require("../../../shared/core/scripts/judeverse");
 const { TriageError } = require("../../../shared/core/scripts/github");
-const { limit, search } = require("./issue-candidates");
+const { limit, search } = require("../../../shared/triage/scripts/issue-candidates");
 const { hash, planMarker, splitBody } = require("./feedback-tickets");
 
 const fields = {

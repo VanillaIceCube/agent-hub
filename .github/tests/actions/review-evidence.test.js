@@ -2,7 +2,7 @@
 
 const assert = require("node:assert/strict");
 const test = require("node:test");
-const { collect, diagnostics } = require("../../actions/run-codex-review/review-evidence");
+const { collect, diagnostics, secretLocations } = require("../../actions/run-codex-review/review-evidence");
 const { temporaryDirectory } = require("../../../agents/shared/tests/fixtures/temporary-directory");
 
 const pr = { id: 123, name: "VanillaIceCube/notoli", number: 14, head: "e".repeat(40) };
@@ -47,7 +47,7 @@ test("keeps attempt and pending state, withholds reviewer jobs, and records unav
   assert.equal(data.runs.length, 1);
   assert.equal(data.runs[0].artifacts.status, "denied");
   assert.deepEqual(data.runs[0].jobs.map(j => [j.id, j.attempt, j.status]), [[13, 2, "queued"], [15, 1, "completed"]]);
-  assert.equal(data.repository.rules.status, "missing");
+  assert.equal(data.repository.rules.status, "unavailable");
   assert.doesNotMatch(JSON.stringify(data), /private details|draft/);
 });
 
@@ -69,4 +69,13 @@ test("only the deployment workflow supplies release artifact contents", async t 
   };
   const data = await collect(github, target, pr, { REVIEWER: "lint-eastwood" });
   assert.deepEqual(data.runs.map(run => run.artifacts[0].status), ["expired", "inventory only"]);
+});
+
+test("a missing or malformed Gitleaks report cannot look like a clean scan", () => {
+  for (const raw of ["", "not JSON", "{}", '{"status":"complete","count":1,"locations":[]}',
+    '{"status":"complete","count":1,"locations":[{"path":"app.js","line":0,"rule":"test"}]}']) {
+    assert.deepEqual(secretLocations(raw), { status: "unavailable" });
+  }
+  const empty = { status: "complete", count: 0, locations: [] };
+  assert.deepEqual(secretLocations(JSON.stringify(empty)), empty);
 });

@@ -1,6 +1,6 @@
 "use strict";
 
-const { saveEvidence } = require("../../../shared/review/scripts/save-evidence");
+const { saveEvidence } = require("./save-evidence");
 
 const DEFAULT_RELEASE_NOTE_LIMIT = 12000;
 
@@ -78,7 +78,7 @@ async function getMajorUpgradeEvidence({
       throw new Error("Expected non-empty dependency metadata");
     }
     // fetch-metadata v3.1.0 serializes its updatedDependency records directly.
-    // See output.ts and update_metadata.ts at the commit pinned in review-code.yml:
+    // See output.ts and update_metadata.ts at the commit pinned in run-codex-review/action.yml:
     // https://github.com/dependabot/fetch-metadata/blob/25dd0e34f4fe68f24cc83900b1fe3fe149efef98/src/dependabot/update_metadata.ts
     evidence.dependencies = metadata.map((dependency) => ({
       name: dependency?.dependencyName || "unknown",
@@ -209,6 +209,7 @@ async function writeUpstreamMajorUpgradeEvidence({ github, context, fetchRespons
   });
 
   saveEvidence(env, "upstream-major-upgrade-evidence.json", evidence);
+  return evidence;
 }
 
 module.exports = {
