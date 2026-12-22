@@ -11,7 +11,11 @@ const workflow = YAML.parse(fs.readFileSync(path.join(__dirname, "../../workflow
 test("Required CI waits for all gates and restricts reviewer credentials to same-repo PRs", () => {
   assert.equal(workflow.name, "CI · Orchestrator");
   const { jobs } = workflow;
-  const gates = ["lint", "codeql", "secrets", "dependencies", "dependency-malware"];
+  const gates = ["lints", "tests", "codeql", "secrets", "dependency-vulnerability", "dependency-malware"];
+  for (const [id, file] of [["lints", "gate-lint"], ["tests", "gate-test"]]) {
+    assert.equal(jobs[id].uses, "VanillaIceCube/infrastructure/.github/workflows/" + file + ".yml@main");
+    assert.deepEqual(jobs[id].with, { application: false });
+  }
   assert.equal(jobs.result.name, "Required CI");
   assert.equal(jobs.result.if, "always()");
   assert.deepEqual(jobs.result.permissions, {});
@@ -21,6 +25,10 @@ test("Required CI waits for all gates and restricts reviewer credentials to same
     const job = jobs[id];
     assert.deepEqual([...job.needs].sort(), [...gates].sort());
     assert.deepEqual(job.with, jobs["code-review"].with);
+    assert.equal(job.with.lint_result, "${{ needs.lints.result }}");
+    assert.equal(job.with.test_result, "${{ needs.tests.result }}");
+    assert.equal(job.with.dependency_vulnerability_result, "${{ needs.dependency-vulnerability.result }}");
+    assert.equal(job.with.dependency_vulnerability_report, "${{ needs.dependency-vulnerability.outputs.vulnerability_report }}");
     assert.deepEqual(job.permissions, jobs["code-review"].permissions);
     assert.equal(job.permissions.actions, "read");
     assert.equal(job.permissions["security-events"], "read");

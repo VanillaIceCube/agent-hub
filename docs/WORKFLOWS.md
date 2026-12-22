@@ -48,7 +48,8 @@ Triage uses the Responses API and has no PR checkout or associated CI run. A loo
 flowchart TD
     pr["PR to main<br/>Opened, updated, reopened or ready for review"]
     subgraph gates["Independent gates"]
-        lint["Workflow lint<br/>Actionlint, permission audit,<br/>reviewer and triage tests"]
+        lints["Lints<br/>Actionlint and workflow permission audit"]
+        tests["Tests<br/>Agents and shared actions"]
         codeql["CodeQL<br/>Analyze languages present in the tree<br/>and verify scoped analyzer results"]
         secrets["Secret scan<br/>Gitleaks"]
         dependencies["Vulnerability<br/>GitHub Dependency Review"]
@@ -62,13 +63,14 @@ flowchart TD
         build_review["Lint Eastwood"]
         security_review["RoboCop"]
     end
-    pr --> lint
+    pr --> lints
+    pr --> tests
     pr --> codeql
     pr --> secrets
     pr --> dependencies
     pr --> pr_malware
-    lint & codeql & secrets & dependencies & pr_malware --> code_review & build_review & security_review
-    lint & codeql & secrets & dependencies & pr_malware & code_review & build_review & security_review --> result
+    lints & tests & codeql & secrets & dependencies & pr_malware --> code_review & build_review & security_review
+    lints & tests & codeql & secrets & dependencies & pr_malware & code_review & build_review & security_review --> result
     result --> pr_status["PR status<br/>Checks and review results"]
 ```
 

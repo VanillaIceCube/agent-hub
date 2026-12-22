@@ -84,7 +84,7 @@ async function jobEvidence(github, target, run, read) {
   for (const job of jobs) {
     if (job.run_id !== run.id || job.head_sha !== run.head_sha || !Number.isSafeInteger(job.id) ||
         !Number.isSafeInteger(job.run_attempt) || job.run_attempt < 1 || job.run_attempt > run.run_attempt) continue;
-    const build = /^(?:Tests? \/|Lints? \/|Workflow lint$|Build |Automation tests)/i.test(job.name);
+    const build = /^(?:Tests? \/|Lints? \/|Build |Automation tests)/i.test(job.name);
     const scan = /^(?:CodeQL|Malware|Vulnerability|Secret scan) \//i.test(job.name);
     if (!build && !scan) continue;
     const record = { id: job.id, name: filtered(job.name), attempt: job.run_attempt,
