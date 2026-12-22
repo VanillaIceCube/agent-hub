@@ -7,7 +7,7 @@ const path = require("node:path");
 const test = require("node:test");
 const { temporaryDirectory } = require("../../../agents/shared/tests/fixtures/temporary-directory");
 const { filtered } = require("../../../agents/shared/core/scripts/repository-evidence");
-const { entries, download, inspectArtifact, withholdEntry } = require("../../actions/run-codex-review/review-artifacts");
+const { entries, download, inspectArtifact, withholdEntry } = require("../../actions/run-ai-review/review-artifacts");
 
 const bytes = fs.readFileSync(path.join(__dirname, "../fixtures/review-diagnostics.zip"));
 const run = { id: 36, repository: { id: 120 }, head_sha: "a".repeat(40) };

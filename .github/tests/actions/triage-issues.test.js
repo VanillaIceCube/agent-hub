@@ -18,7 +18,7 @@ test("the action returns its routing decision without App or model credentials",
   const action = YAML.parse(fs.readFileSync(path.join(folder, "action.yml"), "utf8"));
   const [install, step] = action.runs.steps;
   assert.equal(install.if, "inputs.operation == 'triage'");
-  assert.equal(install.run, "npm ci --prefix .github --omit=dev --ignore-scripts --no-audit --no-fund");
+  assert.equal(install.run, "npm ci --omit=dev --ignore-scripts --no-audit --no-fund");
   assert.equal(install.env, undefined);
   assert.equal(step.run, 'node "$GITHUB_ACTION_PATH/triage-issues.js"');
   assert.equal(action.outputs.triage.value, "${{ steps.intake.outputs.triage }}");

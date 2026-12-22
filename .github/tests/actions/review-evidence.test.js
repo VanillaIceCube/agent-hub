@@ -3,7 +3,7 @@
 const assert = require("node:assert/strict");
 const test = require("node:test");
 const fs = require("node:fs");
-const { collect, diagnostics, secretLocations } = require("../../actions/run-codex-review/review-evidence");
+const { collect, diagnostics, secretLocations } = require("../../actions/run-ai-review/review-evidence");
 const { temporaryDirectory } = require("../../../agents/shared/tests/fixtures/temporary-directory");
 
 const pr = { id: 123, name: "VanillaIceCube/notoli", number: 14, head: "e".repeat(40) };

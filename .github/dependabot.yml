@@ -14,6 +14,6 @@ updates:
       actions:
         patterns: ['*']
   - package-ecosystem: npm
-    directory: /.github
+    directory: /
     schedule:
       interval: weekly

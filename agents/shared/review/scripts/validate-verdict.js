@@ -46,4 +46,4 @@ function validateVerdict(raw, { eligible, major, assess }) {
   return { review, details: brief.details };
 }
 
-module.exports = { validateVerdict };
+module.exports = { parseReview, validateVerdict };

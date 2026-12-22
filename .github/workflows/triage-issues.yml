@@ -86,7 +86,7 @@ jobs:
           persist-credentials: false
       - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7
         with:
-          node-version-file: .github/package.json
+          node-version-file: package.json
       - name: Check the new issue before granting Clerk Kent access
         id: route
         if: github.event_name == 'issues'

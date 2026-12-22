@@ -1,4 +1,4 @@
-name: Validate and publish a Codex review
+name: Validate and publish an AI review
 description: Check the verdict and PR revision on a clean runner before posting
 inputs:
   reviewer:

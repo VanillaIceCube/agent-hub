@@ -14,7 +14,7 @@ Flag shared changes in the owning repository and identify affected callers befor
 
 The three PR review workflows and both triage workflows accept `workflow_call`. [Agent roster and workflow files](AGENT_ROSTER.md)
 
-A PR reviewer uses the caller’s repository, PR number and exact head SHA. Callers follow AgentHub’s `main`. Each run loads its code and prompts from the commit GitHub selected for the workflow. The reviewer reads PR source from Git objects in the bare repository at `subject/`. Keep each persona’s GitHub App and OpenAI credentials in the caller. The shared Codex action selects the model and effort.
+A PR reviewer uses the caller’s repository, PR number and exact head SHA. Callers follow AgentHub’s `main`. Each run loads its code and prompts from the commit GitHub selected for the workflow. The reviewer reads PR source from Git objects in the bare repository at `subject/`. Keep each persona’s GitHub App and OpenAI credentials in the caller. The [shared runner](../agents/shared/review/scripts/investigate.js) selects the model and effort.
 
 ### Alert tickets and recovery
 
@@ -33,7 +33,7 @@ After a partial failure, rerun the same feed. Local reconciliation saves the lif
 
 ### Preview and cutover
 
-Coordinate the rollout in stages. Land the Gitleaks report output first. Grant the [shared read permissions](SETUP.md#codex-reviews) in all review and triage callers before requiring them in Agent Hub. Add the new optional inputs to the reusable workflows before sending them from CI. Switch the full set of gate results and reports together. The shared reader fetches the job logs. Verify the three exact required check names on a new PR head. [Evidence and configuration](SETUP.md#codex-reviews)
+All six CI orchestrators already supply the [required reports and permissions](SETUP.md#ai-reviews). Changing the shared implementation on `main` switches all three reviewers together for new runs. After rollout, check all three required names, verdicts and App identities against the same PR head in each repository. Compare duration, API usage and review quality.
 
 Call the workflow on `main` with the existing reviewer inputs and named secrets. The optional boolean `publish` defaults to `false`. A review preview uses the read-only workflow token, writes its proposed verdict and inline comments to the run summary, and fails on a blocking or unusable result. Alert previews validate the configured parent issue when a ticket needs one and report how many issues they would create, update or close. An online preview still uses the caller’s inference budget.
 
@@ -51,7 +51,7 @@ Run [RoboCop’s triage tests](../agents/robo-cop/tests/triage/) for alert group
 
 | Action | What it does |
 | --- | --- |
-| [run-codex-review](../.github/actions/run-codex-review/action.yml) | Assemble the tool configuration and evidence files, then run one read-only Codex session. |
+| [run-ai-review](../.github/actions/run-ai-review/action.yml) | Assemble the tool configuration and evidence files, then run one read-only Agents SDK investigation. |
 | [publish-ai-review](../.github/actions/publish-ai-review/action.yml) | Use the [shared verdict validator](../agents/shared/review/scripts/validate-verdict.js), check revisions and added lines, then summarize and optionally publish the review. |
 | [group-security-alerts](../.github/actions/group-security-alerts/action.yml) | Handle security alert grouping for RoboCop. |
 | [triage-issues](../.github/actions/triage-issues/action.yml) | Routes issue events and gives Clerk Kent scoped access for one issue. |
@@ -63,11 +63,11 @@ The investigation uses the caller’s read token and one model key. Its GitHub A
 
 RoboCop accepts calls to reusable workflows on `main` in VanillaIceCube/infrastructure and VanillaIceCube/agent-hub with their designated credentials. It reviews changes to the workflow implementation, permissions and secret use. Third-party references require a full commit SHA.
 
-**Review checks.** The [shared action](../.github/actions/run-codex-review/action.yml) prepares the current head, base, run and attempt. Every reviewer can inspect the filtered reports. The [review schema](../agents/shared/review/config/review.schema.json) defines four [verdicts](WORKFLOWS.md#codex-reviews). Both `APPROVE` and `COMMENT` require the reviewer’s eligibility checks to pass. Lint Eastwood requires successful lint and tests. RoboCop requires verified CodeQL coverage and successful vulnerability, malware and secret scans in every repository. Only blocking findings belong in inline comments. There are no replies, prior-review lookups or thread updates.
+**Review checks.** The [shared action](../.github/actions/run-ai-review/action.yml) prepares the current head, base, run and attempt. Every reviewer can inspect the filtered reports. The [review schema](../agents/shared/review/config/review.schema.json) defines four [verdicts](WORKFLOWS.md#ai-reviews). Both `APPROVE` and `COMMENT` require the reviewer’s eligibility checks to pass. Lint Eastwood requires successful lint and tests. RoboCop requires verified CodeQL coverage and successful vulnerability, malware and secret scans in every repository. Only blocking findings belong in inline comments. There are no replies, prior-review lookups or thread updates.
 
 All three reviewers can inspect major Dependabot releases and applicable auto-merge checks. If the Dependabot metadata step fails or a required auto-merge lookup fails, Obi-Wan stops and the others see the evidence gap. Only Obi-Wan must supply a sourced recommendation for major upgrades.
 
-**Budget.** Each PR investigation uses the pinned Codex Action with medium effort. The [Responses API settings](../agents/shared/triage/scripts/request.js) govern alert grouping independently. The alert summary includes both model requests when RoboCop looks up repository evidence. A total is unknown if either request lacks the corresponding measurement. Pricing eligibility is checked per request.
+**Budget.** Each reviewer uses the Responses API with medium reasoning effort. A run has 20 minutes and 24 turns, with up to 8,192 output tokens per response. Automatic model retries and tracing are disabled. Check the investigation log for request and token totals. Confirm actual charges in the reviewer’s API project, including hosted search. The [Responses API settings](../agents/shared/triage/scripts/request.js) govern alert grouping independently. The alert summary includes both model requests when RoboCop looks up repository evidence. A total is unknown if either request lacks the corresponding measurement. Pricing eligibility is checked per request.
 
 **Shared ticket handling.** Clerk Kent and RoboCop read back the planning values they write and confirm a new parent on the child. They check sister links on both issues across all pages before and after a write. Clerk Kent checks dependencies in both directions.
 

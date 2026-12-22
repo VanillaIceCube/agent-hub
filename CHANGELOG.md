@@ -4,12 +4,18 @@ All notable changes to this project are documented in this file.
 
 ## 2026-12-22
 
+### Added
+
+- All three PR reviewers can inspect Git history, filtered CI evidence and public documentation through the same read-only Agents SDK tools.
+
 ### Fixed
 
 - Reviewers can read artifact guides such as `credentials-guide.md` without exposing key files or files inside credential directories.
 
 ### Changed
 
+- Find agent capabilities in `agents/shared/core/tools/` and run `npm ci --ignore-scripts` and `npm test` from the repository root.
+- Obi-Wan, Lint Eastwood and RoboCop now use the Responses API through the OpenAI Agents SDK. Each keeps its own key, instructions and publishing identity.
 - Dependabot Policy now listens for the renamed CI orchestrator. The previous CI title is retired.
 - The separate lint and test gates replace the combined Workflow lint check.
 
@@ -26,7 +32,7 @@ All notable changes to this project are documented in this file.
 - RoboCop now requires a successful malware scan on Infrastructure PRs, matching the other five repositories.
 - Agent Hub now runs workflow lint and the full Node.js suite as independent Infrastructure gates. Reviewers receive both results even when one gate fails.
 - All three PR reviewers now wait for the same checks and can inspect the same filtered reports, alerts, major releases and auto-merge evidence. Issue and alert triage can request [repository evidence](docs/WORKFLOWS.md#shared-reads-and-separate-decisions) with the same read permissions. Publication stays separate.
-- Find alert grouping in [group-security-alerts](.github/actions/group-security-alerts/), evidence readers in [run-codex-review](.github/actions/run-codex-review/) and [verdict validation](agents/shared/review/scripts/validate-verdict.js) in shared review code.
+- Find alert grouping in [group-security-alerts](.github/actions/group-security-alerts/), evidence readers in [run-ai-review](.github/actions/run-ai-review/) and [verdict validation](agents/shared/review/scripts/validate-verdict.js) in shared review code.
 - Find the Codex tool settings and verdict schema in [review/config/](agents/shared/review/config/). Shared instructions remain in [review/prompts/](agents/shared/review/prompts/).
 - Each agent now keeps its identity in one `system.md`. RoboCop uses the same voice in PR reviews and alert summaries while keeping ticket titles and recommendations practical.
 - Group workflow names by responsibility in Actions. CI and scheduled CodeQL scans now use Infrastructure’s `gate-codeql.yml`.
