@@ -2,6 +2,13 @@
 
 All notable changes to this project are documented in this file.
 
+## 2026-12-22
+
+### Changed
+
+- Dependabot Policy now listens for the renamed CI orchestrator. The previous CI title is retired.
+- The separate lint and test gates replace the combined Workflow lint check.
+
 ## 2026-12-21
 
 ### Fixed
