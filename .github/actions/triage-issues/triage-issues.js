@@ -3,12 +3,11 @@
 const fs = require("node:fs");
 const path = require("node:path");
 const { setTimeout: sleep } = require("node:timers/promises");
-const {
-  apiHeaders, githubClient, githubError, githubFetch, request, TriageError,
-} = require("../../../agents/shared/core/scripts/github");
-const { requestResponse } = require("../../../agents/shared/core/scripts/openai");
+const { apiHeaders, githubFetch, TriageError } = require("../../../agents/shared/core/scripts/github");
+const { requestResponse, respondWithEvidence } = require("../../../agents/shared/core/scripts/openai");
 const { intake, routeOpenedIssue } = require("../../../agents/clerk-kent/triage/scripts/triage-issue");
-const { allowed, appSlug } = require("../../../agents/clerk-kent/triage/scripts/issue-access");
+const { issueAccess } = require("../../../agents/shared/triage/scripts/issue-app");
+const { appSlug } = require("../../../agents/clerk-kent/triage/scripts/issue-access");
 
 function ensureLane(id, options) {
   const { ensureIssueLane } = require(path.resolve("policy/.github/scripts/judeverse-project.js"));
@@ -28,7 +27,7 @@ function routeEvent(event, laneFor = ensureLane) {
 }
 
 // Routing runs before dependencies are installed or App credentials are available.
-function issueAccess(env) {
+function clerkAccess(env) {
   const { createAppAuth } = require("@octokit/auth-app");
   const { request: octokit } = require("@octokit/request");
   const auth = createAppAuth({
@@ -36,39 +35,7 @@ function issueAccess(env) {
     privateKey: env.ISSUE_PRIVATE_KEY,
     request: octokit.defaults({ headers: apiHeaders, request: { fetch: githubFetch } }),
   });
-  let installationId;
-
-  return async (repos, permission = "read") => {
-    const names = [...new Set(repos)].sort();
-    if (!names.length || !names.every(name => allowed.includes(name)) ||
-        !["read", "write"].includes(permission) || (permission === "write" && names.length > 2)) {
-      throw new Error("Invalid issue token scope.");
-    }
-    if (!installationId) {
-      const app = await auth({ type: "app" });
-      const installation = await request(`repos/${names[0]}/installation`, app.token);
-      if (installation.app_slug !== appSlug || !Number.isSafeInteger(installation.id) || installation.id < 1) {
-        throw new TriageError("Unexpected GitHub App.");
-      }
-      installationId = installation.id;
-    }
-    const { token } = await auth({
-      type: "installation", installationId, permissions: { issues: permission },
-      repositoryNames: names.map(name => name.split("/")[1]),
-    }).catch(error => {
-      if (error.response) throw githubError(error.status, new Headers(error.response.headers));
-      throw new TriageError("Could not obtain a GitHub installation token.");
-    });
-    if (!token) throw new TriageError("Missing GitHub installation token.");
-    const github = githubClient(token);
-    if (permission === "write") {
-      for (const name of names) {
-        const repo = await github.rest(`repos/${name}`);
-        if (repo.visibility !== "public") throw new TriageError("Only public repositories can receive issue updates.");
-      }
-    }
-    return github;
-  };
+  return issueAccess(auth, appSlug);
 }
 
 async function run(env, { access, laneFor = ensureLane, send = requestResponse } = {}, wait = sleep) {
@@ -79,9 +46,10 @@ async function run(env, { access, laneFor = ensureLane, send = requestResponse }
   };
   const apiKey = env.TRIAGE_OPENAI_API_KEY;
   const projectId = env.OPENAI_PROJECT_ID;
-  const requestModel = apiKey && projectId ? body => send(body, { apiKey, projectId, timeout: 30_000 }) : null;
+  const requestModel = apiKey && projectId ? body =>
+    respondWithEvidence(send, body, { apiKey, projectId, timeout: 30_000 }, env) : null;
   const retry = {};
-  const attempt = () => intake(source, { access: access ?? issueAccess(env), laneFor, send: requestModel }, retry);
+  const attempt = () => intake(source, { access: access ?? clerkAccess(env), laneFor, send: requestModel }, retry);
 
   for (const delay of [15_000, 60_000]) {
     try {
@@ -110,4 +78,4 @@ if (require.main === module) main(process.env).catch(error => {
   process.exitCode = 1;
 });
 
-module.exports = { issueAccess, routeEvent, run };
+module.exports = { clerkAccess, routeEvent, run };

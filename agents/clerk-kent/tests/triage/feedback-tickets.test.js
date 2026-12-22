@@ -3,7 +3,8 @@
 const assert = require("node:assert/strict");
 const test = require("node:test");
 const { TriageError } = require("../../../shared/core/scripts/github");
-const { allowed, feedbackId } = require("../../triage/scripts/issue-access");
+const { allowed } = require("../../../shared/triage/scripts/issue-reader");
+const { feedbackId } = require("../../triage/scripts/issue-access");
 const { hash, quote, splitBody } = require("../../triage/scripts/feedback-tickets");
 const { feedbackFixture, plan, bot, template, notoli } = require("../fixtures/site");
 

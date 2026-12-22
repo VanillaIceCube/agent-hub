@@ -2,10 +2,11 @@
 
 const { TriageError } = require("../../../shared/core/scripts/github");
 const { issueAt, issueDefaults, issueKey, issueRef, restoreBacklog } = require("../../../shared/triage/scripts/issues");
-const { allowed, fromClerk, openIssue, readIssue, readSource } = require("./issue-access");
+const { allowed, openIssue } = require("../../../shared/triage/scripts/issue-reader");
+const { fromClerk, readIssue, readSource } = require("./issue-access");
 const { classify } = require("./classify-issue");
 const { parentMarker, quote, splitBody, withFooter } = require("./feedback-tickets");
-const { candidate, limit, references, terms } = require("./issue-candidates");
+const { candidate, limit, references, terms } = require("../../../shared/triage/scripts/issue-candidates");
 
 function marker(reference) {
   return `${parentMarker}${reference} -->`;

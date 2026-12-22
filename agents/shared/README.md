@@ -1,18 +1,22 @@
 # Shared agent code
 
-Put an operation here when several agents use it. Pass each agent’s decisions into the shared code. Keep imports of individual agents and GitHub Actions out of this directory.
+Put reusable capabilities here, even when only one workflow currently has permission to use them. Pass each agent’s decisions into the shared code. Keep imports of individual agents and GitHub Actions out of this directory.
 
 ## Core
 
-[Core scripts](core/scripts/) provide the GitHub and OpenAI clients and the list of participating repositories. Both review and triage use them.
+[Core scripts](core/scripts/) provide the [prompt loader](core/scripts/prompts.js), GitHub and OpenAI clients and the list of participating repositories. Both review and triage use them.
 
 ## Pull requests
 
-[Review scripts](review/scripts/) combine each reviewer’s evidence with earlier discussion and a numbered diff. They build the model request, validate the verdict and place comments. [Shared prompts](review/prompts/) cover review threads and gateway rules.
+The [shared action](../../.github/actions/run-codex-review/) prepares read-only Git, CI and artifact access. [Shared prompts](review/prompts/) guide the investigation. The [review configuration](review/config/) defines tool access and the verdict format. The [verdict validator](review/scripts/validate-verdict.js) checks the result and approval eligibility. The [publisher](../../.github/actions/publish-ai-review/) verifies added lines and checks the live revisions before writing.
+
+Each PR reviewer can inspect [major upgrade releases](review/scripts/get-major-upgrade-evidence.js) and [auto-merge evidence](review/scripts/get-auto-merge-evidence.js) when relevant. Infrastructure skips the auto-merge lookup. The [scanner reader](review/scripts/get-security-evidence.js) collects evidence separately from the [CodeQL coverage assessment](review/scripts/evaluate-codeql-results.js). All three reviewers see the same filtered details. RoboCop uses the assessment to decide whether a security approval is possible.
 
 ## Issue triage
 
-[Triage scripts](triage/scripts/) read issues, verify planning fields, attach parents and check links in both directions. [Clerk Kent](../clerk-kent/README.md) and [RoboCop](../robo-cop/README.md) decide which updates to request.
+The [GitHub App helper](triage/scripts/issue-app.js) verifies the caller’s identity and limits issue access to JudeVerse. Callers can [search for candidates](triage/scripts/issue-candidates.js), [read issues and comments](triage/scripts/issue-reader.js), [verify a published branch](triage/scripts/find-issue-branch.js) and [collect alerts](triage/scripts/collect-alerts.js) with their own credentials. Each task receives only the data its workflow supplies.
+
+The [alert grouping request](triage/scripts/request.js) defines model settings and reports usage for RoboCop. [Triage scripts](triage/scripts/) read issues, verify planning fields, attach parents and check links in both directions. [Clerk Kent](../clerk-kent/README.md) and [RoboCop](../robo-cop/README.md) decide which updates to request.
 
 ## Verification
 

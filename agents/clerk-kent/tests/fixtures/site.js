@@ -3,7 +3,7 @@
 const assert = require("node:assert/strict");
 const { intake } = require("../../triage/scripts/triage-issue");
 const { TriageError } = require("../../../shared/core/scripts/github");
-const { allowed } = require("../../triage/scripts/issue-access");
+const { allowed } = require("../../../shared/triage/scripts/issue-reader");
 const { fields } = require("../../triage/scripts/classify-issue");
 
 const owner = "vanillaicecube";
@@ -169,15 +169,15 @@ class Site {
       const field = query.match(/(relatesTo|blockedBy|blocking)\(first:/)[1];
       return { node: { state: issue.state.toUpperCase(), [field]: this.related(issue, field, Number(args.after)) } };
     }
-    if (query.includes("FeedbackEvidence")) {
+    if (query.includes("IssueEvidence")) {
       const item = this.issues.get(`${args.owner}/${args.repo}#${args.n}`);
       return { repository: { issue: this.graph(item) } };
     }
-    if (query.includes("FeedbackSearchEvidence")) return { nodes: args.ids.map(id => this.graph(get(id))) };
-    if (query.includes("FeedbackDevelopment")) {
+    if (query.includes("IssueSearchEvidence")) return { nodes: args.ids.map(id => this.graph(get(id))) };
+    if (query.includes("IssueDevelopment")) {
       return { node: { timelineItems: { nodes: this.events.get(args.id) ?? [] } } };
     }
-    if (query.includes("FeedbackRef")) {
+    if (query.includes("IssueBranchRef")) {
       assert.match(query, /\bref\(qualifiedName:\$ref\)/);
       const name = args.ref.slice("refs/heads/".length);
       const found = this.branches.has(`${args.owner}/${args.repo}/${name}`);

@@ -1,26 +1,10 @@
 "use strict";
 
-const name = "RoboCop";
-
-function assess({ event }, { codeqlApprovalEligible }) {
-  if (event === "APPROVE" && codeqlApprovalEligible !== true) {
-    return { blocked: "RoboCop cannot approve without verified CodeQL evidence." };
-  }
-  return {};
+function prepare({ evidence }) {
+  const { upstream_gates, codeql_interpretation } = evidence.security;
+  const required = ["secret_scan", "dependency_vulnerability", "dependency_malware"];
+  return codeql_interpretation?.approval_eligible === true &&
+    required.every(key => upstream_gates?.[key] === "success");
 }
 
-module.exports = {
-  name,
-  writeEvidence: require("./context"),
-  assess,
-  format: {
-    icon: "🤖",
-    findings: "⚠️ Security findings",
-    evidence: "📋 Evidence",
-    actions: "▶️ Directive",
-  },
-  incomplete: {
-    summary: "**REVIEW INCOMPLETE. DIRECTIVE: CHECK FAILED. SECURITY VERDICT: WITHHELD.** DIFF SIZE EXCEEDS AUTHORIZED REVIEW PARAMETERS. PARTIAL EVIDENCE DOES NOT CONSTITUTE SECURITY CLEARANCE.",
-    action: "REDUCE DIFF SCOPE OR AUTHORIZE A HIGHER REVIEW BUDGET, THEN RESUBMIT FOR SECURITY SCAN.",
-  },
-};
+module.exports = { name: "RoboCop", prepare };

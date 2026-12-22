@@ -1,14 +1,14 @@
 # 🤖 RoboCop
 
-RoboCop reviews security evidence on pull requests and maintains GitHub issues for open security alerts. Infrastructure runs the scanners.
+RoboCop reviews security evidence on pull requests and maintains GitHub issues for open security alerts. Both tasks use [RoboCop’s identity and voice](system.md). Infrastructure runs the scanners.
 
 ## Security review
 
-The [review workflow](../../.github/workflows/review-security.yml) collects [scan results](review/scripts/get-security-evidence.js) for the current head. The [review prompts](review/prompts/) guide the assessment. The [CodeQL evaluator](review/scripts/evaluate-codeql-results.js) checks analyzer coverage and any required default-branch baseline. The [reviewer](review/scripts/reviewer.js) blocks approval when it cannot verify coverage.
+The [review workflow](../../.github/workflows/review-security.yml) collects [scan results](../shared/review/scripts/get-security-evidence.js) for the current head. The [review instructions](review/prompts/prompt.md) guide the assessment. The [CodeQL evaluator](../shared/review/scripts/evaluate-codeql-results.js) checks analyzer coverage and any required default-branch baseline. The [shared publisher](../../.github/actions/publish-ai-review/) blocks approval when it cannot verify coverage.
 
 ## Alert triage
 
-The source repository [controls alert triage](../../docs/SETUP.md#agent-switches) independently of PR reviews. The [triage workflow](../../.github/workflows/triage-security.yml) processes one CodeQL, vulnerability or malware feed. The [triage prompts](triage/prompts/) group alerts by fix. [Ticket synchronization](triage/scripts/sync-security-alerts.js) updates matching issues and closes resolved or superseded ones. [Sister matching](triage/scripts/link-security-sisters.js) checks the source evidence across repositories.
+The source repository [controls alert triage](../../docs/SETUP.md#agent-switches) independently of PR reviews. The [triage workflow](../../.github/workflows/triage-security.yml) processes one CodeQL, vulnerability or malware feed. The [triage instructions](triage/prompts/prompt.md) group alerts by fix and keep the agent’s voice in the summary field. [Ticket synchronization](triage/scripts/sync-security-alerts.js) updates matching issues and closes resolved or superseded ones. [Sister matching](triage/scripts/link-security-sisters.js) checks the source evidence across repositories.
 
 RoboCop maintains its own planning fields. [Clerk Kent](../clerk-kent/README.md) can link these tickets to other work.
 

@@ -1,4 +1,4 @@
-name: AI Build Sheriff Review
+name: Review · Build · Lint Eastwood
 
 on:
   workflow_call:
@@ -33,12 +33,6 @@ on:
         type: string
       dependency_malware_report:
         type: string
-      lint_evidence:
-        description: Status and bounded log outputs from the lint gate.
-        type: string
-      test_evidence:
-        description: Status and bounded log outputs from the test gate.
-        type: string
     secrets:
       LINT_EASTWOOD_OPENAI_API_KEY:
         required: true
@@ -50,16 +44,25 @@ concurrency:
   cancel-in-progress: false
 
 permissions:
-  contents: read
-  pull-requests: read
+  actions: read
   checks: read
+  contents: read
+  deployments: read
+  issues: read
+  pull-requests: read
+  security-events: read
   statuses: read
+  vulnerability-alerts: read
 
 jobs:
-  review:
+  investigate:
     if: github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name == github.repository
-    name: Lint Eastwood build sheriff review
+    name: Investigate with Lint Eastwood
     runs-on: ubuntu-latest
+    timeout-minutes: 25
+    outputs:
+      review: ${{ steps.codex.outputs.review }}
+      eligible: ${{ steps.codex.outputs.eligible }}
     steps:
       - name: Check out the workflow implementation
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
@@ -67,97 +70,42 @@ jobs:
           repository: ${{ job.workflow_repository }}
           ref: ${{ job.workflow_sha }}
           persist-credentials: false
-
-      - name: Get pull request diff
-        id: pr-diff
-        uses: ./.github/actions/get-pr-diff
+      - name: Run independent Codex review
+        id: codex
+        uses: ./.github/actions/run-codex-review
         with:
-          base_sha: ${{ github.event.pull_request.base.sha }}
-          head_sha: ${{ github.event.pull_request.head.sha }}
-          omit_frontend_npm_lockfile: ${{ github.event.repository.name != 'infrastructure' }}
+          reviewer: lint-eastwood
+          model_key: ${{ secrets.LINT_EASTWOOD_OPENAI_API_KEY }}
+          diagnostics: ${{ vars.REVIEW_DIAGNOSTICS }}
+          gates: ${{ toJSON(inputs) }}
 
-      - name: Create Lint Eastwood GitHub App token
-        id: app-token
-        uses: actions/create-github-app-token@acaece7d8da19e4b5d04e168913c70a76932682e # v3.5.0
+  review:
+    needs: investigate
+    if: >-
+      !cancelled() && github.event_name == 'pull_request' &&
+      github.event.pull_request.head.repo.full_name == github.repository
+    name: Lint Eastwood build sheriff review
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      contents: read
+      pull-requests: read
+    steps:
+      - name: Require a completed investigation
+        if: needs.investigate.result != 'success' || needs.investigate.outputs.review == ''
+        run: exit 1
+      - name: Check out the workflow implementation
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
         with:
-          app-id: ${{ vars.LINT_EASTWOOD_APP_ID }}
-          private-key: ${{ secrets.LINT_EASTWOOD_PRIVATE_KEY }}
-          owner: ${{ github.repository_owner }}
-          repositories: ${{ github.event.repository.name }}
-          permission-contents: read
-          permission-pull-requests: read
-
-      - name: Get prior Lint Eastwood reviews
-        uses: ./.github/actions/get-prior-ai-reviews
-        with:
-          github_token: ${{ steps.app-token.outputs.token }}
-          app_slug: ${{ steps.app-token.outputs.app-slug }}
-          persona_name: "Lint Eastwood"
-          output_path: ${{ runner.temp }}/build-prior-reviews.json
-
-      - name: Write build review context
-        if: steps.pr-diff.outputs.truncated != 'true'
-        uses: ./.github/actions/write-review-context
-        with:
-          context_path: ${{ runner.temp }}/build-review-context.txt
-          prior_reviews_path: ${{ runner.temp }}/build-prior-reviews.json
-          diff_path: ${{ steps.pr-diff.outputs.linediff_path }}
-        env:
-          LINT_RESULT: ${{ inputs.lint_result || 'unknown' }}
-          TEST_RESULT: ${{ inputs.test_result || 'unknown' }}
-          LINT_EVIDENCE: ${{ inputs.lint_evidence || '{}' }}
-          TEST_EVIDENCE: ${{ inputs.test_evidence || '{}' }}
-
-      - name: Call Lint Eastwood
-        if: steps.pr-diff.outputs.truncated != 'true'
-        id: openai
-        uses: ./.github/actions/request-ai-response
-        with:
-          api_key: ${{ secrets.LINT_EASTWOOD_OPENAI_API_KEY }}
-          project_id: ${{ vars.OPENAI_REVIEWERS_PROJECT_ID }}
-          diff_path: ${{ runner.temp }}/build-review-context.txt
-          model: ${{ vars.AI_REVIEW_MODEL }}
-          reasoning_effort: ${{ vars.AI_REVIEW_REASONING_EFFORT }}
-          max_output_tokens: ${{ vars.AI_REVIEW_MAX_OUTPUT_TOKENS }}
-
-      - name: Create Lint Eastwood publishing token
-        if: inputs.publish
-        id: publisher-token
-        uses: actions/create-github-app-token@acaece7d8da19e4b5d04e168913c70a76932682e # v3.5.0
-        with:
-          app-id: ${{ vars.LINT_EASTWOOD_APP_ID }}
-          private-key: ${{ secrets.LINT_EASTWOOD_PRIVATE_KEY }}
-          owner: ${{ github.repository_owner }}
-          repositories: ${{ github.event.repository.name }}
-          permission-contents: read
-          permission-pull-requests: write
-
-      - name: Publish Lint Eastwood native review
-        if: steps.pr-diff.outputs.truncated != 'true'
+          repository: ${{ job.workflow_repository }}
+          ref: ${{ job.workflow_sha }}
+          persist-credentials: false
+      - name: Validate and deliver the review
         uses: ./.github/actions/publish-ai-review
         with:
+          reviewer: lint-eastwood
+          review: ${{ needs.investigate.outputs.review }}
+          eligible: ${{ needs.investigate.outputs.eligible }}
           publish: ${{ inputs.publish }}
-          github_token: ${{ steps.publisher-token.outputs.token || steps.app-token.outputs.token }}
-          evidence_token: ${{ github.token }}
-          app_slug: ${{ steps.app-token.outputs.app-slug }}
-          review_json: ${{ steps.openai.outputs.content }}
-          persona_name: "Lint Eastwood"
-
-      - name: Publish incomplete Lint Eastwood review
-        if: steps.pr-diff.outputs.truncated == 'true'
-        uses: ./.github/actions/publish-ai-review
-        with:
-          publish: ${{ inputs.publish }}
-          github_token: ${{ steps.publisher-token.outputs.token || steps.app-token.outputs.token }}
-          evidence_token: ${{ github.token }}
-          app_slug: ${{ steps.app-token.outputs.app-slug }}
-          persona_name: "Lint Eastwood"
-          diff_bytes: ${{ steps.pr-diff.outputs.diff_bytes }}
-          max_bytes: ${{ steps.pr-diff.outputs.max_bytes }}
-
-      - name: Fail incomplete Lint Eastwood review
-        if: steps.pr-diff.outputs.truncated == 'true'
-        shell: bash
-        run: |
-          echo "::error::Lint Eastwood could not review the complete pull-request diff."
-          exit 1
+          app_id: ${{ vars.LINT_EASTWOOD_APP_ID }}
+          private_key: ${{ inputs.publish && secrets.LINT_EASTWOOD_PRIVATE_KEY || '' }}

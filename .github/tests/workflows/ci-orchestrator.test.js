@@ -9,11 +9,7 @@ const YAML = require("yaml");
 const workflow = YAML.parse(fs.readFileSync(path.join(__dirname, "../../workflows/ci-orchestrator.yml"), "utf8"));
 
 test("Required CI waits for all gates and restricts reviewer credentials to same-repo PRs", () => {
-  assert.equal(workflow.name, "CI");
-  const required = workflow.jobs["workflow-lint"];
-  assert.equal(required.name, "Workflow lint");
-  assert.deepEqual(required.needs, ["lints", "tests"]);
-  assert.equal(required.if, "always()");
+  assert.equal(workflow.name, "CI · Orchestrator");
   const { jobs } = workflow;
   const gates = ["lints", "tests", "codeql", "secrets", "dependency-vulnerability", "dependency-malware"];
   for (const [id, file] of [["lints", "gate-lint"], ["tests", "gate-test"]]) {
@@ -43,16 +39,54 @@ test("Required CI waits for all gates and restricts reviewer credentials to same
   }
 });
 
-test("existing and incoming callers can pass their evidence during the reviewer rollout", () => {
+test("all reviewers keep separate credentials and run trusted code before and after Codex", () => {
   for (const kind of ["code", "build", "security"]) {
-    const file = path.join(__dirname, "../../workflows/review-" + kind + ".yml");
-    const inputs = YAML.parse(fs.readFileSync(file, "utf8")).on.workflow_call.inputs;
-    for (const key of Object.keys(workflow.jobs[kind + "-review"].with)) assert.ok(inputs[key], key);
-    for (const key of ["lint_result", "test_result", "secret_scan_report", "secret_scan_result",
-      "codeql_result", "codeql_scope_status", "codeql_scope_python", "codeql_scope_javascript", "codeql_scope_actions",
-      "dependency_vulnerability_result", "dependency_vulnerability_report", "dependency_malware_result", "dependency_malware_report"]) {
-      assert.equal(inputs[key].type, "string", key);
-      assert.ok(!inputs[key].required, key);
+    const caller = workflow.jobs[kind + "-review"];
+    assert.equal(caller.with.lint_evidence, undefined);
+    assert.equal(caller.with.test_evidence, undefined);
+    assert.equal(caller.uses, "VanillaIceCube/agent-hub/.github/workflows/review-" + kind + ".yml@main");
+    const flow = YAML.parse(fs.readFileSync(path.join(__dirname, "../../workflows/review-" + kind + ".yml"), "utf8"));
+    assert.deepEqual(flow.permissions, caller.permissions);
+    assert.deepEqual(Object.keys(flow.on.workflow_call.inputs).sort(), Object.keys(caller.with).sort());
+    assert.deepEqual(Object.keys(flow.on), ["workflow_call"]);
+    assert.equal(flow.on.workflow_call.inputs.publish.default, false);
+    const { investigate, review } = flow.jobs;
+    for (const [key, permission] of Object.entries(flow.permissions)) {
+      assert.equal(permission, "read");
+      assert.equal(caller.permissions[key], permission);
     }
+    for (const job of [investigate, review]) {
+      assert.match(job.if, /github.event.pull_request.head.repo.full_name == github.repository/);
+      const checkout = job.steps.find(step => step.uses?.startsWith("actions/checkout@"));
+      assert.equal(checkout.with.repository, "${{ job.workflow_repository }}");
+      assert.equal(checkout.with.ref, "${{ job.workflow_sha }}");
+      assert.equal(checkout.with["persist-credentials"], false);
+    }
+    assert.equal(investigate.steps.at(-1).uses, "./.github/actions/run-codex-review");
+    assert.equal(investigate.steps.at(-1).with.gates, "${{ toJSON(inputs) }}");
+    const inputs = ["diagnostics", "gates", "model_key", "reviewer"];
+    assert.equal(flow.permissions["security-events"], "read");
+    assert.deepEqual(Object.keys(investigate.steps.at(-1).with).sort(), inputs);
+    assert.doesNotMatch(JSON.stringify(investigate), /PRIVATE_KEY|prior-ai|write-review-context/);
+    assert.equal(review.needs, "investigate");
+    assert.equal(review.steps[0].run, "exit 1");
+    assert.match(review.steps[0].if, /result != 'success'/);
+    assert.deepEqual(review.permissions, { contents: "read", "pull-requests": "read" });
+    const publish = review.steps.at(-1);
+    assert.equal(publish.uses, "./.github/actions/publish-ai-review");
+    assert.equal(publish.with.eligible, "${{ needs.investigate.outputs.eligible }}");
+    assert.equal(publish.with.review, "${{ needs.investigate.outputs.review }}");
+    assert.equal(publish.with.publish, "${{ inputs.publish }}");
+    assert.doesNotMatch(JSON.stringify(review), /OPENAI_API_KEY/);
   }
+});
+
+test("review and triage use one repository read scope while board access stays separate", () => {
+  const load = name => YAML.parse(fs.readFileSync(path.join(__dirname, "../../workflows/" + name + ".yml"), "utf8"));
+  const issue = load("triage-issues").jobs;
+  const reference = workflow.jobs["code-review"].permissions;
+  assert.deepEqual(issue.intake.permissions, reference);
+  assert.deepEqual(load("triage-security").jobs.aggregate.permissions, reference);
+  assert.deepEqual(issue.board.permissions, { contents: "read" });
+  assert.ok(Object.values(reference).every(level => level === "read"));
 });

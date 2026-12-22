@@ -1,4 +1,4 @@
-name: CI
+name: CI · Orchestrator
 
 on:
   pull_request:
@@ -161,20 +161,6 @@ jobs:
       dependency_malware_report: ${{ needs.dependency-malware.outputs.malware_report }}
       secret_scan_result: ${{ needs.secrets.result }}
       secret_scan_report: ${{ needs.secrets.outputs.report }}
-
-  # Keep the existing required context until both hosted gates have been verified.
-  workflow-lint:
-    name: Workflow lint
-    needs: [lints, tests]
-    if: always()
-    runs-on: ubuntu-latest
-    permissions: {}
-    steps:
-      - name: Require lint and contract tests
-        env:
-          LINT: ${{ needs.lints.result }}
-          TESTS: ${{ needs.tests.result }}
-        run: test "$LINT" = success && test "$TESTS" = success
 
   result:
     name: Required CI

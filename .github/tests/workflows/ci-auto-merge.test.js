@@ -10,7 +10,7 @@ const workflow = YAML.parse(fs.readFileSync(path.join(__dirname, "../../workflow
 
 test("only a completed CI run can invoke the shared Dependabot policy", () => {
   const ci = YAML.parse(fs.readFileSync(path.join(__dirname, "../../workflows/ci-orchestrator.yml"), "utf8"));
-  assert.deepEqual(workflow.on, { workflow_run: { workflows: [ci.name, "CI · Orchestrator"], types: ["completed"] } });
+  assert.deepEqual(workflow.on, { workflow_run: { workflows: [ci.name], types: ["completed"] } });
   assert.deepEqual(workflow.permissions, { contents: "read" });
   const policy = workflow.jobs["dependabot-auto-merge"];
   assert.equal(policy.uses, "VanillaIceCube/infrastructure/.github/workflows/ci-auto-merge.yml@main");

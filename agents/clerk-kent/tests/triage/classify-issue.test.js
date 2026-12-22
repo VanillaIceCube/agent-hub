@@ -6,6 +6,18 @@ const { TriageError } = require("../../../shared/core/scripts/github");
 const { feedbackFixture } = require("../fixtures/site");
 const { encode, decode } = require("../../triage/scripts/classify-issue");
 
+test("Clerk Kent receives identity and task instructions separately from the report", async () => {
+  const { site, issue } = feedbackFixture();
+  const title = issue.title;
+  await site.run(issue);
+  const { body, input } = site.calls[0];
+  assert.match(body.instructions, /^You are Clerk Kent/);
+  assert.match(body.instructions, /Classify a GitHub issue/);
+  assert.equal(body.instructions.includes(title), false);
+  assert.equal(input.title, title);
+  assert.equal(body.text.format.strict, true);
+});
+
 test("a saved decision must preserve valid references for replay", () => {
   const { decision } = feedbackFixture();
   const saved = { plan: decision, originalTitle: "Title", bodyHash: "a".repeat(64), parent: null, sisters: [] };

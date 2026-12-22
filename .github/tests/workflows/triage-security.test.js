@@ -23,6 +23,8 @@ test("repository variables resolve in the ticket workflow and validated settings
   }
   const fetchStep = manifest.runs.steps.find(step => step.id === "alerts");
   const workflow = load(".github/workflows/triage-security.yml");
+  assert.equal(workflow.name, "Triage · Security · RoboCop");
+  assert.equal(workflow.jobs.aggregate.name, "Triage · Security · RoboCop");
   const call = workflow.jobs.aggregate.steps.find(step => step.uses === "./.github/actions/track-security-alerts");
   assert.equal(call.with.feed, "${{ inputs.feed }}");
   assert.equal(call.with["robocop-token"], "${{ steps.codeql-token.outputs.token || steps.dependabot-token.outputs.token }}");
@@ -35,6 +37,8 @@ test("repository variables resolve in the ticket workflow and validated settings
     assert.equal(fetchStep.env[variable], "${{ inputs." + input + " }}");
     assert.equal(draftStep.with[output], "${{ steps.alerts.outputs." + output + " }}");
   }
+  assert.equal(draftStep.uses, "./.github/actions/group-security-alerts");
+  assert.equal(draftStep.with.alerts_path, "${{ runner.temp }}/security-alerts.json");
   assert.equal(draftStep.if, "steps.alerts.outputs.has_alerts == 'true'");
 });
 
@@ -60,7 +64,7 @@ test("ticket previews and publication use separate repository-scoped tokens", ()
   assert.equal(worker.on.workflow_call.inputs.publish.default, false);
   assert.deepEqual(worker.permissions, {});
   const job = worker.jobs.aggregate;
-  assert.deepEqual(job.permissions, { contents: "read" });
+  assert.deepEqual(job.permissions, load(".github/workflows/review-code.yml").permissions);
   assert.equal(job.if, "vars.AGENT_HUB_SECURITY_TRIAGE_ENABLED == 'true' && " +
     "github.ref == format('refs/heads/{0}', github.event.repository.default_branch) && " +
     "(github.event_name == 'schedule' || github.event_name == 'workflow_dispatch')");

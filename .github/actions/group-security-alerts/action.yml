@@ -1,0 +1,44 @@
+name: Group Security Alerts
+description: Use RoboCop’s instructions to group security alerts into proposed work items.
+inputs:
+  api_key:
+    description: OpenAI API key.
+    required: true
+  project_id:
+    description: OpenAI project ID.
+    required: true
+  alerts_path:
+    description: Path to the security-alerts.json file prepared by track-security-alerts.
+    required: true
+  model:
+    description: OpenAI model name.
+    required: false
+  reasoning_effort:
+    description: Optional reasoning effort for grouping alerts.
+    required: false
+  max_output_tokens:
+    description: Maximum combined reasoning and visible output token budget.
+    required: false
+  enable_web_search:
+    description: Allow the model to search the public web for current primary-source evidence.
+    required: false
+    default: "false"
+outputs:
+  content:
+    description: RoboCop’s proposed alert groups.
+    value: ${{ steps.chat.outputs.content }}
+runs:
+  using: composite
+  steps:
+    - id: chat
+      shell: bash
+      env:
+        READ_TOKEN: ${{ github.token }}
+        OPENAI_API_KEY: ${{ inputs.api_key }}
+        OPENAI_PROJECT_ID: ${{ inputs.project_id }}
+        REASONING_EFFORT: ${{ inputs.reasoning_effort }}
+        MODEL: ${{ inputs.model }}
+        MAX_OUTPUT_TOKENS: ${{ inputs.max_output_tokens }}
+        ENABLE_WEB_SEARCH: ${{ inputs.enable_web_search }}
+        ALERTS_PATH: ${{ inputs.alerts_path }}
+      run: node "$GITHUB_ACTION_PATH/group-security-alerts.js"

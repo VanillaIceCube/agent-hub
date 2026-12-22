@@ -4,16 +4,35 @@ All notable changes to this project are documented in this file.
 
 ## 2026-12-22
 
+### Fixed
+
+- Reviewers can read artifact guides such as `credentials-guide.md` without exposing key files or files inside credential directories.
+
 ### Changed
 
-- Keep Dependabot Policy running under both CI titles while the orchestrator is renamed.
-- Run lint and tests through the shared gates and keep the existing required check during migration. Clerk Kent now adds issues to JudeVerse independently of AI classification.
+- Dependabot Policy now listens for the renamed CI orchestrator. The previous CI title is retired.
+- The separate lint and test gates replace the combined Workflow lint check.
 
 ## 2026-12-21
 
-### Added
+### Fixed
 
-- All three PR review workflows accept the upcoming CI evidence fields. Current callers and review decisions remain unchanged until the Codex cutover.
+- Missing CI step details no longer hide other jobs from reviewers. Invalid optional production observations produce a warning and leave the review running.
+- Alert grouping now includes the initial repository lookup request in token totals and estimated cost.
+
+### Changed
+
+- Reviewers can pass their check with a non-blocking suggestion in the PR review summary. Dependabot auto-merge still requires three explicit approvals on the current revision.
+- RoboCop now requires a successful malware scan on Infrastructure PRs, matching the other five repositories.
+- Agent Hub now runs workflow lint and the full Node.js suite as independent Infrastructure gates. Reviewers receive both results even when one gate fails.
+- All three PR reviewers now wait for the same checks and can inspect the same filtered reports, alerts, major releases and auto-merge evidence. Issue and alert triage can request [repository evidence](docs/WORKFLOWS.md#shared-reads-and-separate-decisions) with the same read permissions. Publication stays separate.
+- Find alert grouping in [group-security-alerts](.github/actions/group-security-alerts/), evidence readers in [run-codex-review](.github/actions/run-codex-review/) and [verdict validation](agents/shared/review/scripts/validate-verdict.js) in shared review code.
+- Find the Codex tool settings and verdict schema in [review/config/](agents/shared/review/config/). Shared instructions remain in [review/prompts/](agents/shared/review/prompts/).
+- Each agent now keeps its identity in one `system.md`. RoboCop uses the same voice in PR reviews and alert summaries while keeping ticket titles and recommendations practical.
+- Group workflow names by responsibility in Actions. CI and scheduled CodeQL scans now use Infrastructure’s `gate-codeql.yml`.
+- Clerk Kent’s issue workflow adds opened and reopened issues to JudeVerse even when AI triage is off. Use `triage-issues.yml` for manual retries.
+- GitHub Actions now shows the agent’s name alongside each of the three review tasks and two triage tasks.
+- CI runs three independent Codex reviews. Each reviewer inspects JudeVerse source, CI results and verified text artifacts without executing PR code. Screenshots and videos appear in the artifact inventory only. A separate job verifies the verdict and publishes only when enabled. Reviews skip PR discussions and leave existing threads alone.
 
 ## 2026-12-18
 

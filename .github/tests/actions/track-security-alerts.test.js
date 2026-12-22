@@ -10,7 +10,7 @@ const {
   writeSource,
   reconcile,
 } = require("../../actions/track-security-alerts/track-security-alerts");
-const { run: requestReview } = require("../../actions/request-ai-response/request-ai-response");
+const { run: groupSecurityAlerts } = require("../../actions/group-security-alerts/group-security-alerts");
 
 const feeds = ["codeql", "vulnerability", "malware"];
 const reader = { FEED: "codeql", ROBOCOP_TOKEN: "fixture-reader" };
@@ -113,7 +113,8 @@ async function runFeed(t, feed, { empty = false, settings = {}, severity = "medi
       recommendation: "Apply the fixture correction.", alert_refs: [ref],
     }] };
     const output = path.join(dir, "provider-output");
-    await requestReview({
+    await groupSecurityAlerts({
+      GITHUB_REPOSITORY: "VanillaIceCube/agent-hub",
       MODEL: outputs.model,
       REASONING_EFFORT: outputs.reasoning_effort,
       MAX_OUTPUT_TOKENS: outputs.max_output_tokens,
@@ -121,15 +122,16 @@ async function runFeed(t, feed, { empty = false, settings = {}, severity = "medi
       OPENAI_API_KEY: "synthetic-api-key",
       OPENAI_PROJECT_ID: "synthetic-ai-project",
       RUNNER_TEMP: dir,
-      DIFF_PATH: path.join(dir, "security-alerts.json"),
+      ALERTS_PATH: path.join(dir, "security-alerts.json"),
       GITHUB_OUTPUT: output,
     }, async request => {
       providerCalls++;
       assert.equal(request.model, settings.MODEL || "gpt-6-luna");
       assert.equal(request.reasoning.effort, settings.REASONING_EFFORT || "medium");
       assert.equal(request.max_output_tokens, Number(settings.MAX_OUTPUT_TOKENS || 16000));
-      assert.match(request.instructions, /You turn security alerts/);
-      assert.match(request.input, /^Group every alert/);
+      assert.match(request.instructions, /^You are RoboCop/);
+      assert.match(request.instructions, /"alert_refs"/);
+      assert.equal(request.input, fs.readFileSync(path.join(dir, "security-alerts.json"), "utf8"));
       assert.match(request.input, /Authoritative advisory|synthetic\.py/);
       return JSON.stringify({ output: [{ type: "message", content: [
         { type: "output_text", text: JSON.stringify(draft) },
@@ -157,7 +159,7 @@ async function runFeed(t, feed, { empty = false, settings = {}, severity = "medi
   assert.match(messages.join("\n"), empty ? /No open .* alerts or managed issues to reconcile/ : expected);
 }
 
-test("blank and omitted settings use the accepted reviewer defaults", () => {
+test("blank and omitted settings use the accepted alert grouping defaults", () => {
   const expected = { model: "gpt-6-luna", reasoning_effort: "medium", max_output_tokens: 16000 };
   assert.deepEqual(validateConfiguration(reader), expected);
   assert.deepEqual(validateConfiguration({ ...reader, MODEL: "", REASONING_EFFORT: "", MAX_OUTPUT_TOKENS: "" }), expected);
@@ -170,7 +172,7 @@ test("invalid credentials, feed, or model settings fail before any GitHub reques
   ]) {
     const github = { graphql: () => assert.fail("unexpected API request") };
     await assert.rejects(writeSource({ github, context: { repo: {} } }, { ...reader, ...overrides }),
-      /Missing RoboCop|Unsupported (alert|reviewer)|Invalid reviewer/);
+      /Missing RoboCop|Unsupported alert|Invalid alert/);
   }
 });
 

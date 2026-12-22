@@ -8,13 +8,48 @@ See [agent switches](SETUP.md#agent-switches) to enable issue triage, alert tria
 
 | Workflow | When it runs | What it does |
 | --- | --- | --- |
-| [`triage-project.yml`](../.github/workflows/triage-project.yml) | Issue opened or reopened, or manual run by number | [Infrastructure](https://github.com/VanillaIceCube/infrastructure/blob/main/.github/workflows/triage-project.yml) adds opened and reopened issues to the JudeVerse board. It calls Clerk Kent for opened issues and manual runs. |
-| [`triage-issues.yml`](../.github/workflows/triage-issues.yml) | Called by Triage Project | Clerk Kent classifies one eligible issue, fills missing fields and links related work. All model calls use the source repository’s reviewer project, including app and MCP feedback. |
+| [`triage-issues.yml`](../.github/workflows/triage-issues.yml) | Opened or reopened issue, manual run by number or direct call from another repository | Clerk Kent adds opened and reopened issues to JudeVerse with the [Infrastructure helper](https://github.com/VanillaIceCube/infrastructure/blob/main/.github/scripts/judeverse-project.js). Eligible new issues and manual runs can receive classification, missing fields and related links. |
 | [`triage-security.yml`](../.github/workflows/triage-security.yml) | Called by scheduled or manual alert workflows | RoboCop groups CodeQL and Dependabot alerts, updates remediation tickets, links related fixes and closes resolved tickets. |
 
-RoboCop tickets still reach the board. Clerk Kent skips their field updates but can link them to other issues. A generated parent gets a project status check. Neither path needs a model call. [Setup and manual retries](SETUP.md#github-issue-intake)
+The board job runs even when AI triage is off. RoboCop tickets still reach the board. Clerk Kent skips their field updates but can link them to other issues. A generated parent gets a project status check. Neither path needs a model call. [Setup and manual retries](SETUP.md#github-issue-intake)
+
+## Codex reviews
+
+Each repository’s CI orchestrator calls [code review](../.github/workflows/review-code.yml), [build review](../.github/workflows/review-build.yml) and [security review](../.github/workflows/review-security.yml) directly. The three reviewers start in parallel after the applicable checks finish, so each gets the same results and reports. The diagram below shows Agent Hub’s own dependencies.
+
+Each workflow runs one independent Codex session on a fresh runner. The [shared action](../.github/actions/run-codex-review/action.yml) selects the role’s instructions and prepares read-only tools and an evidence index. CI runs the tests. Reviewers inspect the resulting evidence without executing PR code, reading PR conversations, sharing verdicts or making edits. An investigation has a 25-minute job limit. Each session can incur a separate charge. [Configuration](SETUP.md#codex-reviews)
+
+| Evidence | How to inspect it |
+| --- | --- |
+| Git | The bare repository under `subject/` has `pr-base` and `pr-head`. Each other repository has a separate `main` snapshot under `siblings/`. Their revisions appear in `evidence.json`. |
+| GitHub | Read the evidence index for the target PR, linked closing issues and fields, rules, protection, Actions permissions, recent releases and deployments. Missing permission is recorded separately from missing data. |
+| Checks | The index lists runs on the same head and jobs from the current CI run across attempts. Look in `evidence/job-*.json` for check summaries, annotations and log tails. Review jobs are excluded. All reviewers see filtered CodeQL results, vulnerability and malware reports, and open CodeQL and Dependabot alerts. Gitleaks reports include only rule IDs and locations, with up to 100 entries. Raw secret logs and artifacts are excluded. |
+| Artifacts | Browse the inventory across matching runs. The current CI run and recognized release workflows can supply digest-verified archives. Read `evidence/artifact-*.json` for filtered text, reports, manifests and nested Playwright trace text. Screenshots, videos and other unsupported binaries appear in the inventory only. Retry artifacts without an attempt ID are historical context. Never infer a passing check from missing evidence. |
+| Public research | Use [domain-limited web search and Context7](../agents/shared/review/config/review.toml) with public technology names and versions. Keep source, log text and credentials out of queries. |
+
+A fresh job [validates the review](../.github/actions/publish-ai-review/action.yml) against the event’s base and head, checks eligibility and verifies that each finding points to an added line. A preview shows the proposed review in the Actions summary. The same checks apply with publication enabled.
+
+| Verdict | Reviewer check | GitHub review when publishing is enabled |
+| --- | --- | --- |
+| `APPROVE` | Pass | Approves the reviewed revision. |
+| `COMMENT` | Pass | Posts optional suggestions in the review summary without opening inline threads. |
+| `REQUEST_CHANGES` | Fail | Requests changes with blocking findings on added lines. |
+| `INCOMPLETE` | Fail | Reports missing evidence in Actions without publishing a review. |
+
+Both passing verdicts require a complete review and the same supporting evidence. Stale revisions and invalid results fail the check. A comment leaves existing review threads and change requests untouched. Required CI still evaluates every gate. Dependabot auto-merge requires explicit approvals from all three reviewers on the current head.
 
 <a id="on-pull-requests"></a>
+
+### Shared reads and separate decisions
+
+All five AI jobs have the same read permissions in the calling repository. A model never receives the GitHub token. An unavailable source is an evidence gap.
+
+| Task | Evidence available to the model | Decision |
+| --- | --- | --- |
+| Code, build and security reviews | The same PR snapshots, configuration, current CI logs, verified text artifacts, filtered scan reports and repository alerts | Obi-Wan reviews correctness and major upgrades, Lint Eastwood evaluates the build, and RoboCop evaluates security. |
+| Issue and alert triage | The current issue or feed plus an optional [repository lookup](../agents/shared/core/scripts/repository-evidence.js) for CodeQL, Dependabot, rules, protection, Actions permissions or recent CI runs | Clerk Kent classifies and links issues. RoboCop groups alerts and maintains remediation tickets. |
+
+Triage uses the Responses API and has no PR checkout or associated CI run. A lookup can add one model request. The first 100 open alerts per feed are available for context. Reconciliation still reads its entire selected feed. The two task-specific GitHub Apps keep their own write scopes.
 
 ## 🔍 On pull requests
 
@@ -22,7 +57,8 @@ RoboCop tickets still reach the board. Clerk Kent skips their field updates but 
 flowchart TD
     pr["PR to main<br/>Opened, updated, reopened or ready for review"]
     subgraph gates["Independent gates"]
-        lint["Workflow lint<br/>Actionlint, permission audit,<br/>reviewer and triage tests"]
+        lints["Lints<br/>Actionlint and workflow permission audit"]
+        tests["Tests<br/>Agents and shared actions"]
         codeql["CodeQL<br/>Analyze languages present in the tree<br/>and verify scoped analyzer results"]
         secrets["Secret scan<br/>Gitleaks"]
         dependencies["Vulnerability<br/>GitHub Dependency Review"]
@@ -36,15 +72,14 @@ flowchart TD
         build_review["Lint Eastwood"]
         security_review["RoboCop"]
     end
-    pr --> lint
+    pr --> lints
+    pr --> tests
     pr --> codeql
     pr --> secrets
     pr --> dependencies
     pr --> pr_malware
-    pr --> code_review
-    lint --> build_review
-    codeql & secrets & dependencies & pr_malware --> security_review
-    lint & codeql & secrets & dependencies & pr_malware & code_review & build_review & security_review --> result
+    lints & tests & codeql & secrets & dependencies & pr_malware --> code_review & build_review & security_review
+    lints & tests & codeql & secrets & dependencies & pr_malware & code_review & build_review & security_review --> result
     result --> pr_status["PR status<br/>Checks and review results"]
 ```
 
@@ -74,10 +109,10 @@ flowchart TD
 
 ```mermaid
 flowchart TD
-    midnight["Midnight Pacific every day"] --> codeql["CodeQL Alert"]
-    midnight --> vuln["Vulnerability Alert"]
-    midnight --> malware["Malware Alert"]
-    codeql --> scan["Full CodeQL scan and upload"]
+    midnight["Midnight Pacific every day"] --> codeql["Alert · CodeQL"]
+    midnight --> vuln["Alert · Vulnerability"]
+    midnight --> malware["Alert · Malware"]
+    codeql --> scan["Gate · CodeQL<br/>Full scan and upload"]
     codeql --> feed["Read open code-scanning alerts"]
     vuln --> deps["Read Dependabot vulnerabilities"]
     malware --> advisory["Classify malware advisories"]

@@ -33,6 +33,7 @@ runs:
     - id: intake
       shell: bash
       env:
+        READ_TOKEN: ${{ inputs.operation == 'triage' && github.token || '' }}
         OPERATION: ${{ inputs.operation }}
         GH_TOKEN: ${{ inputs.project_token }}
         ISSUE_REPOSITORY: ${{ github.repository }}

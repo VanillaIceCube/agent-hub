@@ -52,6 +52,16 @@ jobs:
         run: node policy/.github/scripts/judeverse-project.js
 
   intake:
+    permissions:
+      actions: read
+      checks: read
+      contents: read
+      deployments: read
+      issues: read
+      pull-requests: read
+      security-events: read
+      statuses: read
+      vulnerability-alerts: read
     name: Triage · Issues · Clerk Kent
     needs: board
     # Manual runs skip the board job. Eligible issues can also repair a failed board write.
