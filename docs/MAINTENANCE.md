@@ -59,6 +59,8 @@ Run [RoboCop’s triage tests](../agents/robo-cop/tests/triage/) for alert group
 
 ## 🔐 Reviewer contract
 
+The three review workflows accept the same optional gate results and filtered reports during cutover. Keep passing the existing lint and test evidence until the new build reviewer reads job logs directly. Adding inputs alone does not switch the reviewer implementation.
+
 Each persona has its own GitHub App and OpenAI credentials. A read-only App token collects evidence. The publishing step mints a separate App token when the caller enables publication. The workflow token reads evidence about checks, statuses and branch rules. PR text, prior discussion and scanner output are untrusted inputs. Forks receive the independent gates. The three review workflows have credentials only on eligible same-repository PRs. [Credential setup](#-reviewers-and-alert-triage)
 
 RoboCop accepts calls to reusable workflows on `main` in VanillaIceCube/infrastructure and VanillaIceCube/agent-hub with their designated credentials. It reviews changes to the workflow implementation, permissions and secret use. Third-party references require a full commit SHA.

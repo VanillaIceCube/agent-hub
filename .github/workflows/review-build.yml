@@ -8,10 +8,30 @@ on:
         type: boolean
         default: false
       lint_result:
-        required: false
         type: string
       test_result:
-        required: false
+        type: string
+      secret_scan_report:
+        type: string
+      secret_scan_result:
+        type: string
+      codeql_result:
+        type: string
+      codeql_scope_status:
+        type: string
+      codeql_scope_python:
+        type: string
+      codeql_scope_javascript:
+        type: string
+      codeql_scope_actions:
+        type: string
+      dependency_vulnerability_result:
+        type: string
+      dependency_vulnerability_report:
+        type: string
+      dependency_malware_result:
+        type: string
+      dependency_malware_report:
         type: string
       lint_evidence:
         description: Status and bounded log outputs from the lint gate.
