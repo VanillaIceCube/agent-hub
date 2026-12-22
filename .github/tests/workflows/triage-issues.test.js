@@ -11,7 +11,9 @@ const workflow = YAML.parse(fs.readFileSync(
 ));
 
 test("intake uses the calling repository and serializes retries of its issue", () => {
-  assert.deepEqual(Object.keys(workflow.on), ["workflow_call"]);
+  assert.deepEqual(Object.keys(workflow.on).sort(), ["issues", "workflow_call", "workflow_dispatch"]);
+  assert.deepEqual(workflow.on.issues.types, ["opened", "reopened"]);
+  assert.equal(workflow.on.workflow_dispatch.inputs.number.required, true);
   assert.equal(workflow.on.workflow_call.inputs, undefined);
   assert.deepEqual(Object.keys(workflow.on.workflow_call.secrets).sort(), [
     "CLERK_KENT_OPENAI_API_KEY", "CLERK_KENT_PRIVATE_KEY", "JUDEVERSE_PROJECT_TOKEN",
@@ -21,10 +23,34 @@ test("intake uses the calling repository and serializes retries of its issue", (
   assert.deepEqual(workflow.permissions, { contents: "read" });
 });
 
+test("board membership runs for opened and reopened issues independently of classification", () => {
+  const { board, intake } = workflow.jobs;
+  assert.equal(board.if, "github.repository_owner == 'VanillaIceCube' && github.ref == 'refs/heads/main' && " +
+    "github.event_name == 'issues' && (github.event.action == 'opened' || github.event.action == 'reopened')");
+  assert.equal(intake.needs, "board");
+  assert.equal(workflow.on.workflow_call.secrets.JUDEVERSE_PROJECT_TOKEN.required, true);
+  assert.equal(workflow.on.workflow_call.secrets.CLERK_KENT_PRIVATE_KEY.required, false);
+  assert.equal(workflow.on.workflow_call.secrets.CLERK_KENT_OPENAI_API_KEY.required, false);
+  const [checkout, add] = board.steps;
+  assert.equal(checkout.with.repository, "VanillaIceCube/infrastructure");
+  assert.equal(checkout.with.ref, "main");
+  assert.equal(checkout.with.path, "policy");
+  assert.equal(checkout.with["persist-credentials"], false);
+  assert.equal(add.run, "node policy/.github/scripts/judeverse-project.js");
+  assert.deepEqual(add.env, {
+    GH_TOKEN: "${{ secrets.JUDEVERSE_PROJECT_TOKEN }}",
+    ISSUE_ID: "${{ github.event.issue.node_id }}",
+  });
+  assert.doesNotMatch(JSON.stringify(board), /CLERK_KENT|OPENAI|AGENT_HUB_ISSUE_TRIAGE_ENABLED/);
+});
+
 test("intake runs trusted code on main and limits model credentials to the intake step", () => {
   const { intake } = workflow.jobs;
-  assert.equal(intake.if, "vars.AGENT_HUB_ISSUE_TRIAGE_ENABLED == 'true' && " +
-    "github.repository_owner == 'VanillaIceCube' && github.ref == 'refs/heads/main'");
+  assert.equal(workflow.name, "Triage · Issues · Clerk Kent");
+  assert.equal(workflow.jobs.intake.name, "Triage · Issues · Clerk Kent");
+  assert.equal(intake.if, "!cancelled() && vars.AGENT_HUB_ISSUE_TRIAGE_ENABLED == 'true' && " +
+    "github.repository_owner == 'VanillaIceCube' && github.ref == 'refs/heads/main' && " +
+    "(github.event_name == 'workflow_dispatch' || (github.event_name == 'issues' && github.event.action == 'opened'))");
   const checkouts = intake.steps.filter(step => step.uses?.startsWith("actions/checkout@"));
   assert.deepEqual(checkouts.map(step => step.with.repository), ["${{ job.workflow_repository }}", "VanillaIceCube/infrastructure"]);
   assert.equal(checkouts[0].with.ref, "${{ job.workflow_sha }}");

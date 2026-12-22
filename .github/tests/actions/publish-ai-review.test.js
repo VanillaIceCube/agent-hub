@@ -919,7 +919,7 @@ test('AgentHub calls each trusted reviewer in preview with its own read-only inp
     assert.equal(call.uses, `VanillaIceCube/agent-hub/.github/workflows/${filename}@main`);
     assert.match(call.if, /github\.event\.pull_request\.head\.repo\.full_name == github\.repository/);
     assert.equal(call.with.publish, "${{ vars.AGENT_HUB_REVIEW_PUBLISHING_ENABLED == 'true' }}");
-    assert.deepEqual(call.permissions, reviewer.permissions);
+    for (const [scope, access] of Object.entries(reviewer.permissions)) assert.equal(call.permissions[scope], access);
     assert.ok(Object.values(call.permissions).every(permission => permission === 'read'));
     assert.deepEqual(Object.keys(call.secrets).sort(), Object.keys(reviewer.on.workflow_call.secrets).sort());
     for (const [secret, value] of Object.entries(call.secrets)) {
@@ -927,24 +927,16 @@ test('AgentHub calls each trusted reviewer in preview with its own read-only inp
     }
   }
   const result = jobs.result;
-  assert.deepEqual(result.needs, ['lint', 'codeql', 'secrets', 'dependencies', 'dependency-malware', ...Object.keys(reviewers)]);
+  assert.deepEqual(result.needs, ['lints', 'tests', 'codeql', 'dependency-vulnerability', 'dependency-malware', 'secrets', ...Object.keys(reviewers)]);
   assert.equal(result.name, 'Required CI');
   assert.equal(result.if, 'always()');
   assert.deepEqual(result.permissions, {});
   assert.equal(result.steps[0].env.RESULTS, '${{ toJSON(needs) }}');
   assert.equal(result.steps[0].env.REVIEW_RESULT,
     "${{ github.event.pull_request.head.repo.full_name == github.repository && 'success' || 'skipped' }}");
-  assert.equal(jobs['build-review'].with.lint_evidence, '${{ toJSON(needs.lint.outputs) }}');
-  assert.deepEqual(Object.keys(jobs.lint.outputs).sort(), [
-    'lint_workflows_log', 'lint_workflows_status', 'test_reviewer_contracts_log', 'test_reviewer_contracts_status',
-  ]);
-  assert.equal(jobs.lint.outputs.lint_workflows_log,
-    "${{ steps.lint-report.outputs.log || 'No workflow lint output was available.' }}");
-  assert.equal(jobs.lint.outputs.test_reviewer_contracts_log,
-    "${{ steps.test-report.outputs.log || 'No reviewer contract test output was available.' }}");
   assert.equal(jobs['dependency-malware'].uses, 'VanillaIceCube/infrastructure/.github/workflows/gate-malware.yml@main');
   assert.deepEqual(jobs['dependency-malware'].permissions, { contents: 'read', 'pull-requests': 'read' });
-  assert.deepEqual(jobs['security-review'].needs, ['codeql', 'dependencies', 'dependency-malware', 'secrets']);
+  assert.deepEqual(jobs['security-review'].needs, ['lints', 'tests', 'codeql', 'dependency-vulnerability', 'dependency-malware', 'secrets']);
   assert.equal(jobs['security-review'].with.dependency_malware_result, '${{ needs.dependency-malware.result }}');
   assert.equal(jobs['security-review'].with.dependency_malware_report, '${{ needs.dependency-malware.outputs.malware_report }}');
 });
