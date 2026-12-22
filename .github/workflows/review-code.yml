@@ -63,6 +63,7 @@ jobs:
     outputs:
       review: ${{ steps.investigate.outputs.review }}
       eligible: ${{ steps.investigate.outputs.eligible }}
+      blockers: ${{ steps.investigate.outputs.blockers }}
       major: ${{ steps.investigate.outputs.major }}
     steps:
       - name: Check out the workflow implementation
@@ -107,6 +108,7 @@ jobs:
           reviewer: obi-wan
           review: ${{ needs.investigate.outputs.review }}
           eligible: ${{ needs.investigate.outputs.eligible }}
+          blockers: ${{ needs.investigate.outputs.blockers }}
           major: ${{ needs.investigate.outputs.major }}
           publish: ${{ inputs.publish }}
           app_id: ${{ vars.OBI_WAN_CODE_NOBI_APP_ID }}

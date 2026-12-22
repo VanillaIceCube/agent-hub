@@ -13,8 +13,8 @@ function message(text) {
     content: [{ type: "output_text", annotations: [], text }] };
 }
 
-function call(name, args) {
-  return { type: "function_call", name, id: "fc_" + name, call_id: "call_" + name,
+function call(name, args, id = name) {
+  return { type: "function_call", name, id: "fc_" + id, call_id: "call_" + id,
     arguments: JSON.stringify(args), status: "completed" };
 }
 

@@ -12,8 +12,8 @@ Put reusable capabilities here, even when only one workflow currently has permis
 | --- | --- |
 | [Git](core/tools/git.js) | Read diffs, files, history and blame. Search pinned revisions across JudeVerse. |
 | [Evidence](core/tools/evidence.js) | Read the evidence index, job reports, security results and verified artifacts. |
-| [Context7](core/tools/context7.js) | Resolve library names and query public documentation. |
-| [Web search](core/tools/web-search.js) | Search [approved domains](core/config/research.json). |
+| [Context7](core/tools/context7.js) | Resolve a listed library and query a returned ID in the same review. |
+| [Web search](core/tools/web-search.js) | Search [approved domains](core/config/research.json) by library and topic without sending PR context. |
 
 ## Pull requests
 

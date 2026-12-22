@@ -63,6 +63,7 @@ jobs:
     outputs:
       review: ${{ steps.investigate.outputs.review }}
       eligible: ${{ steps.investigate.outputs.eligible }}
+      blockers: ${{ steps.investigate.outputs.blockers }}
     steps:
       - name: Check out the workflow implementation
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
@@ -106,6 +107,7 @@ jobs:
           reviewer: robo-cop
           review: ${{ needs.investigate.outputs.review }}
           eligible: ${{ needs.investigate.outputs.eligible }}
+          blockers: ${{ needs.investigate.outputs.blockers }}
           publish: ${{ inputs.publish }}
           app_id: ${{ vars.ROBOCOP_APP_ID }}
           private_key: ${{ inputs.publish && secrets.ROBOCOP_PRIVATE_KEY || '' }}

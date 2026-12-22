@@ -30,6 +30,8 @@ test("dry runs report findings without writing and still block on changes", asyn
     assert.ok(run.core.rendered.includes(pr.head.sha));
     assert.doesNotMatch(run.core.rendered, /^# injected|^<img>/m);
     assert.equal(!!run.core.failure, review === result || review.verdict === "INCOMPLETE");
+    assert.match(run.core.rendered, run.core.failure ? /BLOCKED/ : /PASSED/);
+    assert.match(run.core.rendered, /Preview only/);
   }
 });
 
@@ -48,7 +50,22 @@ test("publishes a native review against the expected commit and verifies the App
     };
     await report(run, { ...env, REVIEW: JSON.stringify(review) });
     assert.equal(writes, 1);
+    assert.match(run.core.rendered, /Published/);
+    assert.match(run.core.rendered, review === result ? /BLOCKED/ : /PASSED/);
     assert.equal(!!run.core.failure, review === result);
+  }
+});
+
+test("a rejected approval shows the actual gate and never posts a passing review", async () => {
+  for (const verdict of ["APPROVE", "COMMENT"]) {
+    const run = client();
+    run.github.rest.pulls.createReview = async () => assert.fail("Unexpected publication");
+    await report(run, { ...env, REVIEWER: "robo-cop", ELIGIBLE: "false", BLOCKERS: "Malware scan did not pass",
+      REVIEW: JSON.stringify({ ...approval, verdict }) });
+    assert.match(run.core.rendered, /BLOCKED.*Proposed verdict.*Publication withheld/);
+    assert.ok(run.core.rendered.includes(verdict));
+    assert.match(run.core.rendered, /Malware scan did not pass/);
+    assert.ok(run.core.failure);
   }
 });
 
@@ -58,6 +75,8 @@ test("a comment must be confirmed as a comment on the reviewed head", async () =
     data: { user: { login: "reviewer[bot]" }, commit_id: pr.head.sha, state: "APPROVED" },
   });
   await assert.rejects(report(run, { ...env, REVIEW: JSON.stringify(comment) }), /did not confirm/);
+  assert.match(run.core.rendered, /BLOCKED.*COMMENT.*Publication unconfirmed/);
+  assert.doesNotMatch(run.core.rendered, /Published/);
 });
 
 test("comments cannot bypass missing evidence or a required major upgrade brief", async () => {

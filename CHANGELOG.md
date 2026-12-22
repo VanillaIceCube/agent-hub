@@ -10,10 +10,13 @@ All notable changes to this project are documented in this file.
 
 ### Fixed
 
+- Reviewers can see literal workflow token permissions and checkout credential settings while sensitive values remain filtered.
+- Approvals and passing comments require every page of the patch. The Actions summary shows the proposed verdict, blocking checks and publication status.
 - Reviewers can read artifact guides such as `credentials-guide.md` without exposing key files or files inside credential directories.
 
 ### Changed
 
+- Public research uses approved libraries and topics. Hosted search runs in a separate request without PR context.
 - Find agent capabilities in `agents/shared/core/tools/` and run `npm ci --ignore-scripts` and `npm test` from the repository root.
 - Obi-Wan, Lint Eastwood and RoboCop now use the Responses API through the OpenAI Agents SDK. Each keeps its own key, instructions and publishing identity.
 - Dependabot Policy now listens for the renamed CI orchestrator. The previous CI title is retired.

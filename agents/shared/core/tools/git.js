@@ -22,9 +22,47 @@ function git(directory, args) {
   return result.stdout;
 }
 
+// Preserve only literal workflow settings. Expressions, comments and credential values still go through the filter.
+function sourceLine(line, patch) {
+  const marker = patch && /^[ +\-]/.test(line) ? line[0] : "";
+  const content = line.slice(marker.length);
+  if (/^\s*(?:id-token:\s*(?:read|write|none)|persist-credentials:\s*(?:true|false))\s*$/.test(content)) {
+    return line;
+  }
+  return marker + filtered(content);
+}
+
 function gitTools(index, reads = new Set()) {
   const siblings = repositories.filter(name => Object.hasOwn(index.siblings, name));
   const revision = z.enum(["head", "base", ...siblings]);
+  const range = index.pr.base + "..." + index.pr.head;
+  const nextPage = new Map();
+  let changedPaths;
+
+  // A whole diff or every individual file must be read consecutively from offset zero.
+  function recordPatch({ path, offset }, result) {
+    const expected = nextPage.has(path) ? nextPage.get(path) : 0;
+    if (offset !== expected) {
+      if (expected !== null) result.resumeOffset = expected;
+      return;
+    }
+    if (!result.text) return;
+    reads.add("patch");
+    nextPage.set(path, result.nextOffset);
+    if (result.nextOffset !== null) return;
+    if (path === null) {
+      reads.add("completePatch");
+      return;
+    }
+
+    // Count both sides of renames when a reviewer reads files separately.
+    if (!changedPaths) {
+      const names = git("subject", ["diff", "--no-renames", "--name-only", "-z", range, "--"]);
+      if (!names) return;
+      changedPaths = names.split("\0").filter(Boolean);
+    }
+    if (changedPaths.every(name => nextPage.get(name) === null)) reads.add("completePatch");
+  }
 
   function gitTool(name, description, parameters, command) {
     return tool({
@@ -40,18 +78,19 @@ function gitTools(index, reads = new Set()) {
         if (text === null) return { status: "too large", hint: "Narrow the path or search." };
         if (text.includes("\0")) return { status: "binary" };
         if (/-----BEGIN [A-Z ]*PRIVATE KEY-----/i.test(text)) return { status: "withheld" };
-        const result = page(text.split("\n").map(filtered).join("\n"), input.offset);
-        if (input.view === "patch" && result.text.trim()) reads.add("patch");
+        const patch = input.view === "patch";
+        const result = page(text.split("\n").map(line => sourceLine(line, patch)).join("\n"), input.offset);
+        if (patch) recordPatch(input, result);
         return result;
       },
     });
   }
 
   return [
-    gitTool("get_diff", "Inspect the PR from its merge base. Use null for all paths.",
+    gitTool("get_diff", "Read the PR from offset 0 through nextOffset null. If a page was skipped, continue at resumeOffset. Use path null for the whole patch or read every file separately.",
       { view: z.enum(["files", "patch"]), path: file.nullable() },
       ({ view, path }) => ["diff", "--no-ext-diff", "--no-textconv", "--no-color",
-        view === "files" ? "--name-status" : "--patch", index.pr.base + "..." + index.pr.head, "--", ...(path ? [path] : [])]),
+        ...(view === "files" ? ["--no-renames", "--name-status"] : ["--patch"]), range, "--", ...(path ? [path] : [])]),
     gitTool("read_file", "Read a text file at a verified revision.", { revision, path: file },
       ({ path }, sha) => ["cat-file", "blob", sha + ":" + path]),
     gitTool("list_files", "List tracked paths. Use null for the full tree.", { revision, path: file.nullable() },

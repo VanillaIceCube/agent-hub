@@ -4,9 +4,7 @@ const { MCPServerStreamableHttp, tool } = require("@openai/agents");
 const { z } = require("zod");
 const { filtered } = require("../scripts/repository-evidence");
 const { pageSize } = require("../scripts/tool-page");
-
-const publicQuery = z.string().trim().min(1).max(300).refine(value =>
-  !/[:@\\\r\n]/.test(value) && filtered(value) === value);
+const { libraries, topics } = require("../config/research.json");
 
 async function context7({ operation, library, query }) {
   const server = new MCPServerStreamableHttp({
@@ -25,12 +23,28 @@ async function context7({ operation, library, query }) {
   }
 }
 
-const context7Tool = tool({
-  name: "context7",
-  description: "Public documentation only. Resolve a public library name, then query its returned library ID. Never send private data.",
-  parameters: z.object({ operation: z.enum(["resolve-library-id", "query-docs"]), library: publicQuery, query: publicQuery }),
-  errorFunction: () => "Context7 unavailable or invalid public query.",
-  execute: context7,
-});
+function context7Tool() {
+  const resolved = new Set();
+  return tool({
+    name: "context7",
+    description: "Resolve a public library name, then use its returned ID with query-docs. Supported names: " + libraries.join(", "),
+    parameters: z.object({
+      operation: z.enum(["resolve-library-id", "query-docs"]), library: z.string(), query: z.enum(topics),
+    }),
+    errorFunction: () => "Context7 unavailable or invalid public query.",
+    async execute(input) {
+      const resolve = input.operation === "resolve-library-id";
+      const allowed = resolve ? libraries.includes(input.library) : resolved.has(input.library);
+      if (!allowed) return { status: "Unknown public library or unresolved ID" };
+      const result = await context7(input);
+      if (resolve && result.text) {
+        for (const match of result.text.matchAll(/Library ID:\s*(\/[\w.-]+\/[\w.-]+)(?=\s|$)/gi)) {
+          resolved.add(match[1]);
+        }
+      }
+      return result;
+    },
+  });
+}
 
 module.exports = { context7Tool };

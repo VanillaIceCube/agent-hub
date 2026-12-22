@@ -37,10 +37,12 @@ async function prepare(client, env, fetchRepo = fetchObjects) {
   Object.assign(evidence, await dependencyEvidence(client, env));
   evidence.security = await securityEvidence(client, gates, env);
   const results = Object.fromEntries(Object.entries(gates).filter(([key]) => key.endsWith("_result")));
-  const eligible = await reviewer.prepare({ client, gates, evidence });
+  const blockers = reviewer.approvalBlockers({ gates, evidence });
+  const eligible = blockers.length === 0;
   core.setOutput("eligible", String(eligible));
+  core.setOutput("blockers", blockers.join(". "));
   fs.writeFileSync("evidence.json", JSON.stringify({ pr, siblings, run: context.runId,
-    attempt: Number(env.GITHUB_RUN_ATTEMPT), results, eligible, ...evidence }, null, 2), { flag: "wx" });
+    attempt: Number(env.GITHUB_RUN_ATTEMPT), results, eligible, blockers, ...evidence }, null, 2), { flag: "wx" });
   const { system, task } = readPrompts(role, "review", pr.name);
   const prompt = [
     system,

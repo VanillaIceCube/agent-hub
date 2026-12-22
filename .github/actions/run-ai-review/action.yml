@@ -23,6 +23,9 @@ outputs:
   eligible:
     description: Whether trusted upstream evidence permits approval
     value: ${{ steps.prepare.outputs.eligible }}
+  blockers:
+    description: Gate failures from the trusted preparation step
+    value: ${{ steps.prepare.outputs.blockers }}
 runs:
   using: composite
   steps:

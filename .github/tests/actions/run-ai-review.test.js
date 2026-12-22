@@ -9,7 +9,6 @@ const report = require("../../actions/publish-ai-review/publish-ai-review");
 const { reviewWorkspace } = require("../../../agents/shared/tests/fixtures/review-workspace");
 const { readPrompts } = require("../../../agents/shared/core/scripts/prompts");
 const schema = require("../../../agents/shared/review/config/review.schema.json");
-const { allowedDomains } = require("../../../agents/shared/core/config/research.json");
 const { response, message, call } = require("../../../agents/shared/tests/fixtures/responses");
 const { client, repo, pr } = require("../../../agents/shared/tests/fixtures/review");
 const { prepare, run } = require("../../actions/run-ai-review/run-ai-review");
@@ -34,6 +33,7 @@ test("only the final investigation step receives the model key", () => {
   assert.match(prepareStep.env.UPGRADE, /version-update:semver-major.*updated-dependencies-json/);
   assert.match(action.outputs.major.value, /dependabot-metadata.outputs.update-type == 'version-update:semver-major'/);
   assert.equal(action.outputs.eligible.value, "${{ steps.prepare.outputs.eligible }}");
+  assert.equal(action.outputs.blockers.value, "${{ steps.prepare.outputs.blockers }}");
 });
 
 for (const [role, name, gates, eligible] of [
@@ -54,6 +54,8 @@ for (const [role, name, gates, eligible] of [
       return pr.base.sha;
     });
     assert.equal(run.core.eligible, String(eligible));
+    if (eligible) assert.equal(run.core.blockers, "");
+    if (!eligible) assert.match(run.core.blockers, role === "robo-cop" ? /CodeQL/ : /Tests did not pass/);
     assert.deepEqual(fetches[0], ["subject", "macromapper",
       [pr.base.sha + ":refs/heads/pr-base", pr.head.sha + ":refs/heads/pr-head"]]);
     const evidence = JSON.parse(fs.readFileSync("evidence.json", "utf8"));
@@ -219,8 +221,8 @@ for (const role of ["obi-wan", "lint-eastwood", "robo-cop"]) {
     assert.deepEqual(first.text.format.schema, schema);
     assert.ok(first.instructions.includes(system) && first.instructions.includes(task));
     assert.deepEqual(first.tools.filter(tool => tool.type === "function").map(tool => tool.name).sort(),
-      ["context7", "get_diff", "git_blame", "git_history", "list_files", "read_evidence", "read_file", "search_code"]);
-    assert.deepEqual(first.tools.find(tool => tool.type === "web_search").filters.allowed_domains, allowedDomains);
+      ["context7", "get_diff", "git_blame", "git_history", "list_files", "read_evidence", "read_file", "search_code", "search_public_docs"]);
+    assert.ok(first.tools.every(tool => tool.type === "function"));
     assert.match(JSON.stringify(requests[1].input), /eligible/);
     assert.match(JSON.stringify(requests[2].input), /\+added/);
     assert.doesNotMatch(JSON.stringify(requests[2].input), /hidden/);

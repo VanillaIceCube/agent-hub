@@ -1,4 +1,18 @@
 {
+  "libraries": [
+    "node.js", "npm", "typescript", "react", "react-dom", "react-router", "mui", "vite",
+    "vitest", "playwright", "python", "pip", "uv", "django", "djangorestframework",
+    "sqlite", "nginx", "docker", "docker compose", "cloudflare", "digitalocean",
+    "github actions", "actions/checkout", "actions/setup-node", "actions/github-script",
+    "dependabot", "codeql", "gitleaks", "octokit", "openai", "@openai/agents",
+    "model context protocol", "zod", "yaml", "yauzl", "oauth", "openid connect", "owasp"
+  ],
+  "topics": [
+    "API reference and examples", "configuration and defaults", "version compatibility",
+    "breaking changes and migration", "release notes", "authentication and permissions",
+    "security advisories", "error handling and retries", "testing",
+    "accessibility", "deployment", "dependency installation and lockfiles"
+  ],
   "allowedDomains": [
     "docs.github.com",
     "github.blog",

@@ -9,7 +9,7 @@ const root = path.resolve(__dirname, "../../../agents");
 
 test("only registered reviewers may use the shared review action", () => {
   for (const role of ["obi-wan", "lint-eastwood", "robo-cop"]) {
-    assert.equal(typeof reviewerFor(role).prepare, "function");
+    assert.equal(typeof reviewerFor(role).approvalBlockers, "function");
   }
   for (const role of ["", "__proto__", "constructor", "../robo-cop"]) assert.throws(() => reviewerFor(role));
 });
