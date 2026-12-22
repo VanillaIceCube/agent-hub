@@ -2,6 +2,12 @@
 
 All notable changes to this project are documented in this file.
 
+## 2026-12-21
+
+### Added
+
+- All three PR review workflows accept the upcoming CI evidence fields. Current callers and review decisions remain unchanged until the Codex cutover.
+
 ## 2026-12-18
 
 ### Fixed

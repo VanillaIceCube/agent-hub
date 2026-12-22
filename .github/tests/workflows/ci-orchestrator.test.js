@@ -23,3 +23,17 @@ test("Required CI waits for all gates and restricts reviewer credentials to same
     assert.equal(Object.keys(job.secrets).filter(key => key.endsWith("_OPENAI_API_KEY")).length, 1);
   }
 });
+
+test("existing and incoming callers can pass their evidence during the reviewer rollout", () => {
+  for (const kind of ["code", "build", "security"]) {
+    const file = path.join(__dirname, "../../workflows/review-" + kind + ".yml");
+    const inputs = YAML.parse(fs.readFileSync(file, "utf8")).on.workflow_call.inputs;
+    for (const key of Object.keys(workflow.jobs[kind + "-review"].with)) assert.ok(inputs[key], key);
+    for (const key of ["lint_result", "test_result", "secret_scan_report", "secret_scan_result",
+      "codeql_result", "codeql_scope_status", "codeql_scope_python", "codeql_scope_javascript", "codeql_scope_actions",
+      "dependency_vulnerability_result", "dependency_vulnerability_report", "dependency_malware_result", "dependency_malware_report"]) {
+      assert.equal(inputs[key].type, "string", key);
+      assert.ok(!inputs[key].required, key);
+    }
+  }
+});
