@@ -221,7 +221,7 @@ for (const role of ["obi-wan", "lint-eastwood", "robo-cop"]) {
     assert.deepEqual(first.text.format.schema, schema);
     assert.ok(first.instructions.includes(system) && first.instructions.includes(task));
     assert.deepEqual(first.tools.filter(tool => tool.type === "function").map(tool => tool.name).sort(),
-      ["context7", "get_diff", "git_blame", "git_history", "list_files", "read_evidence", "read_file", "search_code", "search_public_docs"]);
+      ["context7", "get_diff", "git_blame", "git_history", "list_files", "read_evidence", "read_file", "search_code", "search_web"]);
     assert.ok(first.tools.every(tool => tool.type === "function"));
     assert.match(JSON.stringify(requests[1].input), /eligible/);
     assert.match(JSON.stringify(requests[2].input), /\+added/);

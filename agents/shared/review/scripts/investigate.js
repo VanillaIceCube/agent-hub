@@ -26,7 +26,7 @@ async function investigate({ role, apiKey, instructions, index }, fetch = global
       providerData: { include: ["reasoning.encrypted_content"] },
       parallelToolCalls: false, retry: { maxRetries: 0 },
     },
-    tools: [...gitTools(index, reads), evidenceTool(index, reads), context7Tool(), webSearch(client, model, signal)],
+    tools: [...gitTools(index, reads), evidenceTool(index, reads), context7Tool, webSearch(client, model, signal)],
     outputType: { type: "json_schema", name: "review", strict: true, schema },
   });
 

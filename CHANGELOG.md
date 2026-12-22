@@ -16,7 +16,7 @@ All notable changes to this project are documented in this file.
 
 ### Changed
 
-- Public research uses approved libraries and topics. Hosted search runs in a separate request without PR context.
+- Reviewers can research any public site or topic and query Context7 by library name or known ID. Hosted search runs separately from the review conversation.
 - Find agent capabilities in `agents/shared/core/tools/` and run `npm ci --ignore-scripts` and `npm test` from the repository root.
 - Obi-Wan, Lint Eastwood and RoboCop now use the Responses API through the OpenAI Agents SDK. Each keeps its own key, instructions and publishing identity.
 - Dependabot Policy now listens for the renamed CI orchestrator. The previous CI title is retired.

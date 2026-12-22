@@ -30,7 +30,7 @@ test("only an isolated request can use hosted search and its result returns to t
   const requests = [];
   await investigate(input, async (url, options) => {
     requests.push(JSON.parse(options.body));
-    if (requests.length === 1) return response(call("search_public_docs", { library: "react", topic: "release notes" }));
+    if (requests.length === 1) return response(call("search_web", { query: "DuckDB release notes" }));
     if (requests.length === 2) return response(message("Public documentation"));
     return response(message(JSON.stringify({ verdict: "INCOMPLETE", summary: "Fixture", findings: [], major_upgrade_brief: null })));
   });

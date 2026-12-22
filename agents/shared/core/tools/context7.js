@@ -4,7 +4,6 @@ const { MCPServerStreamableHttp, tool } = require("@openai/agents");
 const { z } = require("zod");
 const { filtered } = require("../scripts/repository-evidence");
 const { pageSize } = require("../scripts/tool-page");
-const { libraries, topics } = require("../config/research.json");
 
 async function context7({ operation, library, query }) {
   const server = new MCPServerStreamableHttp({
@@ -23,28 +22,16 @@ async function context7({ operation, library, query }) {
   }
 }
 
-function context7Tool() {
-  const resolved = new Set();
-  return tool({
-    name: "context7",
-    description: "Resolve a public library name, then use its returned ID with query-docs. Supported names: " + libraries.join(", "),
-    parameters: z.object({
-      operation: z.enum(["resolve-library-id", "query-docs"]), library: z.string(), query: z.enum(topics),
-    }),
-    errorFunction: () => "Context7 unavailable or invalid public query.",
-    async execute(input) {
-      const resolve = input.operation === "resolve-library-id";
-      const allowed = resolve ? libraries.includes(input.library) : resolved.has(input.library);
-      if (!allowed) return { status: "Unknown public library or unresolved ID" };
-      const result = await context7(input);
-      if (resolve && result.text) {
-        for (const match of result.text.matchAll(/Library ID:\s*(\/[\w.-]+\/[\w.-]+)(?=\s|$)/gi)) {
-          resolved.add(match[1]);
-        }
-      }
-      return result;
-    },
-  });
-}
+const context7Tool = tool({
+  name: "context7",
+  description: "Resolve any library name or query documentation directly with a known Context7 library ID.",
+  parameters: z.object({
+    operation: z.enum(["resolve-library-id", "query-docs"]),
+    library: z.string().trim().min(1),
+    query: z.string().trim().min(1),
+  }),
+  errorFunction: () => "Context7 unavailable or invalid query.",
+  execute: context7,
+});
 
 module.exports = { context7Tool };
