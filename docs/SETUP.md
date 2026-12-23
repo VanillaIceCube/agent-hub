@@ -14,7 +14,7 @@ npm ci --ignore-scripts --no-audit --no-fund
 
 Run `npm test` to test all four agents and their shared actions. The tests simulate GitHub and OpenAI. [Test coverage and fixtures](MAINTENANCE.md#-local-checks)
 
-AgentHub CI runs a real offline OpenCode session with simulated model replies. It uses the [same verified release](../agents/shared/review/scripts/opencode-container.js) as the reviewers and needs no API key. To include this test locally on x64, start Docker with Linux containers, set `OPENCODE_TEST_BINARY` to the absolute path of the extracted Linux x64 binary and run `npm test`.
+AgentHub CI runs a real offline OpenCode session with simulated model replies. It uses the [same verified release](../agents/shared/core/scripts/opencode-container.js) as the reviewers and needs no API key. To include this test locally on x64, start Docker with Linux containers, set `OPENCODE_TEST_BINARY` to the absolute path of the extracted Linux x64 binary and run `npm test`.
 
 ### Playwright MCP
 
@@ -51,7 +51,7 @@ Restart Codex and type `/mcp` to confirm `playwright` is connected. Start the af
 
 ### AI reviews
 
-Each caller passes the reviewer’s existing named key and GitHub App private key. Use `OBI_WAN_OPENAI_API_KEY`, `LINT_EASTWOOD_OPENAI_API_KEY` and `ROBOCOP_OPENAI_API_KEY` for their respective roles. The [three workflows](WORKFLOWS.md#ai-reviews) use the [same model and tools](../agents/shared/review/scripts/investigate.js). Each key needs access to the selected model through the Responses API. The runner reads no interactive session or Codex configuration. Alert grouping has separate settings.
+Each caller passes the reviewer’s existing named key and GitHub App private key. Use `OBI_WAN_OPENAI_API_KEY`, `LINT_EASTWOOD_OPENAI_API_KEY` and `ROBOCOP_OPENAI_API_KEY` for their respective roles. The [three workflows](WORKFLOWS.md#ai-reviews) use the [same model and tools](../agents/shared/review/scripts/investigate.js). Each key needs access to the selected model through the Responses API. The runner reads no interactive session or Codex configuration. Both triage tasks use the same pinned OpenCode installation and offline isolation with their own model settings. Keep the existing project ID and persona keys.
 
 Grant each investigation and AI triage job read access to Actions, checks, contents, deployments, issues, pull requests, security events, statuses and vulnerability alerts. Keep each caller in sync with [the review workflow](../.github/workflows/review-code.yml). The board-only job and publishers retain separate scopes. The secret gate shares Gitleaks rule IDs, paths and line numbers. Native GitHub secret scanning alerts require different credentials and are excluded. GitHub’s built-in token reads the caller’s evidence during preparation. Public Git fetches provide sibling snapshots. Unavailable administrative data stays unknown. Enable reviews only where filtered data and run summaries can be public.
 
@@ -93,7 +93,7 @@ GitHub [suppresses the issue workflow](https://docs.github.com/en/actions/how-to
 gh workflow run triage-issues.yml --repo VanillaIceCube/notoli --ref main -f number=123
 ```
 
-The job retries after 15 and 60 seconds. For ordinary issues, automatic retries reuse the plan in memory. A manual run classifies again and checks existing fields and links before writing. Verified branch URLs appear in the run log. Clerk Kent leaves the description and discussion alone. App and MCP feedback carries a hidden marker and the saved decision in the GitHub issue body. Retrying reconciles missing writes. Generated parents are marked separately and never initiate another classification. Simultaneous reports in separate issues can still race when creating a shared parent. Check for duplicates during daily triage.
+Clerk Kent retries GitHub operations after 15 and 60 seconds. A failed classification stops the job, including during parent and sister matching. For ordinary issues, automatic retries reuse the plan in memory. A manual run classifies again and checks existing fields and links before writing. Verified branch URLs appear in the run log. Clerk Kent leaves the description and discussion alone. App and MCP feedback carries a hidden marker and the saved decision in the GitHub issue body. Retrying reconciles missing writes. Generated parents are marked separately and never initiate another classification. Simultaneous reports in separate issues can still race when creating a shared parent. Check for duplicates during daily triage.
 
 ### App repository settings
 

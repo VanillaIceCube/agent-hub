@@ -28,10 +28,10 @@ outputs:
 runs:
   using: composite
   steps:
-    - name: Install issue authentication dependencies
+    - uses: ./.github/actions/setup-opencode
       if: inputs.operation == 'triage'
-      shell: bash
-      run: npm ci --omit=dev --ignore-scripts --no-audit --no-fund
+      with:
+        task: triage
     - id: intake
       shell: bash
       env:

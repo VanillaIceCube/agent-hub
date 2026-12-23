@@ -132,9 +132,9 @@ async function runFeed(t, feed, { empty = false, settings = {}, severity = "medi
       assert.match(request.instructions, /"alert_refs"/);
       assert.equal(request.input, fs.readFileSync(path.join(dir, "security-alerts.json"), "utf8"));
       assert.match(request.input, /Authoritative advisory|synthetic\.py/);
-      return JSON.stringify({ output: [{ type: "message", content: [
+      return { status: "completed", output: [{ type: "message", content: [
         { type: "output_text", text: JSON.stringify(draft) },
-      ] }] });
+      ] }] };
     });
     const content = fs.readFileSync(output, "utf8").match(/content<<([^\n]+)\n([\s\S]*?)\n\1/);
     assert.ok(content, "expected the provider's content output");

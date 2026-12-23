@@ -1,0 +1,20 @@
+name: Set up OpenCode
+description: Install AgentHub dependencies and the verified CLI, optionally with the caller snapshot for triage.
+inputs:
+  task:
+    description: review or triage
+    required: true
+runs:
+  using: composite
+  steps:
+    - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7
+      with:
+        node-version-file: package.json
+        package-manager-cache: false
+    - shell: bash
+      run: npm ci --omit=dev --ignore-scripts --no-audit --no-fund
+    - name: Verify the OpenCode release
+      shell: bash
+      env:
+        TASK: ${{ inputs.task }}
+      run: node "$GITHUB_ACTION_PATH/setup-opencode.js"

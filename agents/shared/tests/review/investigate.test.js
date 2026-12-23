@@ -21,7 +21,7 @@ test("a workspace cannot submit a verdict, access a provider file or start a rev
   await assert.rejects(run({ input: [{ type: "item_reference", id: "foreign" }] }), /Unexpected OpenCode input/);
   await assert.rejects(run({ input: [{ type: "message", content: [{ type: "input_file", file_id: "foreign" }] }] }),
     /Unexpected OpenCode input/);
-  await assert.rejects(run({ input: [], tools: [] }), /Review tools unavailable/);
+  await assert.rejects(run({ input: [], tools: [] }), /OpenCode tools unavailable/);
   await assert.rejects(reviewWithOpenCode(input, { run: async () => approval, fetch: assert.fail }), /Incomplete model response/);
 });
 
@@ -77,7 +77,7 @@ test("a lost evidence page blocks the next model request even with a matching ca
       return Response.json({ result: { isError: true, content: [{ type: "text", text: "Tool timed out." }] } });
     });
     await assert.rejects(reviewWithOpenCode(input, { run, fetch: async () => response(steps.shift()) }),
-      /Undelivered review evidence/);
+      /Undelivered evidence page/);
     assert.equal(steps.length, lost === "read_evidence" ? 2 : 1);
   }
 });

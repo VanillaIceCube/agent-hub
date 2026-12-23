@@ -6,10 +6,13 @@ All notable changes to this project are documented in this file.
 
 ### Fixed
 
+- Clerk Kent stops after a failed classification and preserves the session limit. RoboCop reports session failures during alert grouping before ticket reconciliation starts.
+- Agents can continue when OpenCode reports a failed shell command in separate text parts.
 - PR reviews stop if OpenCode loses or changes an evidence page. Review logs identify the failure and retain available token counts even when the model stops early.
 
 ### Changed
 
+- Clerk Kent and RoboCop now inspect the caller’s code in offline OpenCode sessions for issue and security triage. Clerk Kent’s per-turn output allowance rises from 900 to 4,096 tokens. Both tasks report session usage. The elapsed time field is now `session_duration_ms` (formerly `request_latency_ms`).
 - Obi-Wan, Lint Eastwood and RoboCop now use OpenCode to investigate pull requests. Each can edit a disposable copy and run targeted tests offline. The existing CI checks, review settings and GitHub App identities still apply.
 - AgentHub CI tests the pinned OpenCode release with simulated model replies.
 

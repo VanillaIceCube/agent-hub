@@ -3,8 +3,27 @@
 const assert = require("node:assert/strict");
 const test = require("node:test");
 const { alertRefsFromBody } = require("../../triage/scripts/alert-tickets");
-const { planReconciliation } = require("../../triage/scripts/alert-groups");
+const { buildAlertRequest, groupsFromDraft, planReconciliation } = require("../../triage/scripts/alert-groups");
 const { feed, group, issue } = require("../fixtures/alerts");
+
+test("RoboCop respects model and effort overrides without changing the grouping limit", () => {
+  const env = { GITHUB_REPOSITORY: "VanillaIceCube/notoli", ENABLE_WEB_SEARCH: "false" };
+  for (const effort of ["none", "low", "medium", "high", "xhigh", "max"]) {
+    const request = buildAlertRequest({ ...env, MODEL: "fixture-model", REASONING_EFFORT: effort }, "alerts");
+    assert.equal(request.reasoning.effort, effort);
+    assert.equal(request.model, "fixture-model");
+    assert.equal(request.max_output_tokens, 16000);
+  }
+  for (const override of [{ MODEL: "bad model" }, { REASONING_EFFORT: "ultra" }, { ENABLE_WEB_SEARCH: "yes" }]) {
+    assert.throws(() => buildAlertRequest({ ...env, ...override }, "alerts"));
+  }
+});
+
+test("invalid grouping JSON stops reconciliation without printing the draft", () => {
+  assert.throws(() => groupsFromDraft({ alerts: [{}] }, "private draft"), {
+    message: "RoboCop returned invalid alert group JSON. No issues changed.",
+  });
+});
 
 function assignmentNumbers(plan) {
   return Object.fromEntries(

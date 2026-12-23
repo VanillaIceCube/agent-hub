@@ -2,17 +2,8 @@
 
 const { isDeepStrictEqual } = require("node:util");
 const { McpServer, WebStandardStreamableHTTPServerTransport } = require("@modelcontextprotocol/server");
-const { gitTools } = require("../../core/tools/git");
-const { evidenceTool } = require("../../core/tools/evidence");
-const { context7Tool } = require("../../core/tools/context7");
-const { webSearch } = require("../../core/tools/web-search");
 
-function createReviewToolServer(index, reads, calls, client, settings, signal) {
-  const pendingReads = new Set();
-  const tools = [
-    ...gitTools(index, pendingReads), evidenceTool(index, pendingReads),
-    context7Tool, webSearch(client, settings, signal),
-  ];
+function createToolServer(tools, calls, reads, pendingReads = new Set()) {
   const toolNames = tools.map(tool => "jv_" + tool.name);
   let pendingCall;
   let evidenceText;
@@ -22,7 +13,7 @@ function createReviewToolServer(index, reads, calls, client, settings, signal) {
     pendingCall = null;
     if (!call?.name.startsWith("jv_")) return;
     const tool = tools.find(tool => "jv_" + tool.name === call.name);
-    if (!tool) throw new Error("Review tools unavailable");
+    if (!tool) throw new Error("OpenCode tools unavailable");
     const args = tool.parameters.safeParse(JSON.parse(call.arguments));
     if (args.success) pendingCall = { tool, args: args.data };
   }
@@ -30,7 +21,7 @@ function createReviewToolServer(index, reads, calls, client, settings, signal) {
   // A tool can finish even if OpenCode loses its reply before the next model request.
   function confirmDelivery(output) {
     if (!pendingReads.size) return;
-    if (output !== evidenceText) throw new Error("Undelivered review evidence");
+    if (output !== evidenceText) throw new Error("Undelivered evidence page");
     for (const read of pendingReads) reads.add(read);
     pendingReads.clear();
     evidenceText = undefined;
@@ -67,4 +58,4 @@ function createReviewToolServer(index, reads, calls, client, settings, signal) {
   return { toolNames, expectCall, confirmDelivery, handleRequest };
 }
 
-module.exports = { createReviewToolServer };
+module.exports = { createToolServer };
