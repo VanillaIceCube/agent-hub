@@ -3,13 +3,12 @@
 const assert = require("node:assert/strict");
 const test = require("node:test");
 const fs = require("node:fs");
-const { RunContext } = require("@openai/agents");
 const { reviewWorkspace } = require("../fixtures/review-workspace");
 const { evidenceTool } = require("../../core/tools/evidence");
 
 test("only indexed evidence is accessible even with missing jobs, runs or artifacts", async t => {
   const index = reviewWorkspace(t);
-  const invoke = args => evidenceTool(index).invoke(new RunContext({}), JSON.stringify(args));
+  const invoke = args => evidenceTool(index).execute(args);
   const security = await invoke({ file: "evidence.json", section: "security", offset: 0 });
   assert.deepEqual(JSON.parse(security.text), index.security);
   fs.writeFileSync("evidence/security.json", "x".repeat(13000));

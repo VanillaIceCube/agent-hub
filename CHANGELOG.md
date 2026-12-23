@@ -2,6 +2,17 @@
 
 All notable changes to this project are documented in this file.
 
+## 2026-12-23
+
+### Fixed
+
+- PR reviews stop if OpenCode loses or changes an evidence page. Review logs identify the failure and retain available token counts even when the model stops early.
+
+### Changed
+
+- Obi-Wan, Lint Eastwood and RoboCop now use OpenCode to investigate pull requests. Each can edit a disposable copy and run targeted tests offline. The existing CI checks, review settings and GitHub App identities still apply.
+- AgentHub CI tests the pinned OpenCode release with simulated model replies.
+
 ## 2026-12-22
 
 ### Added

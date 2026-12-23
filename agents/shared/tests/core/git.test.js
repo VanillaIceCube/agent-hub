@@ -3,7 +3,6 @@
 const assert = require("node:assert/strict");
 const test = require("node:test");
 const fs = require("node:fs");
-const { RunContext } = require("@openai/agents");
 const { reviewWorkspace } = require("../fixtures/review-workspace");
 const { gitTools } = require("../../core/tools/git");
 
@@ -13,7 +12,10 @@ test("Git tools use the selected bare revision, literal paths and filtered outpu
   index.siblings["agent-hub"] = index.pr.base;
   const reads = new Set();
   const tools = gitTools(index, reads);
-  const invoke = (name, args) => tools.find(tool => tool.name === name).invoke(new RunContext({}), JSON.stringify(args));
+  const invoke = (name, args) => {
+    const tool = tools.find(tool => tool.name === name);
+    return tool.execute(tool.parameters.parse(args));
+  };
   const input = { path: "app.js", revision: "head", offset: 0 };
   assert.equal((await invoke("read_file", input)).text, "original\nadded\n[redacted]\n");
   for (const revision of ["base", "agent-hub"]) {
@@ -24,8 +26,8 @@ test("Git tools use the selected bare revision, literal paths and filtered outpu
   assert.match((await invoke("git_history", input)).text, /fixture/);
   assert.match((await invoke("search_code", { ...input, text: "added" })).text, /app.js:2:added/);
   assert.equal((await invoke("search_code", { ...input, text: ".*" })).text, "");
-  assert.match(await invoke("read_file", { ...input, path: "../review.md" }), /failed/);
-  assert.match(await invoke("read_file", { ...input, revision: "HEAD" }), /failed/);
+  assert.throws(() => invoke("read_file", { ...input, path: "../review.md" }));
+  assert.throws(() => invoke("read_file", { ...input, revision: "HEAD" }));
   await invoke("get_diff", { view: "files", offset: 0, path: null });
   await invoke("get_diff", { view: "patch", offset: 0, path: "*" });
   assert.equal(reads.size, 0);
@@ -39,8 +41,7 @@ test("workflow permissions stay visible while credential changes retain only dif
   ].join("\n") });
   const tools = gitTools(index);
   for (const [name, args] of [["get_diff", { view: "patch" }], ["read_file", { revision: "head" }]]) {
-    const { text } = await tools.find(tool => tool.name === name).invoke(new RunContext({}),
-      JSON.stringify({ ...args, path: "review.yml", offset: 0 }));
+    const { text } = await tools.find(tool => tool.name === name).execute({ ...args, path: "review.yml", offset: 0 });
     assert.match(text, /id-token: write/);
     assert.match(text, /persist-credentials: false/);
     assert.match(text, /id-token: read/);
@@ -55,7 +56,7 @@ test("coverage requires contiguous pages for the whole patch or each changed fil
   for (const path of [null, "app.js"]) {
     const reads = new Set();
     const diff = gitTools(index, reads).find(tool => tool.name === "get_diff");
-    const read = (path, offset) => diff.invoke(new RunContext({}), JSON.stringify({ path, offset, view: "patch" }));
+    const read = (path, offset) => diff.execute({ path, offset, view: "patch" });
     const first = await read(path, 0);
     const second = await read(path, first.nextOffset);
     const skipped = await read(path, second.nextOffset + 1);

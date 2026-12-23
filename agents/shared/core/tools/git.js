@@ -1,7 +1,6 @@
 "use strict";
 
 const { spawnSync } = require("node:child_process");
-const { tool } = require("@openai/agents");
 const { z } = require("zod");
 const { filtered } = require("../scripts/repository-evidence");
 const { repositories } = require("../scripts/judeverse");
@@ -65,10 +64,9 @@ function gitTools(index, reads = new Set()) {
   }
 
   function gitTool(name, description, parameters, command) {
-    return tool({
+    return {
       name, description,
       parameters: z.object({ ...parameters, offset }),
-      errorFunction: () => "Lookup failed. Check the revision and literal path.",
       execute(input) {
         const ref = input.revision;
         const sibling = siblings.includes(ref);
@@ -83,7 +81,7 @@ function gitTools(index, reads = new Set()) {
         if (patch) recordPatch(input, result);
         return result;
       },
-    });
+    };
   }
 
   return [

@@ -14,6 +14,8 @@ npm ci --ignore-scripts --no-audit --no-fund
 
 Run `npm test` to test all four agents and their shared actions. The tests simulate GitHub and OpenAI. [Test coverage and fixtures](MAINTENANCE.md#-local-checks)
 
+AgentHub CI runs a real offline OpenCode session with simulated model replies. It uses the [same verified release](../agents/shared/review/scripts/opencode-container.js) as the reviewers and needs no API key. To include this test locally on x64, start Docker with Linux containers, set `OPENCODE_TEST_BINARY` to the absolute path of the extracted Linux x64 binary and run `npm test`.
+
 ### Playwright MCP
 
 Set up Playwright MCP once on the machine that runs Codex. You need Node.js 20 or later, npm, and a supported browser. Codex launches the server with an isolated browser profile. [Playwright MCP setup](https://github.com/microsoft/playwright-mcp#codex)
@@ -73,11 +75,11 @@ Disabled tasks make no model calls. CI gates, security scans, public feedback su
 
 ## Clerk Kent issue intake
 
-Django publishes app and MCP feedback as `clerk-kent-bookkeeper[bot]` and returns the original GitHub URL. The [issue intake workflow](../.github/workflows/triage-issues.yml) runs in the source repository using Agent Hub’s shared code. GitHub supplies the repository identity. It reads the public issue from GitHub and checks the author, state and routing labels.
+Django publishes app and MCP feedback as `clerk-kent-bookkeeper[bot]` and returns the original GitHub URL. The [issue intake workflow](../.github/workflows/triage-issues.yml) runs in the source repository using AgentHub’s shared code. GitHub supplies the repository identity. It reads the public issue from GitHub and checks the author, state and routing labels.
 
 ### GitHub issue intake
 
-1. Verify that Infrastructure’s [board helper](https://github.com/VanillaIceCube/infrastructure/blob/main/.github/scripts/judeverse-project.js) is on `main` before using this workflow. Each repository calls Agent Hub’s `triage-issues.yml` directly. Install Clerk Kent with Issues read/write and Metadata read in the six public [repositories](../agents/shared/core/scripts/judeverse.js). Search uses a read token. Writes are scoped to the issue repository or the pair being linked.
+1. Verify that Infrastructure’s [board helper](https://github.com/VanillaIceCube/infrastructure/blob/main/.github/scripts/judeverse-project.js) is on `main` before using this workflow. Each repository calls AgentHub’s `triage-issues.yml` directly. Install Clerk Kent with Issues read/write and Metadata read in the six public [repositories](../agents/shared/core/scripts/judeverse.js). Search uses a read token. Writes are scoped to the issue repository or the pair being linked.
 2. In each repository, set the Actions variable `CLERK_KENT_APP_ID=6069569` and the multiline PEM secret `CLERK_KENT_PRIVATE_KEY`. Keep `JUDEVERSE_PROJECT_TOKEN` for the board.
 3. Create a separate restricted Responses API key named **Clerk Kent** in each repo’s existing OpenAI reviewer project. Store it as the repository Actions secret `CLERK_KENT_OPENAI_API_KEY`. Confirm `OPENAI_REVIEWERS_PROJECT_ID` matches that project. The originating repository pays for the full run, including cross-repo comparisons. Check project spending and filter [API usage](https://platform.openai.com/usage) by the dedicated key to distinguish Clerk Kent from code, build and security reviews.
 4. Once the credentials are ready and any previous Django feedback worker is retired, set `AGENT_HUB_ISSUE_TRIAGE_ENABLED=true` in that repository.
