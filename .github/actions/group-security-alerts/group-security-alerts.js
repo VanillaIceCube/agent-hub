@@ -4,7 +4,7 @@ const fs = require("node:fs");
 const path = require("node:path");
 const { randomUUID } = require("node:crypto");
 const { readPrompts } = require("../../../agents/shared/core/scripts/prompts");
-const { payload, decodeResponse, runTriage } = require("../../../agents/shared/triage/scripts/request");
+const { buildAlertRequest, decodeAlertResponse, runTriage } = require("../../../agents/shared/triage/scripts/triage-runner");
 
 function writeContent(content, env, unavailable) {
   const delimiter = `OPENAI_CONTENT_${randomUUID()}`;
@@ -38,14 +38,14 @@ async function run(env, send = runTriage) {
     return;
   }
   const prompt = await readAlertContext(env);
-  const body = payload(env, prompt);
+  const body = buildAlertRequest(env, prompt);
   let result;
   try {
-    result = decodeResponse(await send(body, {
+    result = decodeAlertResponse(await send(body, {
       apiKey: env.OPENAI_API_KEY, projectId: env.OPENAI_PROJECT_ID,
     }, env));
   } catch (error) {
-    result = error.code ? decodeResponse(JSON.stringify({ error: { code: error.code, message: "Unavailable" } }))
+    result = error.code ? decodeAlertResponse(JSON.stringify({ error: { code: error.code, message: "Unavailable" } }))
       : { content: "OpenAI request failed before a response was received." };
   }
   const { content } = result;

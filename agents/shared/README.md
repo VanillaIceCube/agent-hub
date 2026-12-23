@@ -28,7 +28,7 @@ Each PR reviewer can inspect [major upgrade releases](review/scripts/get-major-u
 
 The [GitHub App helper](triage/scripts/issue-app.js) verifies the caller’s identity and limits issue access to JudeVerse. Callers can [search for candidates](triage/scripts/issue-candidates.js), [read issues and comments](triage/scripts/issue-reader.js), [verify a published branch](triage/scripts/find-issue-branch.js) and [collect alerts](triage/scripts/collect-alerts.js) with their own credentials. Each task receives only the data its workflow supplies.
 
-The [triage runner](triage/scripts/request.js) starts a [shared OpenCode session](core/scripts/opencode.js) on the caller’s event revision and reports usage for Clerk Kent and RoboCop. [Triage scripts](triage/scripts/) read issues, verify planning fields, attach parents and check links in both directions. [Clerk Kent](../clerk-kent/README.md) and [RoboCop](../robo-cop/README.md) decide which updates to request.
+The [triage runner](triage/scripts/triage-runner.js) starts a [shared OpenCode session](core/scripts/opencode-runner.js) on the caller’s event revision and reports usage for Clerk Kent and RoboCop. [Triage scripts](triage/scripts/) read issues, verify planning fields, attach parents and check links in both directions. [Clerk Kent](../clerk-kent/README.md) and [RoboCop](../robo-cop/README.md) decide which updates to request.
 
 ## Verification
 

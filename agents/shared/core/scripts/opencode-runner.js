@@ -1,7 +1,7 @@
 "use strict";
 
 const { OpenAI } = require("openai");
-const { runOpenCode } = require("./opencode-container");
+const { runOpenCodeContainer } = require("./opencode-container");
 const { nativeFunctions } = require("./opencode-session");
 const { createToolServer } = require("./tool-server");
 
@@ -26,19 +26,19 @@ function isAgentInput(item) {
     item.content.every(part => part.type === "input_text" || part.type === "output_text"));
 }
 
-async function runAgent({ role, directory, apiKey, projectId, body, tools, calls, reads, pendingReads,
-  signal, onResponse }, { fetch = globalThis.fetch, run = runOpenCode } = {}) {
+async function runOpenCodeAgent({ role, directory, apiKey, projectId, body, tools: createTools, calls, reads, pendingReads,
+  signal, onResponse }, { fetch = globalThis.fetch, run = runOpenCodeContainer } = {}) {
   const { model, reasoning, instructions, input: prompt, max_output_tokens, text } = body;
   const settings = { model, reasoning };
   const client = new OpenAI({ apiKey, project: projectId, baseURL: "https://api.openai.com/v1", fetch,
     maxRetries: 0, timeout: 180000 });
-  const toolServer = createToolServer(tools(client, settings, signal), calls, reads, pendingReads);
+  const toolServer = createToolServer(createTools(client, settings, signal), calls, reads, pendingReads);
   let requests = 0;
   let answer;
   let lastCallId;
 
   async function requestModel(input, tools) {
-    if (requests >= 48) throw new Error("Reviewer reached the turn limit.");
+    if (requests >= 48) throw new Error("OpenCode reached the turn limit.");
     requests++;
     let events = "";
     let terminal;
@@ -63,10 +63,10 @@ async function runAgent({ role, directory, apiKey, projectId, body, tools, calls
     return { response: terminal.response, events };
   }
 
-  async function handleOpenCodeRequest(route, body) {
-    if (route === "/mcp") return toolServer.handleRequest(body);
+  async function handleOpenCodeRequest(route, rawBody) {
+    if (route === "/mcp") return toolServer.handleRequest(rawBody);
     if (route !== "/v1/responses" || answer) throw new Error("Unexpected OpenCode request");
-    const request = JSON.parse(body);
+    const request = JSON.parse(rawBody);
     request.input = request.input.map(normalizeToolOutput);
     if (!request.input.every(isAgentInput)) throw new Error("Unexpected OpenCode input");
     if (lastCallId) {
@@ -79,7 +79,7 @@ async function runAgent({ role, directory, apiKey, projectId, body, tools, calls
       return tool.type === "function" && (nativeFunctions.includes(tool.name) || toolServer.toolNames.includes(tool.name));
     });
     if (!toolServer.toolNames.every(name => allowedTools.some(tool => tool.name === name))) {
-      throw new Error("Review tools unavailable");
+      throw new Error("OpenCode tools unavailable");
     }
 
     const { response, events } = await requestModel(request.input, allowedTools);
@@ -96,4 +96,4 @@ async function runAgent({ role, directory, apiKey, projectId, body, tools, calls
   return answer;
 }
 
-module.exports = { runAgent };
+module.exports = { runOpenCodeAgent };

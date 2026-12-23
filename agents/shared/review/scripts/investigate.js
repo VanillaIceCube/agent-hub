@@ -3,7 +3,7 @@
 const schema = require("../config/review.schema.json");
 const { isPassingVerdict, parseReview } = require("./validate-verdict");
 const { messageTexts, modelSettings } = require("../../core/scripts/openai");
-const { runAgent } = require("../../core/scripts/opencode");
+const { runOpenCodeAgent } = require("../../core/scripts/opencode-runner");
 const { gitTools } = require("../../core/tools/git");
 const { evidenceTool } = require("../../core/tools/evidence");
 const { context7Tool } = require("../../core/tools/context7");
@@ -24,7 +24,7 @@ async function investigate({ role, apiKey, model, reasoningEffort, instructions,
   const usage = { requests: 0, inputTokens: 0, cachedInputTokens: 0, outputTokens: 0 };
   const start = Date.now();
   try {
-    const response = await runAgent({
+    const response = await runOpenCodeAgent({
       role, directory, apiKey, signal, calls, reads, pendingReads,
       body: {
         ...settings, instructions, max_output_tokens: 8192,
@@ -67,9 +67,10 @@ const safeMessages = {
   "Unsupported reasoning effort.": "Check AGENT_HUB_PR_REVIEW_REASONING_EFFORT.",
   "Missing reviewer key": "Missing reviewer OpenAI key.",
   "Missing review evidence": "Reviewer did not inspect the evidence index and patch.",
-  "Undelivered review evidence": "OpenCode did not return the full evidence page to the model.",
+  "Undelivered evidence page": "OpenCode did not return the full evidence page to the model.",
   "Incomplete patch coverage": "Passing review blocked. Some patch pages or changed files were unread.",
-  "Review tools unavailable": "OpenCode could not load the shared review tools.",
+  "OpenCode reached the turn limit.": "Reviewer reached the turn limit.",
+  "OpenCode tools unavailable": "OpenCode could not load the shared review tools.",
   "Unexpected OpenCode input": "OpenCode sent unsupported input to the runner.",
   "Missing OpenCode tool result": "OpenCode omitted the preceding tool result.",
   "Oversized OpenCode request": "OpenCode exceeded the relay request size limit.",
@@ -82,7 +83,6 @@ const safeMessages = {
 function failureMessage(error) {
   if (Object.hasOwn(safeMessages, error.message)) return safeMessages[error.message];
   if (Number.isInteger(error.status)) return "OpenAI request failed with HTTP " + error.status + ".";
-  if (error.message === "Reviewer reached the turn limit.") return error.message;
   if (/timeout|timed out|abort/i.test(error.message)) return "Reviewer ran out of time.";
   return "Review failed. Check OpenCode connectivity, tool availability and structured output.";
 }

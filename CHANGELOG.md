@@ -11,7 +11,7 @@ All notable changes to this project are documented in this file.
 
 ### Changed
 
-- Clerk Kent and RoboCop now inspect the caller’s code in offline OpenCode sessions for issue and security triage. Clerk Kent’s per-turn output allowance rises from 900 to 4,096 tokens. Both tasks report session usage.
+- Clerk Kent and RoboCop now inspect the caller’s code in offline OpenCode sessions for issue and security triage. Clerk Kent’s per-turn output allowance rises from 900 to 4,096 tokens. Both tasks report session usage. The elapsed time field is now `session_duration_ms` (formerly `request_latency_ms`).
 - Obi-Wan, Lint Eastwood and RoboCop now use OpenCode to investigate pull requests. Each can edit a disposable copy and run targeted tests offline. The existing CI checks, review settings and GitHub App identities still apply.
 - AgentHub CI tests the pinned OpenCode release with simulated model replies.
 

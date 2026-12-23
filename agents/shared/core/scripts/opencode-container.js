@@ -69,7 +69,7 @@ function prepareOpenCodeWorkspace(directory, repo, { head, base }) {
   fs.writeFileSync(path.join(directory, "package-path"), packagePath);
 }
 
-async function runOpenCode({ directory, role, settings, prompt, signal }, handleRequest) {
+async function runOpenCodeContainer({ directory, role, settings, prompt, signal }, handleRequest) {
   const name = "opencode-" + randomUUID();
   const child = spawn("docker", ["run", ...limits, "--name", name, "--network=none", "--read-only",
     "--tmpfs", "/tmp:rw,exec,size=512m", "--tmpfs", "/home/node:rw,exec,uid=1000,gid=1000,size=2304m",
@@ -104,4 +104,4 @@ async function runOpenCode({ directory, role, settings, prompt, signal }, handle
   }
 }
 
-module.exports = { fetchObjects, installOpenCode, prepareOpenCodeWorkspace, runOpenCode };
+module.exports = { fetchObjects, installOpenCode, prepareOpenCodeWorkspace, runOpenCodeContainer };

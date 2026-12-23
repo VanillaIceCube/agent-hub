@@ -3,16 +3,16 @@
 const assert = require("node:assert/strict");
 const test = require("node:test");
 const { modelSettings } = require("../../core/scripts/openai");
-const { repositoryTool } = require("../../core/tools/repository");
-const { runAgent } = require("../../core/scripts/opencode");
+const { repositoryEvidenceTool } = require("../../core/tools/repository");
+const { runOpenCodeAgent } = require("../../core/scripts/opencode-runner");
 const { response, message, simulateOpenCode } = require("../fixtures/responses");
 
 test("the host controls the model, project, schema and budget across OpenCode turns", async () => {
   const format = { type: "json_object" };
   const body = { ...modelSettings(), instructions: "trusted policy", input: "report", text: { format }, max_output_tokens: 4096 };
   const usage = [];
-  const result = await runAgent({
-    body, apiKey: "synthetic", projectId: "project", tools: () => [repositoryTool("VanillaIceCube/notoli")], calls: {},
+  const result = await runOpenCodeAgent({
+    body, apiKey: "synthetic", projectId: "project", tools: () => [repositoryEvidenceTool("VanillaIceCube/notoli")], calls: {},
     signal: AbortSignal.timeout(5000), onResponse: value => usage.push(value.usage),
   }, {
     run: simulateOpenCode,
@@ -39,8 +39,8 @@ test("the host controls the model, project, schema and budget across OpenCode tu
 test("a tool cannot smuggle files or remote images into a split text result", async () => {
   for (const part of [{ type: "input_image", image_url: "https://example.com" }, { type: "input_file", file_id: "other" }]) {
     const input = [{ type: "function_call_output", output: [{ type: "input_text", text: "log" }, part] }];
-    await assert.rejects(runAgent({
-      body: modelSettings(), apiKey: "fixture", tools: () => [repositoryTool("VanillaIceCube/notoli")], calls: {},
+    await assert.rejects(runOpenCodeAgent({
+      body: modelSettings(), apiKey: "fixture", tools: () => [repositoryEvidenceTool("VanillaIceCube/notoli")], calls: {},
     }, {
       fetch: assert.fail,
       run: (_, handle) => handle("/v1/responses", JSON.stringify({ input, tools: [] })),

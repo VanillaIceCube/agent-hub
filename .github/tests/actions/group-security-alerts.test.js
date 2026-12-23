@@ -6,7 +6,7 @@ const path = require("node:path");
 const test = require("node:test");
 const { temporaryDirectory } = require("../../../agents/shared/tests/fixtures/temporary-directory");
 const YAML = require("yaml");
-const { payload, metrics } = require("../../../agents/shared/triage/scripts/request");
+const { buildAlertRequest, triageUsage } = require("../../../agents/shared/triage/scripts/triage-runner");
 const { run } = require("../../actions/group-security-alerts/group-security-alerts");
 
 const prompt = { instructions: "policy", input: "untrusted alerts" };
@@ -16,7 +16,7 @@ test("the action defaults to a bounded response with web search off", () => {
   const inputs = action.runs.steps.at(-1).env;
   assert.equal(inputs.ALERTS_PATH, "${{ inputs.alerts_path }}");
   assert.equal(inputs.ENABLE_WEB_SEARCH, "${{ inputs.enable_web_search }}");
-  const body = payload({ ENABLE_WEB_SEARCH: action.inputs.enable_web_search.default }, prompt);
+  const body = buildAlertRequest({ ENABLE_WEB_SEARCH: action.inputs.enable_web_search.default }, prompt);
   assert.equal(body.max_output_tokens, 16000);
   assert.equal(body.tools, undefined);
   assert.equal(body.tool_choice, undefined);
@@ -29,8 +29,8 @@ test('triage telemetry uses the settings sent to the provider', () => {
     [{ MODEL: 'fixture-model', REASONING_EFFORT: 'low' }, 'low'],
   ]) {
     const inputs = { ...overrides, ENABLE_WEB_SEARCH: 'false' };
-    const body = payload(inputs, prompt);
-    const usage = metrics([{}], 10, inputs);
+    const body = buildAlertRequest(inputs, prompt);
+    const usage = triageUsage([{}], 10, inputs);
     assert.equal(body.model, overrides.MODEL || 'gpt-6-luna');
     assert.equal(body.reasoning.effort, effort);
     assert.equal(body.max_output_tokens, 16000);

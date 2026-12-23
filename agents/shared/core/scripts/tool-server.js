@@ -13,7 +13,7 @@ function createToolServer(tools, calls, reads, pendingReads = new Set()) {
     pendingCall = null;
     if (!call?.name.startsWith("jv_")) return;
     const tool = tools.find(tool => "jv_" + tool.name === call.name);
-    if (!tool) throw new Error("Review tools unavailable");
+    if (!tool) throw new Error("OpenCode tools unavailable");
     const args = tool.parameters.safeParse(JSON.parse(call.arguments));
     if (args.success) pendingCall = { tool, args: args.data };
   }
@@ -21,7 +21,7 @@ function createToolServer(tools, calls, reads, pendingReads = new Set()) {
   // A tool can finish even if OpenCode loses its reply before the next model request.
   function confirmDelivery(output) {
     if (!pendingReads.size) return;
-    if (output !== evidenceText) throw new Error("Undelivered review evidence");
+    if (output !== evidenceText) throw new Error("Undelivered evidence page");
     for (const read of pendingReads) reads.add(read);
     pendingReads.clear();
     evidenceText = undefined;

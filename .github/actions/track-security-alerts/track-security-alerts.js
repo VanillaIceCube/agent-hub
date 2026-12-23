@@ -2,7 +2,7 @@
 
 const fs = require("node:fs");
 const path = require("node:path");
-const { triageSettings } = require("../../../agents/shared/triage/scripts/request");
+const { triageSettings } = require("../../../agents/shared/triage/scripts/triage-runner");
 const { collectAlerts, validateFeed } = require("../../../agents/shared/triage/scripts/collect-alerts");
 const { groupsFromDraft } = require("../../../agents/robo-cop/triage/scripts/alert-groups");
 const { loadIssuePlanning } = require("../../../agents/robo-cop/triage/scripts/alert-planning");

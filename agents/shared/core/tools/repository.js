@@ -3,7 +3,7 @@
 const { z } = require("zod");
 const { repositoryEvidence, topics } = require("../scripts/repository-evidence");
 
-function repositoryTool(repository, token) {
+function repositoryEvidenceTool(repository, token) {
   return {
     name: "read_repository_evidence",
     description: "Read current repository evidence when relevant. Keep private data and alert details out of public tickets.",
@@ -21,4 +21,4 @@ function repositoryTool(repository, token) {
   };
 }
 
-module.exports = { repositoryTool };
+module.exports = { repositoryEvidenceTool };
