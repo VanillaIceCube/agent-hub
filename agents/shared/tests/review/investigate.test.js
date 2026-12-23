@@ -4,6 +4,7 @@ const assert = require("node:assert/strict");
 const test = require("node:test");
 const { investigate, failureMessage } = require("../../review/scripts/investigate");
 const { reviewWorkspace } = require("../fixtures/review-workspace");
+const { approval, changeRequest, finding } = require("../fixtures/review");
 const { response, message, call } = require("../fixtures/responses");
 const { gitTools } = require("../../core/tools/git");
 const { RunContext } = require("@openai/agents");
@@ -24,7 +25,7 @@ test("failed requests never leak provider errors or retry denied requests", asyn
     assert.equal(requests, 1);
   }
   await assert.rejects(investigate(input, async () => response(message("invalid JSON"))));
-  const answer = message(JSON.stringify({ verdict: "APPROVE", summary: "OK", findings: [], major_upgrade_brief: null }));
+  const answer = message(JSON.stringify(approval));
   await assert.rejects(investigate(input, async () => response(answer, "incomplete")), /incomplete/i);
   await assert.rejects(investigate(input, async () => response(answer)), /Missing review evidence/);
 });
@@ -37,7 +38,7 @@ test("only an isolated request can use hosted search and its result returns to t
     requests.push(JSON.parse(options.body));
     if (requests.length === 1) return response(call("search_web", { query: "DuckDB release notes" }));
     if (requests.length === 2) return response(message("Public documentation"));
-    return response(message(JSON.stringify({ verdict: "INCOMPLETE", summary: "Fixture", findings: [], major_upgrade_brief: null })));
+    return response(message(JSON.stringify({ ...approval, verdict: "INCOMPLETE" })));
   });
   assert.equal(requests.length, 3);
   for (const request of requests) {
@@ -57,11 +58,12 @@ test("a fragment cannot clear a review, but a verified defect can be reported be
   const diff = gitTools(index).find(tool => tool.name === "get_diff");
   const { text } = await diff.invoke(new RunContext({}), JSON.stringify(patch));
   const run = (verdict, pages) => {
-    const findings = verdict === "REQUEST_CHANGES" ? [{ path: "app.js", line: 1, body: "Defect" }] : [];
+    const review = verdict === "REQUEST_CHANGES" ? { ...changeRequest, findings: [{ ...finding, path: "app.js", line: 1 }] } :
+      { ...approval, verdict, general_suggestion: verdict === "COMMENT" ? "Add a usage example." : null };
     const turns = [
       call("read_evidence", { file: "evidence.json", section: null, offset: 0 }),
       ...pages.map((args, i) => call("get_diff", args, "patch_" + i)),
-      message(JSON.stringify({ verdict, summary: "Fixture", findings, major_upgrade_brief: null })),
+      message(JSON.stringify(review)),
     ];
     return investigate(input, async () => response(turns.shift()));
   };

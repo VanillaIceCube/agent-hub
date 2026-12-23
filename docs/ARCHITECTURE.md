@@ -58,7 +58,7 @@ Create a lowercase, hyphenated folder in [.github/actions/](../.github/actions/)
 | Action directory | Implementation responsibility |
 | --- | --- |
 | [run-ai-review](../.github/actions/run-ai-review/) | Collect evidence, determine eligibility and run one independent review. |
-| [publish-ai-review](../.github/actions/publish-ai-review/) | Check the verdict and PR additions on a fresh runner. Mint a scoped publishing token only for live delivery. |
+| [publish-ai-review](../.github/actions/publish-ai-review/) | Verify the verdict and added lines on a fresh runner. Format the scorecard, general note and inline tables. Mint a scoped publishing token only for live delivery. |
 | [group-security-alerts](../.github/actions/group-security-alerts/) | Group security alerts using the [Responses API settings](../agents/shared/triage/scripts/request.js). |
 | [.github/actions/triage-issues/](../.github/actions/triage-issues/) | Check the event first, then give Clerk Kent scoped access for one issue. Octokit signs requests and reuses tokens within each attempt. |
 | [.github/actions/track-security-alerts/](../.github/actions/track-security-alerts/) | Pass runner inputs and outputs between [RoboCop](../agents/robo-cop/triage/) and the model request. [Matching and recovery](MAINTENANCE.md#alert-tickets-and-recovery) |

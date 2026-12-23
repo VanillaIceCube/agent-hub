@@ -7,4 +7,11 @@ function approvalBlockers({ gates }) {
   return blockers;
 }
 
-module.exports = { name: "Lint Eastwood", approvalBlockers };
+module.exports = {
+  name: "Lint Eastwood", approvalBlockers,
+  scorecard: {
+    icon: "🤠", role: "Build Sheriff", heading: "🧾 Check",
+    checks: ["Lint", "Tests", "Build & workflows"],
+    blocker: "🧨", suggestion: "🌵", fix: "🧰",
+  },
+};

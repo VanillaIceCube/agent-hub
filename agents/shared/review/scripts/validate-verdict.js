@@ -11,18 +11,36 @@ function parseReview(raw) {
   const review = JSON.parse(raw);
   const text = value => typeof value === "string" && value.trim().length > 0;
   if (!schema.properties.verdict.enum.includes(review?.verdict) || !text(review.summary) ||
+      (review.general_suggestion !== null && !text(review.general_suggestion)) ||
       !Array.isArray(review.findings) || !schema.required.every(key => Object.hasOwn(review, key)) || Object.keys(review).length !== schema.required.length) {
     throw new Error("Invalid review result.");
   }
+  const checks = schema.properties.checks;
+  if (!Array.isArray(review.checks) || review.checks.length !== checks.minItems ||
+      review.checks.some(row => !text(row?.detail) || !checks.items.properties.status.enum.includes(row.status) ||
+        Object.keys(row).length !== checks.items.required.length)) {
+    throw new Error("Invalid review scorecard.");
+  }
+  const fields = schema.properties.findings.items;
   for (const finding of review.findings) {
     if (!text(finding?.path) || !Number.isSafeInteger(finding.line) || finding.line < 1 ||
-        !text(finding.body) || Object.keys(finding).length !== schema.properties.findings.items.required.length) {
+        !fields.properties.check.enum.includes(finding.check) || typeof finding.blocking !== "boolean" ||
+        ![finding.title, finding.quote, finding.impact, finding.fix].every(text) ||
+        Object.keys(finding).length !== fields.required.length) {
       throw new Error("Invalid review finding.");
     }
   }
-  if ((isPassingVerdict(review.verdict) && review.findings.length) ||
-      (review.verdict === "REQUEST_CHANGES" && !review.findings.length)) {
+  const hasBlocker = review.findings.some(finding => finding.blocking);
+  const hasFeedback = review.findings.length > 0 || review.general_suggestion !== null;
+  if ((review.verdict === "APPROVE" && hasFeedback) ||
+      (review.verdict === "COMMENT" && (!hasFeedback || hasBlocker)) ||
+      (review.verdict === "REQUEST_CHANGES" && !hasBlocker)) {
     throw new Error("Review findings contradict the verdict.");
+  }
+  if (isPassingVerdict(review.verdict) && review.checks.some(row =>
+    row.status === "failed" || row.status === "not_reviewed" ||
+    (row.status === "suggestion" && review.verdict === "APPROVE"))) {
+    throw new Error("Review scorecard contradicts the verdict.");
   }
   if (review.major_upgrade_brief !== null) {
     const brief = review.major_upgrade_brief;

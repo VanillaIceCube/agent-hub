@@ -4,6 +4,7 @@ const { reviewerFor, revisions } = require("../../scripts/review-context");
 const { listPullFiles, pullRequestParams } = require("../../../agents/shared/core/scripts/github");
 const { addedLines } = require("../../../agents/shared/review/scripts/parse-diff");
 const { validateVerdict } = require("../../../agents/shared/review/scripts/validate-verdict");
+const { formatReview } = require("./format-review");
 
 const reviewStates = {
   APPROVE: "APPROVED",
@@ -13,9 +14,9 @@ const reviewStates = {
 
 async function report(client, env) {
   const { github, context, core } = client;
-  const { name, assess } = reviewerFor(env.REVIEWER);
+  const reviewer = reviewerFor(env.REVIEWER);
   const { review, details, failure } = validateVerdict(env.REVIEW, {
-    eligible: env.ELIGIBLE === "true" && !env.BLOCKERS, major: env.MAJOR === "true", assess,
+    eligible: env.ELIGIBLE === "true" && !env.BLOCKERS, major: env.MAJOR === "true", assess: reviewer.assess,
   });
   const pr = await revisions(client);
   if (review.findings.length) {
@@ -30,7 +31,7 @@ async function report(client, env) {
   let deliveryError;
   if (!failure) {
     try {
-      await publish(client, env, pr, review, details);
+      await publish(client, env, pr, reviewer, review, details);
       delivery = "Published";
     } catch (error) {
       deliveryError = error;
@@ -38,7 +39,7 @@ async function report(client, env) {
     }
   }
   const reason = deliveryError ? "Could not verify delivery of the review." :
-    failure || (review.verdict === "REQUEST_CHANGES" ? name + " requested changes." : "");
+    failure || (review.verdict === "REQUEST_CHANGES" ? reviewer.name + " requested changes." : "");
   const outcome = reason ? "BLOCKED" : "PASSED";
   const summary = [
     pr.name + "#" + pr.number + " · " + pr.base + " → " + pr.head,
@@ -47,12 +48,12 @@ async function report(client, env) {
   if (reason) summary.push("**Reason** " + reason);
   if (env.BLOCKERS) summary.push("**Upstream checks** " + env.BLOCKERS);
   summary.push(JSON.stringify(review, null, 2).replace(/^/gm, "    "));
-  await core.summary.addHeading(name + " review").addRaw("\n" + summary.join("\n\n") + "\n").write();
+  await core.summary.addHeading(reviewer.name + " review").addRaw("\n" + summary.join("\n\n") + "\n").write();
   if (deliveryError) throw deliveryError;
   if (reason) core.setFailed(reason);
 }
 
-async function publish(client, env, pr, review, details) {
+async function publish(client, env, pr, reviewer, review, details) {
   const { github, context } = client;
   const login = env.APP_SLUG + "[bot]";
   if (!/^[a-z0-9][a-z0-9-]*$/.test(env.APP_SLUG || "") || login === pr.author) {
@@ -60,8 +61,8 @@ async function publish(client, env, pr, review, details) {
   }
   const target = pullRequestParams(context);
   const marker = `<!-- agent-hub-run:${context.runId}:${pr.head}:${context.runAttempt || env.GITHUB_RUN_ATTEMPT} -->`;
-  const body = [review.summary, details?.join("\n"), marker].filter(Boolean).join("\n\n");
-  const comments = review.findings.map(({ path, line, body }) => ({ path, line, body, side: "RIGHT" }));
+  const { summary, comments } = formatReview(reviewer, review, details);
+  const body = summary + "\n\n" + marker;
   await revisions(client);
   const { data } = await github.rest.pulls.createReview({ ...target, commit_id: pr.head,
     event: review.verdict, body, comments });

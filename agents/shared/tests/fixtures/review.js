@@ -34,4 +34,17 @@ function client(current = pr) {
   };
   return { github, context, core };
 }
-module.exports = { client, pr, repo };
+const approval = {
+  verdict: "APPROVE", summary: "Checked the change.",
+  checks: ["Inspected changed lines.", "Checked consumers.", "Read the tests."].map(detail => ({ status: "passed", detail })),
+  findings: [], general_suggestion: null, major_upgrade_brief: null,
+};
+const finding = {
+  path: "src/app.js", line: 42, check: 1, blocking: true, title: "Empty lists throw",
+  quote: "An empty list deserves a little patience.", impact: "The first item is undefined.", fix: "Guard the empty case.",
+};
+const changeRequest = {
+  ...approval, verdict: "REQUEST_CHANGES", summary: "Check empty lists.", findings: [finding],
+  checks: [{ status: "failed", detail: "Empty lists throw." }, ...approval.checks.slice(1)],
+};
+module.exports = { client, pr, repo, approval, finding, changeRequest };

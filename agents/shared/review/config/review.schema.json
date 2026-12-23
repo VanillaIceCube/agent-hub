@@ -4,6 +4,8 @@
   "required": [
     "verdict",
     "summary",
+    "checks",
+    "general_suggestion",
     "findings",
     "major_upgrade_brief"
   ],
@@ -20,6 +22,24 @@
     "summary": {
       "type": "string"
     },
+    "checks": {
+      "type": "array",
+      "minItems": 3,
+      "maxItems": 3,
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["status", "detail"],
+        "properties": {
+          "status": {
+            "type": "string",
+            "enum": ["passed", "failed", "suggestion", "skipped", "unavailable", "not_applicable", "not_reviewed"]
+          },
+          "detail": { "type": "string" }
+        }
+      }
+    },
+    "general_suggestion": { "type": ["string", "null"] },
     "findings": {
       "type": "array",
       "items": {
@@ -28,7 +48,12 @@
         "required": [
           "path",
           "line",
-          "body"
+          "check",
+          "blocking",
+          "title",
+          "quote",
+          "impact",
+          "fix"
         ],
         "properties": {
           "path": {
@@ -37,9 +62,12 @@
           "line": {
             "type": "integer"
           },
-          "body": {
-            "type": "string"
-          }
+          "check": { "type": ["integer", "null"], "enum": [1, 2, 3, null] },
+          "blocking": { "type": "boolean" },
+          "title": { "type": "string" },
+          "quote": { "type": "string" },
+          "impact": { "type": "string" },
+          "fix": { "type": "string" }
         }
       }
     },

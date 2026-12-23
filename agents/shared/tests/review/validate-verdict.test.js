@@ -4,14 +4,16 @@ const assert = require("node:assert/strict");
 const test = require("node:test");
 const { validateVerdict } = require("../../review/scripts/validate-verdict");
 
-const finding = { path: "src/app.js", line: 42, body: "An empty list throws." };
-const result = { verdict: "REQUEST_CHANGES", summary: "Check empty lists.", findings: [finding], major_upgrade_brief: null };
-const approval = { ...result, verdict: "APPROVE", findings: [] };
+const { finding, changeRequest: result, approval } = require("../fixtures/review");
 
 test("rejects malformed, oversized and contradictory verdicts", () => {
   for (const raw of ["", "{", "a".repeat(48001), "null", ...[
     { verdict: "APPROVE" }, { verdict: "COMMENT" }, { verdict: "ACCEPT" }, { findings: [] }, { summary: " " },
-    { findings: [{ ...finding, line: 0 }] }, { findings: [{ ...finding, body: "" }] },
+    { findings: [{ ...finding, line: 0 }] }, { findings: [{ ...finding, fix: "" }] },
+    { findings: [{ ...finding, blocking: false }] }, { findings: [{ ...finding, check: 4 }] },
+    { checks: [] }, { checks: [...approval.checks, approval.checks[0]] }, { general_suggestion: " " },
+    { ...approval, verdict: "COMMENT" }, { ...approval, general_suggestion: "Fix this" },
+    { ...approval, checks: result.checks }, { ...approval, verdict: "COMMENT", findings: [finding] },
     { extra: true }, { major_upgrade_brief: {} },
   ].map(change => JSON.stringify({ ...result, ...change }))]) {
     assert.throws(() => validateVerdict(raw, { eligible: true }), /review|verdict|JSON|brief/i);
@@ -20,7 +22,7 @@ test("rejects malformed, oversized and contradictory verdicts", () => {
 
 test("only eligible reviews can pass with an approval or a summary comment", () => {
   for (const verdict of ["APPROVE", "COMMENT"]) {
-    const review = { ...approval, verdict };
+    const review = { ...approval, verdict, general_suggestion: verdict === "COMMENT" ? "Add a usage example." : null };
     const raw = JSON.stringify(review);
     const checked = validateVerdict(raw, { eligible: true });
     assert.deepEqual(checked.review, review);

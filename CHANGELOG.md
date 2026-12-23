@@ -16,6 +16,7 @@ All notable changes to this project are documented in this file.
 
 ### Changed
 
+- PR reviews show each reviewer’s three checks and verdict. Suggestions and blockers on changed lines include a table explaining why they matter and what to do. General advice stays below the scorecard.
 - PR reviews, issue triage and security triage have separate on/off, model and reasoning settings. All default to medium effort. Disabled reviewers skip model calls. Enabled reviewers publish directly.
 - Output limits are fixed in code. Reviewers no longer ingest operator-supplied production observations.
 - Reviewers can research any public site or topic and query Context7 by library name or known ID. Hosted search runs separately from the review conversation.

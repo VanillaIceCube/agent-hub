@@ -50,16 +50,13 @@ function assess(parsed, { requireMajorUpgradeBrief }) {
     }
   }
   if (!brief) return {};
-  const details = ["## Major upgrade brief", ""];
-  for (const [label, value] of [
+  const details = [
     ["Dependency", brief.dependency],
     ["Why this upgrade matters", brief.upgradeStory],
     ["Repository impact", brief.repositoryImpact],
     ["Recommendation", brief.recommendation],
     ["Sources", brief.sources.join(", ")],
-  ]) {
-    if (value) details.push(`- **${label}:** ${value}`);
-  }
+  ].filter(([, value]) => value);
   return { details };
 }
 
@@ -70,4 +67,11 @@ function approvalBlockers({ evidence }) {
   return [];
 }
 
-module.exports = { name, approvalBlockers, assess };
+module.exports = {
+  name, approvalBlockers, assess,
+  scorecard: {
+    icon: "⚔️", role: "Code Reviewer", heading: "📚 Review area",
+    checks: ["Correctness", "Design", "Test coverage"],
+    blocker: "⚡", suggestion: "✨", fix: "🧭",
+  },
+};

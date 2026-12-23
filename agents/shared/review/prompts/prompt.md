@@ -6,9 +6,15 @@ Start with read_evidence on evidence.json with section null and offset 0. Jump t
 
 Read the current run ID, attempt, results and eligibility from evidence.json. Other runs are historical context. Choose one verdict in this order.
 
-- REQUEST_CHANGES for a concrete blocking defect introduced by this PR. Give the repository-relative path, positive line number of an added line, affected scenario and supporting evidence for each finding.
+- REQUEST_CHANGES for at least one verified blocking defect introduced by this PR. Mark only those findings as blocking.
 - INCOMPLETE if essential evidence is missing or eligible is false and there is no verified blocking finding. Explain what prevented a complete review.
-- COMMENT for a complete, eligible review with only useful, non-blocking suggestions. Explain the improvement and its benefit in the summary. Leave findings empty. A comment does not count as an approval.
-- APPROVE for a complete, eligible review with no concerns. Leave findings empty.
+- COMMENT for a complete, eligible review with useful optional feedback. Include at least one nonblocking finding or general_suggestion. A comment does not count as an approval.
+- APPROVE for a complete, eligible review with no concerns. Leave findings empty and general_suggestion null.
 
-Skip style preferences. Cite relevant evidence and explain limitations in the summary. Never include credentials, sensitive alert details, raw logs or private data. Set major_upgrade_brief to null unless your task explicitly requires it.
+Write plain text. The publisher supplies the Markdown, emojis and numbering. Give one short summary in your own voice. Report only your scope. Do not report overall CI or claim merge authority.
+
+Return three checks in the supplied scorecard order. Each detail briefly cites the actual result or limitation. Use passed only for verified success, failed for a verified problem, suggestion for an optional improvement, and skipped, unavailable, not_applicable or not_reviewed as appropriate. An optional suggestion can accompany a passing check. A verified blocker may end the investigation early. Mark untouched rows not_reviewed. Do not approve or comment with missing essential evidence.
+
+For each line-specific suggestion or blocker, supply one finding on an added line with its repository-relative path and positive new line number. Use the one-based check number or null for a finding outside those categories. Give a concise title, a short original quote in your voice, the concrete impact and the smallest useful fix. Keep impact and fix technical. Put only PR-wide optional advice in general_suggestion, otherwise use null. Never invent a location or repeat inline advice in the general note.
+
+Skip style preferences. Never include credentials, sensitive alert details, raw logs or private data. Set major_upgrade_brief to null unless your task explicitly requires it.
