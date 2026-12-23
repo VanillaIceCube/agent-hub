@@ -1,13 +1,50 @@
 "use strict";
 
+const { modelSettings, messageTexts } = require("../../../shared/core/scripts/openai");
+const { readPrompts } = require("../../../shared/core/scripts/prompts");
 const { alertRefsFromBody, managedFeedFromBody, normalizeAlertRefs } = require("./alert-tickets");
 
-// Recover model omissions only before reconciliation; reject unknown/duplicate refs.
+function buildAlertRequest(env, input) {
+  if (!["true", "false"].includes(env.ENABLE_WEB_SEARCH)) throw new Error("Invalid web-search configuration.");
+  const { system, task } = readPrompts("robo-cop", "triage", env.GITHUB_REPOSITORY);
+  const body = {
+    ...modelSettings(env.MODEL, env.REASONING_EFFORT),
+    instructions: system + "\n\n" + task,
+    input,
+    max_output_tokens: 16000,
+  };
+  if (env.ENABLE_WEB_SEARCH === "true") {
+    body.tools = [{ type: "web_search", search_context_size: "medium" }];
+    body.tool_choice = "required";
+  }
+  return body;
+}
+
+function alertDraft(response) {
+  if (response?.status !== "completed" || !Array.isArray(response.output)) {
+    throw new Error("Incomplete alert grouping response.");
+  }
+  const content = messageTexts(response.output).join("\n");
+  if (!content.trim()) throw new Error("RoboCop returned no alert draft.");
+  parseDraft(content);
+  return content;
+}
+
+// Check the draft before publishing action output and when reading it back from GitHub.
+function parseDraft(draft) {
+  let parsed;
+  try {
+    parsed = JSON.parse(draft);
+  } catch {
+    throw new Error("RoboCop returned invalid alert group JSON. No issues changed.");
+  }
+  if (!Array.isArray(parsed?.groups) || parsed.groups.length > 25) throw new Error("Invalid model group inventory; no issues changed.");
+  return parsed.groups;
+}
+
 function groupsFromDraft(source, draft, core) {
   if (!source.alerts.length) return [];
-  const parsed = JSON.parse(draft);
-  if (!Array.isArray(parsed?.groups) || parsed.groups.length > 25) throw new Error("Invalid model group inventory; no issues changed.");
-  const { groups, recoveredRefs } = validateGroups(source, parsed.groups, { recoverOmissions: true });
+  const { groups, recoveredRefs } = validateGroups(source, parseDraft(draft), { recoverOmissions: true });
   if (recoveredRefs.length) core.warning(`Recovered omitted alerts with source-linked groups: ${recoveredRefs.join(", ")}`);
   return groups;
 }
@@ -102,4 +139,4 @@ function planReconciliation({ feed, groups, issues, repo }) {
   };
 }
 
-module.exports = { groupsFromDraft, planReconciliation, validateGroups };
+module.exports = { buildAlertRequest, alertDraft, groupsFromDraft, planReconciliation, validateGroups };

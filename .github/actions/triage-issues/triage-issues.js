@@ -5,6 +5,7 @@ const path = require("node:path");
 const { setTimeout: sleep } = require("node:timers/promises");
 const { apiHeaders, githubFetch, TriageError } = require("../../../agents/shared/core/scripts/github");
 const { runTriage } = require("../../../agents/shared/triage/scripts/triage-runner");
+const { ClassificationError } = require("../../../agents/clerk-kent/triage/scripts/classify-issue");
 const { intake, routeOpenedIssue } = require("../../../agents/clerk-kent/triage/scripts/triage-issue");
 const { issueAccess } = require("../../../agents/shared/triage/scripts/issue-app");
 const { appSlug } = require("../../../agents/clerk-kent/triage/scripts/issue-access");
@@ -48,7 +49,7 @@ async function run(env, { access, laneFor = ensureLane, send = runTriage } = {},
   const apiKey = env.TRIAGE_OPENAI_API_KEY;
   const projectId = env.OPENAI_PROJECT_ID;
   const requestModel = apiKey && projectId ? body =>
-    send(body, { apiKey, projectId }, env) : null;
+    send(body, { role: "clerk-kent", apiKey, projectId }, env) : null;
   const retry = {};
   const attempt = () => intake(source, { access: access ?? clerkAccess(env), laneFor, send: requestModel }, retry);
 
@@ -75,7 +76,8 @@ async function main(env) {
 }
 
 if (require.main === module) main(process.env).catch(error => {
-  console.error(error instanceof TriageError ? error.message : "Check the issue number, credentials and repository settings.");
+  console.error(error instanceof TriageError || error instanceof ClassificationError
+    ? error.message : "Check the issue number, credentials and repository settings.");
   process.exitCode = 1;
 });
 

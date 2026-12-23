@@ -6,6 +6,7 @@ All notable changes to this project are documented in this file.
 
 ### Fixed
 
+- Clerk Kent stops after a failed classification and preserves the session limit. RoboCop reports session failures during alert grouping before ticket reconciliation starts.
 - Agents can continue when OpenCode reports a failed shell command in separate text parts.
 - PR reviews stop if OpenCode loses or changes an evidence page. Review logs identify the failure and retain available token counts even when the model stops early.
 

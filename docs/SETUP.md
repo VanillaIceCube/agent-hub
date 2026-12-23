@@ -93,7 +93,7 @@ GitHub [suppresses the issue workflow](https://docs.github.com/en/actions/how-to
 gh workflow run triage-issues.yml --repo VanillaIceCube/notoli --ref main -f number=123
 ```
 
-The job retries after 15 and 60 seconds. For ordinary issues, automatic retries reuse the plan in memory. A manual run classifies again and checks existing fields and links before writing. Verified branch URLs appear in the run log. Clerk Kent leaves the description and discussion alone. App and MCP feedback carries a hidden marker and the saved decision in the GitHub issue body. Retrying reconciles missing writes. Generated parents are marked separately and never initiate another classification. Simultaneous reports in separate issues can still race when creating a shared parent. Check for duplicates during daily triage.
+Clerk Kent retries GitHub operations after 15 and 60 seconds. A failed classification stops the job, including during parent and sister matching. For ordinary issues, automatic retries reuse the plan in memory. A manual run classifies again and checks existing fields and links before writing. Verified branch URLs appear in the run log. Clerk Kent leaves the description and discussion alone. App and MCP feedback carries a hidden marker and the saved decision in the GitHub issue body. Retrying reconciles missing writes. Generated parents are marked separately and never initiate another classification. Simultaneous reports in separate issues can still race when creating a shared parent. Check for duplicates during daily triage.
 
 ### App repository settings
 

@@ -2,10 +2,14 @@
 
 const { readPrompts } = require("../../../shared/core/scripts/prompts");
 const { messageTexts, modelSettings } = require("../../../shared/core/scripts/openai");
+const { triageFailureMessage } = require("../../../shared/triage/scripts/triage-runner");
 const { sharedOwners } = require("../../../shared/core/scripts/judeverse");
 const { TriageError } = require("../../../shared/core/scripts/github");
 const { limit, search } = require("../../../shared/triage/scripts/issue-candidates");
 const { hash, planMarker, splitBody } = require("./feedback-tickets");
+
+// GitHub retries must never restart a failed classification.
+class ClassificationError extends Error {}
 
 const fields = {
   type: ["Bug", "Feature", "Enhancement", "Refactor", "Chore", "Research"],
@@ -32,33 +36,32 @@ function schema(count) {
 
 function validate(plan, count, legacy = false) {
   for (const [name, values] of Object.entries(fields)) {
-    if (!values.includes(plan?.[name])) throw new TriageError(`Invalid issue ${name}.`);
+    if (!values.includes(plan?.[name])) throw new ClassificationError(`Invalid issue ${name}.`);
   }
   if (!Number.isInteger(plan.parent) || plan.parent < 0 || plan.parent > count) {
-    throw new TriageError("Invalid parent selection.");
+    throw new ClassificationError("Invalid parent selection.");
   }
   if (!legacy) {
-    if (!owners.includes(plan.owner)) throw new TriageError("Invalid shared owner.");
+    if (!owners.includes(plan.owner)) throw new ClassificationError("Invalid shared owner.");
     if (!Array.isArray(plan.sisters) || plan.sisters.length > count ||
         plan.sisters.some(index => !Number.isInteger(index) || index < 1 || index > count)) {
-      throw new TriageError("Invalid sister selection.");
+      throw new ClassificationError("Invalid sister selection.");
     }
   }
   for (const [name, max] of Object.entries(lengths)) {
     if (legacy && name === "verification") continue;
     const value = plan[name];
     if (typeof value !== "string" || !value.trim() || Array.from(value).length > max) {
-      throw new TriageError(`Invalid issue ${name}.`);
+      throw new ClassificationError(`Invalid issue ${name}.`);
     }
   }
 }
 
 async function classify(report, candidates, ownerHint = null) {
-  if (!report.send) throw new Error("Configure the source repository's Clerk Kent key and reviewer project.");
+  if (!report.send) throw new ClassificationError("Configure the source repository's Clerk Kent key and reviewer project.");
   const { system, task } = readPrompts("clerk-kent", "triage");
   const body = {
     ...modelSettings(report.model, report.reasoningEffort),
-    store: false,
     max_output_tokens: 4096,
     instructions: system + "\n\n" + task,
     input: JSON.stringify({
@@ -70,16 +73,19 @@ async function classify(report, candidates, ownerHint = null) {
     }),
     text: { format: { type: "json_schema", name: "feedback_triage", strict: true, schema: schema(candidates.length) } },
   };
+  let result;
+  try {
+    result = await report.send(body);
+  } catch (error) {
+    throw new ClassificationError(triageFailureMessage(error));
+  }
+  if (result?.status !== "completed") throw new ClassificationError("Incomplete issue classification.");
   let plan;
   try {
-    const raw = await report.send(body);
-    const result = JSON.parse(raw);
-    if (result.status !== "completed") throw new TriageError("Incomplete issue classification.");
     const [text] = messageTexts(result.output);
     plan = JSON.parse(text);
-  } catch (error) {
-    if (error instanceof TriageError) throw error;
-    throw new TriageError("Could not verify the OpenAI response.");
+  } catch {
+    throw new ClassificationError("Could not verify the OpenAI response.");
   }
   validate(plan, candidates.length);
   return plan;
@@ -126,4 +132,4 @@ function decode(marker) {
   }
 }
 
-module.exports = { fields, classify, propose, encode, decode };
+module.exports = { ClassificationError, fields, classify, propose, encode, decode };

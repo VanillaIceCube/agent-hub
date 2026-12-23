@@ -66,7 +66,7 @@ Create a lowercase, hyphenated folder in [.github/actions/](../.github/actions/)
 | [run-ai-review](../.github/actions/run-ai-review/) | Collect evidence, determine eligibility and run one independent review. |
 | [publish-ai-review](../.github/actions/publish-ai-review/) | Verify the verdict and added lines on a fresh runner. Format the scorecard, general note and inline tables. Mint a scoped publishing token only for live delivery. |
 | [setup-opencode](../.github/actions/setup-opencode/) | Install the pinned CLI and locked dependencies. For triage, archive the caller’s commit without installing its dependencies. |
-| [group-security-alerts](../.github/actions/group-security-alerts/) | Group security alerts using the [triage runner](../agents/shared/triage/scripts/triage-runner.js). |
+| [group-security-alerts](../.github/actions/group-security-alerts/) | Run [alert grouping for RoboCop](../agents/robo-cop/triage/scripts/alert-groups.js) through the [triage runner](../agents/shared/triage/scripts/triage-runner.js). |
 | [.github/actions/triage-issues/](../.github/actions/triage-issues/) | Check the event first, then give Clerk Kent scoped access for one issue. Octokit signs requests and reuses tokens within each attempt. |
 | [.github/actions/track-security-alerts/](../.github/actions/track-security-alerts/) | Pass runner inputs and outputs between [RoboCop](../agents/robo-cop/triage/) and the model request. [Matching and recovery](MAINTENANCE.md#alert-tickets-and-recovery) |
 

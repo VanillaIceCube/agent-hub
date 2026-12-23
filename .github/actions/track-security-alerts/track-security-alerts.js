@@ -2,7 +2,7 @@
 
 const fs = require("node:fs");
 const path = require("node:path");
-const { triageSettings } = require("../../../agents/shared/triage/scripts/triage-runner");
+const { modelSettings } = require("../../../agents/shared/core/scripts/openai");
 const { collectAlerts, validateFeed } = require("../../../agents/shared/triage/scripts/collect-alerts");
 const { groupsFromDraft } = require("../../../agents/robo-cop/triage/scripts/alert-groups");
 const { loadIssuePlanning } = require("../../../agents/robo-cop/triage/scripts/alert-planning");
@@ -12,7 +12,8 @@ const { sisterRepositories } = require("../../../agents/robo-cop/triage/scripts/
 function validateConfiguration(env) {
   validateFeed(env.FEED);
   if (!env.ROBOCOP_TOKEN) throw new Error("Missing RoboCop installation token for the selected alert feed");
-  return triageSettings(env);
+  const { model, reasoning } = modelSettings(env.MODEL, env.REASONING_EFFORT);
+  return { model, reasoning_effort: reasoning.effort };
 }
 
 async function writeSource({ github, context, core }, env = process.env) {

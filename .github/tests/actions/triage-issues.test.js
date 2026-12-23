@@ -9,6 +9,8 @@ const test = require("node:test");
 const YAML = require("yaml");
 const { temporaryDirectory } = require("../../../agents/shared/tests/fixtures/temporary-directory");
 const { clerkAccess, routeEvent, run } = require("../../actions/triage-issues/triage-issues");
+const { runTriage } = require("../../../agents/shared/triage/scripts/triage-runner");
+const { simulateOpenCode, response, call } = require("../../../agents/shared/tests/fixtures/responses");
 const { TriageError } = require("../../../agents/shared/core/scripts/github");
 const { feedbackId } = require("../../../agents/clerk-kent/triage/scripts/issue-access");
 const { Site, repoOf, plan, bot, macro, notoli, mera, template, infra, hub } = require("../../../agents/clerk-kent/tests/fixtures/site");
@@ -123,6 +125,45 @@ test("Clerk Kent retries MCP feedback after 15 and 60 seconds without duplicatin
   assert.equal(site.issues.size, 1);
 });
 
+test("Clerk Kent stops after one exhausted session and reports all 48 turns", async t => {
+  const site = new Site();
+  const issue = site.feedback(notoli, 77);
+  const dir = temporaryDirectory(t);
+  const env = {
+    ...workflowEnv(issue), GITHUB_REPOSITORY: "VanillaIceCube/notoli",
+    RUNNER_TEMP: dir, GITHUB_STEP_SUMMARY: path.join(dir, "summary"),
+  };
+  let turns = 0;
+  const send = (body, credentials, inputs) => runTriage(body, credentials, inputs, {
+    run: simulateOpenCode,
+    fetch: async (_, options) => {
+      const request = JSON.parse(options.body);
+      assert.equal(request.text.format.name, "feedback_triage");
+      assert.equal(request.max_output_tokens, 4096);
+      assert.equal(request.reasoning.effort, "high");
+      assert.equal(request.store, false);
+      return response(call("read_repository_evidence", { topic: "rules" }, "turn_" + ++turns));
+    },
+  });
+  await assert.rejects(run(env, { ...site.services, send }, assert.fail), /turn limit/);
+  assert.equal(turns, 48);
+  assert.equal(site.writes.length, 0);
+  const usage = fs.readFileSync(env.GITHUB_STEP_SUMMARY, "utf8");
+  assert.match(usage, /"role": "clerk-kent"/);
+  assert.match(usage, /"requests": 48/);
+});
+
+test("Clerk Kent never retries an invalid provider key", async t => {
+  const site = new Site();
+  const issue = site.feedback(notoli, 77);
+  const send = t.mock.fn(async () => { throw Object.assign(new Error("private details"), { code: "invalid_api_key" }); });
+  await assert.rejects(run(workflowEnv(issue), { ...site.services, send }, assert.fail), {
+    message: "OpenAI API error: invalid_api_key.",
+  });
+  assert.equal(send.mock.callCount(), 1);
+  assert.equal(site.writes.length, 0);
+});
+
 test("ordinary issue retries reuse classification without posting a comment", async () => {
   const site = new Site();
   const issue = site.issue(notoli, 77);
@@ -179,7 +220,7 @@ for (const repo of [macro, notoli, mera, template, infra, hub]) {
     assert.equal(site.calls.length, 2);
     for (const { body, options } of site.calls) {
       assert.equal(body.model, "gpt-6-luna");
-      assert.deepEqual(options, { apiKey: `triage-${repo}`, projectId: `reviewers-${repo}` });
+      assert.deepEqual(options, { role: "clerk-kent", apiKey: `triage-${repo}`, projectId: `reviewers-${repo}` });
     }
   });
 }

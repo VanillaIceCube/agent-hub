@@ -81,7 +81,7 @@ class Site {
       this.calls.push({ body, input, options });
       const answer = await this.model(input);
       const part = { type: "output_text", text: JSON.stringify(answer) };
-      return JSON.stringify({ status: "completed", output: [{ type: "message", content: [part] }] });
+      return { status: "completed", output: [{ type: "message", content: [part] }] };
     },
   };
 
