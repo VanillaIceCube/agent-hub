@@ -18,7 +18,8 @@ test("the action returns its routing decision without App or model credentials",
   const action = YAML.parse(fs.readFileSync(path.join(folder, "action.yml"), "utf8"));
   const [install, step] = action.runs.steps;
   assert.equal(install.if, "inputs.operation == 'triage'");
-  assert.equal(install.run, "npm ci --omit=dev --ignore-scripts --no-audit --no-fund");
+  assert.equal(install.uses, "./.github/actions/setup-opencode");
+  assert.equal(install.with.task, "triage");
   assert.equal(install.env, undefined);
   assert.equal(step.run, 'node "$GITHUB_ACTION_PATH/triage-issues.js"');
   assert.equal(action.outputs.triage.value, "${{ steps.intake.outputs.triage }}");
@@ -178,7 +179,7 @@ for (const repo of [macro, notoli, mera, template, infra, hub]) {
     assert.equal(site.calls.length, 2);
     for (const { body, options } of site.calls) {
       assert.equal(body.model, "gpt-6-luna");
-      assert.deepEqual(options, { apiKey: `triage-${repo}`, projectId: `reviewers-${repo}`, timeout: 30000 });
+      assert.deepEqual(options, { apiKey: `triage-${repo}`, projectId: `reviewers-${repo}` });
     }
   });
 }

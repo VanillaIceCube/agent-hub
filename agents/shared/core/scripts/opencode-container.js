@@ -6,8 +6,9 @@ const fs = require("node:fs");
 const path = require("node:path");
 const { createInterface } = require("node:readline");
 const { randomUUID } = require("node:crypto");
+const { owner } = require("./judeverse");
 
-// node:24-bookworm. The installer and the offline review use the same Node and native modules.
+// node:24-bookworm. The installer and offline sessions use the same Node and native modules.
 const image = "node:24-bookworm@sha256:94e2ee3f505eff24c7ce2b866a6df9285f9652c42c9beefd1070ec3effc13e1f";
 const limits = ["--rm", "--init", "--user=node", "--cap-drop=ALL", "--security-opt=no-new-privileges",
   "--memory=3g", "--cpus=2", "--pids-limit=256"];
@@ -24,12 +25,25 @@ function installOpenCode(directory) {
   fs.unlinkSync(path.join(directory, "cli.tar.gz"));
 }
 
-function prepareOpenCodeWorkspace(directory, repo, pr) {
+function fetchObjects(directory, repo, refs, options = []) {
+  const git = (...args) => execFileSync("git", args, { encoding: "utf8" }).trim();
+  fs.mkdirSync(directory, { recursive: true });
+  git("init", "--bare", "--quiet", "--template=", directory);
+  git("-C", directory, "-c", "credential.helper=", "-c", "http.followRedirects=false",
+    "fetch", "--quiet", "--no-tags", "--no-recurse-submodules", "--no-auto-maintenance",
+    ...options, `https://github.com/${owner}/${repo}.git`, ...refs);
+  return git("-C", directory, "rev-parse", "FETCH_HEAD");
+}
+
+function prepareOpenCodeWorkspace(directory, repo, { head, base }) {
   fs.copyFileSync(path.join(__dirname, "opencode-session.js"), path.join(directory, "opencode-session.js"));
   const git = (...args) => execFileSync("git", ["-C", "subject", ...args], { maxBuffer: 8 * 1024 * 1024 });
-  for (const revision of ["base", "head"]) {
-    git("-c", "core.autocrlf=false", "archive", "--format=tar", "--output", path.join(directory, revision + ".tar"), pr[revision]);
+  function archive(name, revision) {
+    git("-c", "core.autocrlf=false", "archive", "--format=tar", "--output", path.join(directory, name + ".tar"), revision);
   }
+  archive("head", head);
+  if (!base) return;
+  archive("base", base);
 
   // Only trusted base manifests enter the networked install. Never run a PR's npm config or hooks.
   const packagePath = { "agent-hub": ".", infrastructure: ".github" }[repo] ?? "frontend";
@@ -40,8 +54,8 @@ function prepareOpenCodeWorkspace(directory, repo, pr) {
   try {
     for (const name of ["package.json", "package-lock.json"]) {
       const file = path.posix.join(packagePath, name);
-      if (!git("ls-tree", pr.base, "--", file).length) return;
-      fs.writeFileSync(path.join(manifests, name), git("cat-file", "blob", pr.base + ":" + file));
+      if (!git("ls-tree", base, "--", file).length) return;
+      fs.writeFileSync(path.join(manifests, name), git("cat-file", "blob", base + ":" + file));
     }
     execFileSync("docker", ["run", ...limits, "--mount", mount(manifests), "--workdir=/home/node", image,
       "sh", "-ec", "cp /inputs/package*.json . && npm ci --ignore-scripts --no-audit --no-fund >&2 && tar cf - node_modules"],
@@ -56,7 +70,7 @@ function prepareOpenCodeWorkspace(directory, repo, pr) {
 }
 
 async function runOpenCode({ directory, role, settings, prompt, signal }, handleRequest) {
-  const name = "review-" + randomUUID();
+  const name = "opencode-" + randomUUID();
   const child = spawn("docker", ["run", ...limits, "--name", name, "--network=none", "--read-only",
     "--tmpfs", "/tmp:rw,exec,size=512m", "--tmpfs", "/home/node:rw,exec,uid=1000,gid=1000,size=2304m",
     "--mount", mount(directory), "--workdir=/home/node", "-i", image, "node", "/inputs/opencode-session.js"],
@@ -90,6 +104,4 @@ async function runOpenCode({ directory, role, settings, prompt, signal }, handle
   }
 }
 
-if (require.main === module) installOpenCode(process.argv[2]);
-
-module.exports = { installOpenCode, prepareOpenCodeWorkspace, runOpenCode };
+module.exports = { fetchObjects, installOpenCode, prepareOpenCodeWorkspace, runOpenCode };

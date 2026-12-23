@@ -39,7 +39,7 @@ test("search is bounded to open public candidates and feedback keeps the reporte
   assert.equal(body.model, "fixture-model");
   assert.equal(body.text.format.schema.properties.parent.maximum, 2);
   assert.equal(body.store, false);
-  assert.equal(body.max_output_tokens, 900);
+  assert.equal(body.max_output_tokens, 4096);
   assert.equal(body.reasoning.effort, "medium");
   assert.equal(issue.type, decision.type);
   assert.equal(issue.title, decision.title);

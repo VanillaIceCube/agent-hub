@@ -32,15 +32,9 @@ outputs:
 runs:
   using: composite
   steps:
-    - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7
+    - uses: ./.github/actions/setup-opencode
       with:
-        node-version-file: package.json
-        package-manager-cache: false
-    - shell: bash
-      run: npm ci --omit=dev --ignore-scripts --no-audit --no-fund
-    - name: Verify the OpenCode release
-      shell: bash
-      run: node agents/shared/review/scripts/opencode-container.js "$RUNNER_TEMP/opencode"
+        task: review
     - name: Fetch Dependabot metadata
       id: dependabot-metadata
       if: github.event.pull_request.user.login == 'dependabot[bot]'

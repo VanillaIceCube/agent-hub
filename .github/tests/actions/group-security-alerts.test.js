@@ -13,7 +13,7 @@ const prompt = { instructions: "policy", input: "untrusted alerts" };
 
 test("the action defaults to a bounded response with web search off", () => {
   const action = YAML.parse(fs.readFileSync(path.join(__dirname, "../../actions/group-security-alerts/action.yml"), "utf8"));
-  const inputs = action.runs.steps[0].env;
+  const inputs = action.runs.steps.at(-1).env;
   assert.equal(inputs.ALERTS_PATH, "${{ inputs.alerts_path }}");
   assert.equal(inputs.ENABLE_WEB_SEARCH, "${{ inputs.enable_web_search }}");
   const body = payload({ ENABLE_WEB_SEARCH: action.inputs.enable_web_search.default }, prompt);
@@ -44,7 +44,7 @@ const actionDirectory = path.resolve(__dirname, '../../actions/group-security-al
 const actionSteps = YAML.parse(fs.readFileSync(path.join(actionDirectory, 'action.yml'), 'utf8')).runs.steps;
 
 test('Alert grouping validates requests and handles unavailable output without a live provider', async t => {
-  const step = actionSteps[0];
+  const step = actionSteps.at(-1);
   assert.equal(step.run.trim(), 'node "$GITHUB_ACTION_PATH/group-security-alerts.js"');
   const dir = temporaryDirectory(t);
   const alertsPath = path.join(dir, 'security-alerts.json');
@@ -74,52 +74,19 @@ test('Alert grouping validates requests and handles unavailable output without a
     fs.unlinkSync(alertsPath);
   }
   fs.writeFileSync(alertsPath, 'quoted "alert"\nsecond line');
-  let request;
-  const https = require('node:https');
-  const { Readable, Writable } = require('node:stream');
-  t.mock.method(https, 'request', (url, options, respond) => {
-    request = { url, options };
-    return new Writable({
-      write(chunk, _encoding, callback) { request.body = JSON.parse(chunk); callback(); },
-      final(callback) {
-        const response = { output: [{ type: 'message', content: [{ type: 'output_text', text: 'fixture response' }] }] };
-        respond(Readable.from([Buffer.from(JSON.stringify(response))]));
-        callback();
-      },
-    });
+  const success = await invoke({}, async (body, credentials) => {
+    assert.deepEqual(credentials, { apiKey: "synthetic-key", projectId: "synthetic-project" });
+    assert.match(body.instructions, /^You are RoboCop, the AI Security Officer for example\/app\./);
+    assert.match(body.instructions, /Return only valid JSON/);
+    assert.doesNotMatch(body.instructions, /quoted/);
+    assert.equal(body.input, 'quoted "alert"\nsecond line');
+    assert.equal(body.max_output_tokens, 16000);
+    assert.deepEqual(body.tools, [{ type: "web_search", search_context_size: "medium" }]);
+    assert.equal(body.tool_choice, "required");
+    assert.doesNotMatch(JSON.stringify(body), /synthetic-key/);
+    return JSON.stringify({ output: [{ type: "message", content: [{ type: "output_text", text: "fixture response" }] }] });
   });
-  const success = await invoke({});
-  assert.equal(request.url, 'https://api.openai.com/v1/responses');
-  assert.equal(request.options.method, 'POST');
-  assert.equal(request.options.headers.Authorization, 'Bearer synthetic-key');
-  assert.equal(request.options.headers['OpenAI-Project'], 'synthetic-project');
-  const body = request.body;
-  assert.match(body.instructions, /^You are RoboCop, the AI Security Officer for example\/app\./);
-  assert.match(body.instructions, /Return only valid JSON/);
-  assert.doesNotMatch(body.instructions, /quoted "alert"|approval_eligible|\{repository\}/);
-  assert.equal(body.input, 'quoted "alert"\nsecond line');
-  assert.equal(body.max_output_tokens, 16000);
-  assert.deepEqual(body.tools, [{ type: 'web_search', search_context_size: 'medium' }]);
-  assert.equal(body.tool_choice, 'required');
-  assert.doesNotMatch(JSON.stringify(body), /synthetic-key/);
   assert.match(success.output, /fixture response/);
-  t.mock.method(global, "fetch", async () => Response.json([]));
-  const withLookup = await invoke({ GITHUB_REPOSITORY: "VanillaIceCube/notoli", READ_TOKEN: "mock" }, async body => {
-    const first = typeof body.input === "string";
-    return JSON.stringify({
-      model: "gpt-6-luna", service_tier: "default",
-      usage: { input_tokens: first ? 1000 : 2000, output_tokens: 50,
-        input_tokens_details: { cached_tokens: 100 }, output_tokens_details: { reasoning_tokens: 10 } },
-      output: first ? [{ type: "function_call", name: "read_repository_evidence", call_id: "1", arguments: '{"topic":"rules"}' }]
-        : [{ type: "message", content: [{ type: "output_text", text: "grouped alerts" }] }],
-    });
-  });
-  assert.match(withLookup.output, /grouped alerts/);
-  assert.match(withLookup.summary, /"input_tokens": 3000/);
-  assert.match(withLookup.summary, /"output_tokens": 100/);
-  assert.match(withLookup.summary, /"cached_input_tokens": 200/);
-  assert.match(withLookup.summary, /"reasoning_tokens": 20/);
-  assert.match(withLookup.summary, /"estimated_known_token_cost_usd": 0.000332/);
   let contacted = false;
   const missing = await invoke({ OPENAI_API_KEY: '' }, () => { contacted = true; });
   assert.equal(contacted, false);
@@ -136,7 +103,6 @@ test('Alert grouping validates requests and handles unavailable output without a
     const result = await invoke({}, send);
     assert.match(result.output, expected);
     assert.match(result.summary, /unavailable/);
-    assert.match(result.summary, /"input_tokens": null/);
     assert.doesNotMatch(result.output + result.summary, /private (transport|provider) details/);
   }
 });

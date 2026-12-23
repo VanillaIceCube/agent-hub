@@ -6,10 +6,12 @@ All notable changes to this project are documented in this file.
 
 ### Fixed
 
+- Agents can continue when OpenCode reports a failed shell command in separate text parts.
 - PR reviews stop if OpenCode loses or changes an evidence page. Review logs identify the failure and retain available token counts even when the model stops early.
 
 ### Changed
 
+- Clerk Kent and RoboCop now inspect the caller’s code in offline OpenCode sessions for issue and security triage. Clerk Kent’s per-turn output allowance rises from 900 to 4,096 tokens. Both tasks report session usage.
 - Obi-Wan, Lint Eastwood and RoboCop now use OpenCode to investigate pull requests. Each can edit a disposable copy and run targeted tests offline. The existing CI checks, review settings and GitHub App identities still apply.
 - AgentHub CI tests the pinned OpenCode release with simulated model replies.
 

@@ -3,7 +3,10 @@
 const assert = require("node:assert/strict");
 const test = require("node:test");
 const { Client } = require("@modelcontextprotocol/client");
-const { createReviewToolServer } = require("../../review/scripts/review-tool-server");
+const { createToolServer } = require("../../core/scripts/tool-server");
+const { gitTools } = require("../../core/tools/git");
+const { context7Tool } = require("../../core/tools/context7");
+const { webSearch } = require("../../core/tools/web-search");
 const { reviewWorkspace } = require("../fixtures/review-workspace");
 const { call } = require("../fixtures/responses");
 
@@ -17,7 +20,8 @@ async function invoke(server, name, args) {
 test("unrequested, changed or replayed tool calls cannot claim coverage", async t => {
   const calls = { get_diff: 0 };
   const reads = new Set();
-  const server = createReviewToolServer(reviewWorkspace(t), reads, calls);
+  const pending = new Set();
+  const server = createToolServer(gitTools(reviewWorkspace(t), pending), calls, reads, pending);
   const patch = { view: "patch", path: null, offset: 0 };
   assert.ok((await invoke(server, "get_diff", patch)).isError);
   server.expectCall(call("get_diff", { ...patch, view: "files" }));
@@ -35,7 +39,7 @@ test("unrequested, changed or replayed tool calls cannot claim coverage", async 
 
 test("search arguments are normalized before matching the authorized call", async t => {
   const create = t.mock.fn(async () => ({ status: "completed", output_text: "Public docs" }));
-  const server = createReviewToolServer(reviewWorkspace(t), new Set(), {}, { responses: { create } });
+  const server = createToolServer([webSearch({ responses: { create } })], {});
   const args = { query: "  Node.js documentation " };
   server.expectCall(call("search_web", args));
   assert.ok((await invoke(server, "search_web", { query: "different topic" })).isError);
@@ -45,7 +49,7 @@ test("search arguments are normalized before matching the authorized call", asyn
 });
 
 test("Context7 results cross MCP and a lookup failure keeps private details out of the session", async t => {
-  const server = createReviewToolServer(reviewWorkspace(t), new Set(), {});
+  const server = createToolServer([context7Tool], {});
   const args = { operation: "query-docs", library: "/nodejs/node", query: "node:test timeout" };
   t.mock.method(Client.prototype, "connect", async () => {});
   const lookup = t.mock.method(Client.prototype, "callTool", async () => ({ content: [{ type: "text", text: "Public docs" }] }));

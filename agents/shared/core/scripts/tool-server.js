@@ -2,17 +2,8 @@
 
 const { isDeepStrictEqual } = require("node:util");
 const { McpServer, WebStandardStreamableHTTPServerTransport } = require("@modelcontextprotocol/server");
-const { gitTools } = require("../../core/tools/git");
-const { evidenceTool } = require("../../core/tools/evidence");
-const { context7Tool } = require("../../core/tools/context7");
-const { webSearch } = require("../../core/tools/web-search");
 
-function createReviewToolServer(index, reads, calls, client, settings, signal) {
-  const pendingReads = new Set();
-  const tools = [
-    ...gitTools(index, pendingReads), evidenceTool(index, pendingReads),
-    context7Tool, webSearch(client, settings, signal),
-  ];
+function createToolServer(tools, calls, reads, pendingReads = new Set()) {
   const toolNames = tools.map(tool => "jv_" + tool.name);
   let pendingCall;
   let evidenceText;
@@ -67,4 +58,4 @@ function createReviewToolServer(index, reads, calls, client, settings, signal) {
   return { toolNames, expectCall, confirmDelivery, handleRequest };
 }
 
-module.exports = { createReviewToolServer };
+module.exports = { createToolServer };

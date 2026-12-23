@@ -23,6 +23,7 @@ function openCodeConfig(url) {
 
 function unpackWorkspace() {
   for (const [revision, folder] of [["head", "repo"], ["base", "base"]]) {
+    if (revision === "base" && !fs.existsSync("/inputs/base.tar")) return;
     fs.mkdirSync(folder);
     execFileSync("tar", ["xf", "/inputs/" + revision + ".tar", "-C", folder]);
   }

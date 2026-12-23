@@ -47,9 +47,9 @@ All five AI jobs have the same read permissions in the calling repository. A mod
 | Task | Evidence available to the model | Decision |
 | --- | --- | --- |
 | Code, build and security reviews | The same PR snapshots, configuration, current CI logs, verified text artifacts, filtered scan reports and repository alerts | Obi-Wan reviews correctness and major upgrades, Lint Eastwood evaluates the build, and RoboCop evaluates security. |
-| Issue and alert triage | The current issue or feed plus an optional [repository lookup](../agents/shared/core/scripts/repository-evidence.js) for CodeQL, Dependabot, rules, protection, Actions permissions or recent CI runs | Clerk Kent classifies and links issues. RoboCop groups alerts and maintains remediation tickets. |
+| Issue and alert triage | The current issue or feed, the caller’s event snapshot and a [repository lookup](../agents/shared/core/scripts/repository-evidence.js) for CodeQL, Dependabot, rules, protection, Actions permissions or recent CI runs | Clerk Kent classifies and links issues. RoboCop groups alerts and maintains remediation tickets. |
 
-Triage uses the Responses API and has no PR checkout or associated CI run. A lookup can add one model request. The first 100 open alerts per feed are available for context. Reconciliation still reads its entire selected feed. The two task-specific GitHub Apps keep their own write scopes.
+Clerk Kent and RoboCop start independent OpenCode sessions for eligible issues and nonempty alert feeds. Each session can inspect the caller’s code and request current evidence. Empty feeds still reconcile existing tickets. The first 100 open alerts per feed are available for context. Reconciliation still reads its entire selected feed. The two task-specific GitHub Apps keep their own write scopes.
 
 ## 🔍 On pull requests
 

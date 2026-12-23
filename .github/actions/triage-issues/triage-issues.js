@@ -4,7 +4,7 @@ const fs = require("node:fs");
 const path = require("node:path");
 const { setTimeout: sleep } = require("node:timers/promises");
 const { apiHeaders, githubFetch, TriageError } = require("../../../agents/shared/core/scripts/github");
-const { requestResponse, respondWithEvidence } = require("../../../agents/shared/core/scripts/openai");
+const { runTriage } = require("../../../agents/shared/triage/scripts/request");
 const { intake, routeOpenedIssue } = require("../../../agents/clerk-kent/triage/scripts/triage-issue");
 const { issueAccess } = require("../../../agents/shared/triage/scripts/issue-app");
 const { appSlug } = require("../../../agents/clerk-kent/triage/scripts/issue-access");
@@ -38,7 +38,7 @@ function clerkAccess(env) {
   return issueAccess(auth, appSlug);
 }
 
-async function run(env, { access, laneFor = ensureLane, send = requestResponse } = {}, wait = sleep) {
+async function run(env, { access, laneFor = ensureLane, send = runTriage } = {}, wait = sleep) {
   const source = {
     repo: env.ISSUE_REPOSITORY?.toLowerCase(),
     number: env.ISSUE_NUMBER,
@@ -48,7 +48,7 @@ async function run(env, { access, laneFor = ensureLane, send = requestResponse }
   const apiKey = env.TRIAGE_OPENAI_API_KEY;
   const projectId = env.OPENAI_PROJECT_ID;
   const requestModel = apiKey && projectId ? body =>
-    respondWithEvidence(send, body, { apiKey, projectId, timeout: 30_000 }, env) : null;
+    send(body, { apiKey, projectId }, env) : null;
   const retry = {};
   const attempt = () => intake(source, { access: access ?? clerkAccess(env), laneFor, send: requestModel }, retry);
 

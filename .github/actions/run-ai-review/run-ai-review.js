@@ -1,25 +1,14 @@
 "use strict";
 
-const { execFileSync } = require("node:child_process");
 const fs = require("node:fs");
 const path = require("node:path");
-const { owner, repositories } = require("../../../agents/shared/core/scripts/judeverse");
+const { repositories } = require("../../../agents/shared/core/scripts/judeverse");
 const { readPrompts } = require("../../../agents/shared/core/scripts/prompts");
 const { reviewerFor, revisions } = require("../../scripts/review-context");
 const { collect, dependencyEvidence, securityEvidence } = require("./review-evidence");
 const { investigate, failureMessage } = require("../../../agents/shared/review/scripts/investigate");
-const { prepareOpenCodeWorkspace } = require("../../../agents/shared/review/scripts/opencode-container");
+const { fetchObjects, prepareOpenCodeWorkspace } = require("../../../agents/shared/core/scripts/opencode-container");
 const shared = path.resolve(__dirname, "../../../agents/shared/review");
-
-function fetchObjects(directory, repo, refs) {
-  const git = (...args) => execFileSync("git", args, { encoding: "utf8" }).trim();
-  fs.mkdirSync(directory, { recursive: true });
-  git("init", "--bare", "--quiet", "--template=", directory);
-  git("-C", directory, "-c", "credential.helper=", "-c", "http.followRedirects=false",
-    "fetch", "--quiet", "--no-tags", "--no-recurse-submodules", "--no-auto-maintenance",
-    `https://github.com/${owner}/${repo}.git`, ...refs);
-  return git("-C", directory, "rev-parse", "FETCH_HEAD");
-}
 
 async function prepare(client, env, fetchRepo = fetchObjects, prepareWorkspace = prepareOpenCodeWorkspace) {
   const { github, context, core } = client;

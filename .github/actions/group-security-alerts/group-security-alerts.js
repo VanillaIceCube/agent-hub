@@ -3,9 +3,8 @@
 const fs = require("node:fs");
 const path = require("node:path");
 const { randomUUID } = require("node:crypto");
-const { requestResponse, respondWithEvidence } = require("../../../agents/shared/core/scripts/openai");
 const { readPrompts } = require("../../../agents/shared/core/scripts/prompts");
-const { payload, decodeResponse, metrics } = require("../../../agents/shared/triage/scripts/request");
+const { payload, decodeResponse, runTriage } = require("../../../agents/shared/triage/scripts/request");
 
 function writeContent(content, env, unavailable) {
   const delimiter = `OPENAI_CONTENT_${randomUUID()}`;
@@ -32,7 +31,7 @@ async function readAlertContext(env) {
   }
 }
 
-async function run(env, send = requestResponse) {
+async function run(env, send = runTriage) {
   const missing = ["OPENAI_API_KEY", "OPENAI_PROJECT_ID"].filter(key => !env[key]);
   if (missing.length) {
     writeContent(`Missing secret(s): ${missing.join(" ")}.`, env, true);
@@ -40,23 +39,16 @@ async function run(env, send = requestResponse) {
   }
   const prompt = await readAlertContext(env);
   const body = payload(env, prompt);
-  const start = Date.now();
-  const responses = [];
   let result;
   try {
-    result = decodeResponse(await respondWithEvidence(send, body, {
+    result = decodeResponse(await send(body, {
       apiKey: env.OPENAI_API_KEY, projectId: env.OPENAI_PROJECT_ID,
-      onEvidenceRequest: response => responses.push(response),
     }, env));
-  } catch {
-    result = { content: "OpenAI request failed before a response was received." };
+  } catch (error) {
+    result = error.code ? decodeResponse(JSON.stringify({ error: { code: error.code, message: "Unavailable" } }))
+      : { content: "OpenAI request failed before a response was received." };
   }
-  const { response, content } = result;
-  responses.push(response);
-  const usage = metrics(responses, Date.now() - start, env);
-  console.log(`OpenAI usage evidence: ${JSON.stringify(usage)}`);
-  if (env.GITHUB_STEP_SUMMARY) fs.appendFileSync(env.GITHUB_STEP_SUMMARY,
-    `\n### OpenAI usage evidence\n\n\`\`\`json\n${JSON.stringify(usage, null, 2)}\n\`\`\`\n`);
+  const { content } = result;
   writeContent(content, env, content.startsWith("OpenAI "));
 }
 

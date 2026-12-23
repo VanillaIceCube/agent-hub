@@ -2,7 +2,11 @@
 
 const assert = require("node:assert/strict");
 const test = require("node:test");
-const { payload, metrics } = require("../../triage/scripts/request");
+const fs = require("node:fs");
+const path = require("node:path");
+const { temporaryDirectory } = require("../fixtures/temporary-directory");
+const { simulateOpenCode, response, message, call } = require("../fixtures/responses");
+const { payload, metrics, runTriage } = require("../../triage/scripts/request");
 
 const prompt = { instructions: "policy", input: "untrusted alerts" };
 const env = { MODEL: 'gpt-6-luna', ENABLE_WEB_SEARCH: 'false' };
@@ -48,5 +52,43 @@ test("each request must qualify for pricing before reporting a total", () => {
     const partial = metrics([response, other], 100, env);
     assert.equal(partial.estimated_known_token_cost_usd, null);
     assert.equal(partial.input_tokens, other ? 300000 : null);
+  }
+});
+
+test("both tasks use the caller snapshot, project and read tool, summing every model turn", async t => {
+  const dir = temporaryDirectory(t);
+  const creds = { apiKey: "fixture-key", projectId: "caller-project" };
+  t.mock.method(global, "fetch", async () => Response.json([{ type: "required_status_checks" }]));
+  for (const role of ["clerk-kent", "robo-cop"]) {
+    const summary = path.join(dir, role);
+    const inputs = {
+      OPERATION: role === "clerk-kent" ? "triage" : undefined, RUNNER_TEMP: dir,
+      GITHUB_REPOSITORY: "VanillaIceCube/notoli", READ_TOKEN: "private-read-token", GITHUB_STEP_SUMMARY: summary,
+    };
+    const limit = role === "clerk-kent" ? 4096 : 16000;
+    let requests = 0;
+    const raw = await runTriage({ ...payload(env, prompt), max_output_tokens: limit }, creds, inputs, {
+      run: (options, handle) => {
+        assert.equal(options.role, role);
+        assert.equal(options.directory, path.join(dir, "opencode"));
+        assert.doesNotMatch(JSON.stringify(options), /fixture-key|private-read-token/);
+        return simulateOpenCode(options, handle);
+      },
+      fetch: async (_, options) => {
+        const body = JSON.parse(options.body);
+        assert.equal(new Headers(options.headers).get("openai-project"), creds.projectId);
+        assert.equal(body.max_output_tokens, limit);
+        assert.doesNotMatch(options.body, /private-read-token|fixture-key/);
+        if (++requests === 1) return response(call("read_repository_evidence", { topic: "rules" }));
+        assert.match(body.input.at(-1).output, /required_status_checks/);
+        return response(message("{}"));
+      },
+    });
+    assert.equal(JSON.parse(raw).status, "completed");
+    const usage = fs.readFileSync(summary, "utf8");
+    assert.match(usage, /"input_tokens": 202/);
+    assert.match(usage, /"output_tokens": 30/);
+    assert.match(usage, /"requests": 2/);
+    assert.doesNotMatch(usage, /private-read-token|fixture-key|untrusted alerts/);
   }
 });

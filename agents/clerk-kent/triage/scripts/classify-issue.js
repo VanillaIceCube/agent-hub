@@ -14,17 +14,18 @@ const fields = {
   size: ["XS", "S", "M", "L", "XL"],
 };
 const owners = ["product", ...sharedOwners];
+const lengths = { title: 100, summary: 450, verification: 450 };
 
 function schema(count) {
   const properties = {};
   for (const [name, values] of Object.entries(fields)) properties[name] = { type: "string", enum: values };
   Object.assign(properties, {
-    title: { type: "string" },
-    summary: { type: "string" },
+    title: { type: "string", maxLength: lengths.title },
+    summary: { type: "string", maxLength: lengths.summary },
     parent: { type: "integer", minimum: 0, maximum: count },
     owner: { type: "string", enum: owners },
     sisters: { type: "array", items: { type: "integer", minimum: 1 } },
-    verification: { type: "string" },
+    verification: { type: "string", maxLength: lengths.verification },
   });
   return { type: "object", properties, required: Object.keys(properties), additionalProperties: false };
 }
@@ -36,16 +37,15 @@ function validate(plan, count, legacy = false) {
   if (!Number.isInteger(plan.parent) || plan.parent < 0 || plan.parent > count) {
     throw new TriageError("Invalid parent selection.");
   }
-  const lengths = { title: 100, summary: 450 };
   if (!legacy) {
     if (!owners.includes(plan.owner)) throw new TriageError("Invalid shared owner.");
     if (!Array.isArray(plan.sisters) || plan.sisters.length > count ||
         plan.sisters.some(index => !Number.isInteger(index) || index < 1 || index > count)) {
       throw new TriageError("Invalid sister selection.");
     }
-    lengths.verification = 450;
   }
   for (const [name, max] of Object.entries(lengths)) {
+    if (legacy && name === "verification") continue;
     const value = plan[name];
     if (typeof value !== "string" || !value.trim() || Array.from(value).length > max) {
       throw new TriageError(`Invalid issue ${name}.`);
@@ -59,7 +59,7 @@ async function classify(report, candidates, ownerHint = null) {
   const body = {
     ...modelSettings(report.model, report.reasoningEffort),
     store: false,
-    max_output_tokens: 900,
+    max_output_tokens: 4096,
     instructions: system + "\n\n" + task,
     input: JSON.stringify({
       title: report.issue.title.slice(0, 256),

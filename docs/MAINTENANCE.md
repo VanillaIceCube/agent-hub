@@ -51,7 +51,8 @@ Run [RoboCop’s triage tests](../agents/robo-cop/tests/triage/) for alert group
 
 | Action | What it does |
 | --- | --- |
-| [run-ai-review](../.github/actions/run-ai-review/action.yml) | Verify the pinned OpenCode release, collect evidence and run one isolated PR investigation. |
+| [setup-opencode](../.github/actions/setup-opencode/action.yml) | Install the shared OpenCode runtime and prepare the caller snapshot for triage. |
+| [run-ai-review](../.github/actions/run-ai-review/action.yml) | Collect evidence and run one isolated PR investigation. |
 | [publish-ai-review](../.github/actions/publish-ai-review/action.yml) | Use the [shared verdict validator](../agents/shared/review/scripts/validate-verdict.js), check revisions and added lines, then summarize and optionally publish the review. |
 | [group-security-alerts](../.github/actions/group-security-alerts/action.yml) | Handle security alert grouping for RoboCop. |
 | [triage-issues](../.github/actions/triage-issues/action.yml) | Routes issue events and gives Clerk Kent scoped access for one issue. |
@@ -75,7 +76,9 @@ All three reviewers can inspect major Dependabot releases and applicable auto-me
 
 **Usage.** The `Review usage` log records requests, tokens, elapsed milliseconds, tool counts and patch coverage. It includes usage reported on incomplete or failed responses. A token total is `null` if any request omitted that measurement. Cached tokens are part of the input total. The log drops OpenCode’s `jv_` prefix. Compare `get_diff` and `read_evidence` calls with `shell` and `patch` requests to see how the reviewer investigated. Search attempts appear under `search_web`. Search tokens are logged separately.
 
-Each search uses the same model and effort in a separate request with one hosted search call at most and a 2,048-token output limit. The search request includes the free-form query and omits the review history. The [review prompt](../agents/shared/review/prompts/prompt.md) tells reviewers to exclude private data. Neither tool can reliably identify private text in a query. Confirm actual charges in the reviewer’s API project, including hosted search. The [Responses API settings](../agents/shared/triage/scripts/request.js) govern alert grouping independently. The alert summary includes both model requests when RoboCop looks up repository evidence. A total is unknown if either request lacks the corresponding measurement. Pricing eligibility is checked per request.
+Each search uses the same model and effort in a separate request with one hosted search call at most and a 2,048-token output limit. The search request includes the free-form query and omits the review history. The [review prompt](../agents/shared/review/prompts/prompt.md) tells reviewers to exclude private data. Neither tool can reliably identify private text in a query. Confirm actual charges in the reviewer’s API project, including hosted search.
+
+**Triage sessions.** [Setup](../.github/actions/setup-opencode/) fetches the caller’s event SHA into a bare repository. OpenCode receives the archived files under `repo/` and can request read-only evidence for that repository. Clerk Kent allows 4,096 output tokens per turn and RoboCop allows 16,000 for grouped alerts. Both use a four-minute session timeout and at most 48 turns. The [usage summary](../agents/shared/triage/scripts/request.js) totals all model turns, including incomplete responses. A missing measurement leaves its total unknown. Check the caller’s OpenAI project for billed usage.
 
 **Shared ticket handling.** Clerk Kent and RoboCop read back the planning values they write and confirm a new parent on the child. They check sister links on both issues across all pages before and after a write. Clerk Kent checks dependencies in both directions.
 

@@ -27,6 +27,9 @@ outputs:
 runs:
   using: composite
   steps:
+    - uses: ./.github/actions/setup-opencode
+      with:
+        task: triage
     - id: chat
       shell: bash
       env:

@@ -18,7 +18,7 @@ applications using these workflows include [Notoli](https://github.com/VanillaIc
 ## 🚀 Tech stack
 
 - All four agents and their tests use Node.js 24.
-- [Independent PR reviewers](docs/WORKFLOWS.md#ai-reviews) use OpenCode with the OpenAI Responses API. Issue and security triage call the Responses API directly.
+- [PR reviewers and both triage tasks](docs/WORKFLOWS.md#ai-reviews) run isolated OpenCode sessions through the OpenAI Responses API.
 - **Automation:** GitHub Actions reusable workflows and GitHub Apps.
 
 ## 📚 Documentation

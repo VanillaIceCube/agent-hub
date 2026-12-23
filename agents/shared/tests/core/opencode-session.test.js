@@ -4,8 +4,8 @@ const assert = require("node:assert/strict");
 const fs = require("node:fs");
 const path = require("node:path");
 const test = require("node:test");
-const { openCodeConfig } = require("../../review/scripts/opencode-session");
-const { installOpenCode, prepareOpenCodeWorkspace } = require("../../review/scripts/opencode-container");
+const { openCodeConfig } = require("../../core/scripts/opencode-session");
+const { installOpenCode, prepareOpenCodeWorkspace } = require("../../core/scripts/opencode-container");
 const { investigate } = require("../../review/scripts/investigate");
 const { response, call, message } = require("../fixtures/responses");
 const { reviewWorkspace } = require("../fixtures/review-workspace");
@@ -40,6 +40,7 @@ test("OpenCode reads trusted evidence and runs offline tests in a disposable cop
   const steps = [
     call("read_evidence", { file: "evidence.json", section: null, offset: 0 }),
     { ...call("shell", { command }), name: "shell" },
+    { ...call("shell", { command: "echo expected-error >&2; exit 1" }, "nonzero"), name: "shell" },
     call("get_diff", { view: "patch", path: null, offset: 0 }),
     message(JSON.stringify(approval)),
   ];
@@ -56,6 +57,7 @@ test("OpenCode reads trusted evidence and runs offline tests in a disposable cop
   });
   assert.match(outputs[0], /eligible/);
   assert.equal(outputs[1].trim(), "42");
-  assert.match(outputs[2], /original head/);
+  assert.match(outputs[2], /expected-error/);
+  assert.match(outputs[3], /original head/);
   assert.equal(JSON.parse(raw).verdict, "APPROVE");
 });
