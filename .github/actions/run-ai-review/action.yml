@@ -10,8 +10,11 @@ inputs:
   gates:
     description: Existing workflow inputs from the calling CI jobs
     required: true
-  diagnostics:
-    description: Optional bounded production facts
+  model:
+    description: Optional model for review and web search
+    default: ''
+  reasoning_effort:
+    description: Optional reasoning effort for review and web search
     default: ''
 outputs:
   major:
@@ -52,7 +55,6 @@ runs:
         METADATA_STATUS: ${{ steps.dependabot-metadata.outcome }}
         UPGRADE: ${{ steps.dependabot-metadata.outputs.update-type == 'version-update:semver-major' && steps.dependabot-metadata.outputs.updated-dependencies-json || '' }}
         READ_TOKEN: ${{ github.token }}
-        DIAGNOSTICS: ${{ inputs.diagnostics }}
       with:
         script: |
           const { prepare } = require(process.env.GITHUB_WORKSPACE + '/.github/actions/run-ai-review/run-ai-review.js')
@@ -61,6 +63,8 @@ runs:
       id: investigate
       shell: bash
       env:
+        MODEL: ${{ inputs.model }}
+        REASONING_EFFORT: ${{ inputs.reasoning_effort }}
         OPENAI_API_KEY: ${{ inputs.model_key }}
         REVIEWER: ${{ inputs.reviewer }}
       run: node "$GITHUB_ACTION_PATH/run-ai-review.js"

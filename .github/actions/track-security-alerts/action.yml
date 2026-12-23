@@ -23,13 +23,10 @@ inputs:
     description: OpenAI project ID.
     required: true
   model:
-    description: Accepted AI model, resolved from repository variables by the caller.
+    description: Optional model for grouping alerts.
     required: false
   reasoning-effort:
-    description: Supported reasoning effort; empty values use the accepted default.
-    required: false
-  max-output-tokens:
-    description: Validated output-token limit; empty values use the accepted default.
+    description: Optional reasoning effort for grouping alerts.
     required: false
 outputs:
   sister-repositories:
@@ -46,7 +43,6 @@ runs:
         ROBOCOP_TOKEN: ${{ inputs.robocop-token }}
         MODEL: ${{ inputs.model }}
         REASONING_EFFORT: ${{ inputs.reasoning-effort }}
-        MAX_OUTPUT_TOKENS: ${{ inputs.max-output-tokens }}
       with:
         github-token: ${{ inputs.robocop-token }}
         script: |
@@ -61,7 +57,6 @@ runs:
         project_id: ${{ inputs.openai-project-id }}
         model: ${{ steps.alerts.outputs.model }}
         reasoning_effort: ${{ steps.alerts.outputs.reasoning_effort }}
-        max_output_tokens: ${{ steps.alerts.outputs.max_output_tokens }}
         alerts_path: ${{ runner.temp }}/security-alerts.json
 
     - name: Reconcile grouped issues

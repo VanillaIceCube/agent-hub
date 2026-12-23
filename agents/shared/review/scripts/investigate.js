@@ -7,26 +7,27 @@ const { isPassingVerdict, parseReview } = require("./validate-verdict");
 const { gitTools } = require("../../core/tools/git");
 const { evidenceTool } = require("../../core/tools/evidence");
 const { context7Tool } = require("../../core/tools/context7");
+const { modelSettings } = require("../../core/scripts/openai");
 const { webSearch } = require("../../core/tools/web-search");
 
 setTracingDisabled(true);
 
-async function investigate({ role, apiKey, instructions, index }, fetch = globalThis.fetch) {
+async function investigate({ role, apiKey, model, reasoningEffort, instructions, index }, fetch = globalThis.fetch) {
   if (!apiKey) throw new Error("Missing reviewer key");
   const reads = new Set();
-  const model = "gpt-6-luna";
+  const settings = modelSettings(model, reasoningEffort);
   const signal = AbortSignal.timeout(20 * 60000);
   const client = new OpenAI({ apiKey, fetch, maxRetries: 0, timeout: 180000 });
   const reviewer = new Agent({
     name: role,
     instructions,
-    model: new OpenAIResponsesModel(client, model),
+    model: new OpenAIResponsesModel(client, settings.model),
     modelSettings: {
-      reasoning: { effort: "medium" }, maxTokens: 8192, store: false,
+      reasoning: settings.reasoning, maxTokens: 8192, store: false,
       providerData: { include: ["reasoning.encrypted_content"] },
       parallelToolCalls: false, retry: { maxRetries: 0 },
     },
-    tools: [...gitTools(index, reads), evidenceTool(index, reads), context7Tool, webSearch(client, model, signal)],
+    tools: [...gitTools(index, reads), evidenceTool(index, reads), context7Tool, webSearch(client, settings, signal)],
     outputType: { type: "json_schema", name: "review", strict: true, schema },
   });
 
@@ -52,6 +53,8 @@ async function investigate({ role, apiKey, instructions, index }, fetch = global
 
 // SDK errors can include request data, tool output or the untrusted model response.
 function failureMessage(error) {
+  if (error.message === "Invalid OpenAI model ID.") return "Check AGENT_HUB_PR_REVIEW_MODEL.";
+  if (error.message === "Unsupported reasoning effort.") return "Check AGENT_HUB_PR_REVIEW_REASONING_EFFORT.";
   if (error.message === "Missing reviewer key") return "Missing reviewer OpenAI key.";
   if (error.message === "Missing review evidence") return "Reviewer did not inspect the evidence index and patch.";
   if (error.message === "Incomplete patch coverage") return "Passing review blocked. Some patch pages or changed files were unread.";

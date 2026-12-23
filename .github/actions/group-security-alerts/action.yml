@@ -16,9 +16,6 @@ inputs:
   reasoning_effort:
     description: Optional reasoning effort for grouping alerts.
     required: false
-  max_output_tokens:
-    description: Maximum combined reasoning and visible output token budget.
-    required: false
   enable_web_search:
     description: Allow the model to search the public web for current primary-source evidence.
     required: false
@@ -38,7 +35,6 @@ runs:
         OPENAI_PROJECT_ID: ${{ inputs.project_id }}
         REASONING_EFFORT: ${{ inputs.reasoning_effort }}
         MODEL: ${{ inputs.model }}
-        MAX_OUTPUT_TOKENS: ${{ inputs.max_output_tokens }}
         ENABLE_WEB_SEARCH: ${{ inputs.enable_web_search }}
         ALERTS_PATH: ${{ inputs.alerts_path }}
       run: node "$GITHUB_ACTION_PATH/group-security-alerts.js"

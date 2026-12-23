@@ -4,7 +4,7 @@ on:
   workflow_call:
     inputs:
       publish:
-        description: Allow this agent to publish to the calling repository.
+        description: Run and publish this review. False skips both jobs.
         type: boolean
         default: false
       lint_result:
@@ -40,7 +40,7 @@ on:
         required: true
 
 concurrency:
-  group: agent-hub-security-review-${{ github.ref }}${{ !inputs.publish && '-preview' || '' }}
+  group: agent-hub-security-review-${{ github.ref }}
   cancel-in-progress: false
 
 permissions:
@@ -56,7 +56,7 @@ permissions:
 
 jobs:
   investigate:
-    if: github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name == github.repository
+    if: inputs.publish && github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name == github.repository
     name: Investigate with RoboCop
     runs-on: ubuntu-latest
     timeout-minutes: 25
@@ -77,13 +77,14 @@ jobs:
         with:
           reviewer: robo-cop
           model_key: ${{ secrets.ROBOCOP_OPENAI_API_KEY }}
-          diagnostics: ${{ vars.REVIEW_DIAGNOSTICS }}
+          model: ${{ vars.AGENT_HUB_PR_REVIEW_MODEL }}
+          reasoning_effort: ${{ vars.AGENT_HUB_PR_REVIEW_REASONING_EFFORT }}
           gates: ${{ toJSON(inputs) }}
 
   review:
     needs: investigate
     if: >-
-      !cancelled() && github.event_name == 'pull_request' &&
+      !cancelled() && inputs.publish && github.event_name == 'pull_request' &&
       github.event.pull_request.head.repo.full_name == github.repository
     name: RoboCop security review
     runs-on: ubuntu-latest
@@ -108,6 +109,5 @@ jobs:
           review: ${{ needs.investigate.outputs.review }}
           eligible: ${{ needs.investigate.outputs.eligible }}
           blockers: ${{ needs.investigate.outputs.blockers }}
-          publish: ${{ inputs.publish }}
           app_id: ${{ vars.ROBOCOP_APP_ID }}
-          private_key: ${{ inputs.publish && secrets.ROBOCOP_PRIVATE_KEY || '' }}
+          private_key: ${{ secrets.ROBOCOP_PRIVATE_KEY }}

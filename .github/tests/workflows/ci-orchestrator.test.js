@@ -21,6 +21,8 @@ test("Required CI waits for all gates and restricts reviewer credentials to same
   assert.deepEqual(jobs.result.permissions, {});
   const reviewers = ["code-review", "build-review", "security-review"];
   assert.deepEqual([...jobs.result.needs].sort(), [...gates, ...reviewers].sort());
+  assert.equal(jobs.result.steps[0].env.REVIEW_RESULT,
+    "${{ vars.AGENT_HUB_PR_REVIEW_ENABLED == 'true' && github.event.pull_request.head.repo.full_name == github.repository && 'success' || 'skipped' }}");
   for (const id of reviewers) {
     const job = jobs[id];
     assert.deepEqual([...job.needs].sort(), [...gates].sort());
@@ -33,8 +35,8 @@ test("Required CI waits for all gates and restricts reviewer credentials to same
     assert.equal(job.permissions.actions, "read");
     assert.equal(job.permissions["security-events"], "read");
     assert.equal(job.permissions["vulnerability-alerts"], "read");
-    assert.ok(job.if.includes("github.event.pull_request.head.repo.full_name == github.repository"));
-    assert.equal(job.with.publish, "${{ vars.AGENT_HUB_REVIEW_PUBLISHING_ENABLED == 'true' }}");
+    assert.equal(job.if, "${{ !cancelled() && vars.AGENT_HUB_PR_REVIEW_ENABLED == 'true' && github.event.pull_request.head.repo.full_name == github.repository }}");
+    assert.equal(job.with.publish, true);
     assert.equal(Object.keys(job.secrets).filter(key => key.endsWith("_OPENAI_API_KEY")).length, 1);
   }
 });
@@ -56,6 +58,7 @@ test("all reviewers keep separate credentials and run trusted code before and af
       assert.equal(caller.permissions[key], permission);
     }
     for (const job of [investigate, review]) {
+      assert.ok(job.if.includes("inputs.publish &&"));
       assert.match(job.if, /github.event.pull_request.head.repo.full_name == github.repository/);
       const checkout = job.steps.find(step => step.uses?.startsWith("actions/checkout@"));
       assert.equal(checkout.with.repository, "${{ job.workflow_repository }}");
@@ -68,7 +71,9 @@ test("all reviewers keep separate credentials and run trusted code before and af
     assert.equal(investigate.outputs.eligible, "${{ steps.investigate.outputs.eligible }}");
     assert.equal(investigate.outputs.blockers, "${{ steps.investigate.outputs.blockers }}");
     assert.equal(investigate.steps.at(-1).with.gates, "${{ toJSON(inputs) }}");
-    const inputs = ["diagnostics", "gates", "model_key", "reviewer"];
+    const inputs = ["gates", "model", "model_key", "reasoning_effort", "reviewer"];
+    assert.equal(investigate.steps.at(-1).with.model, "${{ vars.AGENT_HUB_PR_REVIEW_MODEL }}");
+    assert.equal(investigate.steps.at(-1).with.reasoning_effort, "${{ vars.AGENT_HUB_PR_REVIEW_REASONING_EFFORT }}");
     assert.equal(flow.permissions["security-events"], "read");
     assert.deepEqual(Object.keys(investigate.steps.at(-1).with).sort(), inputs);
     assert.doesNotMatch(JSON.stringify(investigate), /PRIVATE_KEY|prior-ai|write-review-context/);
@@ -81,7 +86,6 @@ test("all reviewers keep separate credentials and run trusted code before and af
     assert.equal(publish.with.eligible, "${{ needs.investigate.outputs.eligible }}");
     assert.equal(publish.with.blockers, "${{ needs.investigate.outputs.blockers }}");
     assert.equal(publish.with.review, "${{ needs.investigate.outputs.review }}");
-    assert.equal(publish.with.publish, "${{ inputs.publish }}");
     assert.doesNotMatch(JSON.stringify(review), /OPENAI_API_KEY/);
   }
 });

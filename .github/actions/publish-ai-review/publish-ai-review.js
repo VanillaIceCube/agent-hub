@@ -26,11 +26,9 @@ async function report(client, env) {
     }
   }
 
-  if (review.findings.length && env.PUBLISH !== "true") await revisions(client);
-  const live = env.PUBLISH === "true";
-  let delivery = live ? "Publication withheld" : "Preview only";
+  let delivery = "Publication withheld";
   let deliveryError;
-  if (!failure && live) {
+  if (!failure) {
     try {
       await publish(client, env, pr, review, details);
       delivery = "Published";

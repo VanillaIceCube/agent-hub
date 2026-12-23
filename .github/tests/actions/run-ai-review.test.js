@@ -23,7 +23,9 @@ test("only the final investigation step receives the model key", () => {
   assert.equal(action.outputs.review.value, "${{ steps.investigate.outputs.review }}");
   assert.doesNotMatch(JSON.stringify(action.runs.steps.slice(0, -1)), /model_key/);
   assert.doesNotMatch(JSON.stringify(investigate), /github.token|GATES|private_key/);
-  assert.deepEqual(Object.keys(action.inputs).sort(), ["diagnostics", "gates", "model_key", "reviewer"]);
+  assert.deepEqual(Object.keys(action.inputs).sort(), ["gates", "model", "model_key", "reasoning_effort", "reviewer"]);
+  assert.equal(investigate.env.MODEL, "${{ inputs.model }}");
+  assert.equal(investigate.env.REASONING_EFFORT, "${{ inputs.reasoning_effort }}");
   const prepareStep = action.runs.steps.at(-2);
   assert.equal(prepareStep.id, "prepare");
   const metadata = action.runs.steps.find(step => step.id === "dependabot-metadata");
@@ -198,7 +200,8 @@ for (const role of ["obi-wan", "lint-eastwood", "robo-cop"]) {
     const { system, task } = readPrompts(role, "review", "VanillaIceCube/macromapper");
     fs.writeFileSync("review.md", system + "\n" + task);
     const requests = [];
-    await run({ ...env, REVIEWER: role }, async (url, options) => {
+    const settings = role === "lint-eastwood" ? { MODEL: "fixture-model", REASONING_EFFORT: "low" } : {};
+    await run({ ...env, ...settings, REVIEWER: role }, async (url, options) => {
       assert.equal(String(url), "https://api.openai.com/v1/responses");
       requests.push(JSON.parse(options.body));
       if (requests.length === 1) return response([
@@ -210,8 +213,8 @@ for (const role of ["obi-wan", "lint-eastwood", "robo-cop"]) {
     });
     assert.equal(requests.length, 3);
     const first = requests[0];
-    assert.equal(first.model, "gpt-6-luna");
-    assert.equal(first.reasoning.effort, "medium");
+    assert.equal(first.model, settings.MODEL || "gpt-6-luna");
+    assert.equal(first.reasoning.effort, settings.REASONING_EFFORT || "medium");
     assert.equal(first.store, false);
     assert.ok(first.include.includes("reasoning.encrypted_content"));
     assert.ok(requests[1].input.some(item => item.type === "reasoning" && item.encrypted_content === "opaque"));
@@ -228,23 +231,27 @@ for (const role of ["obi-wan", "lint-eastwood", "robo-cop"]) {
     assert.doesNotMatch(JSON.stringify(requests[2].input), /hidden/);
     const output = fs.readFileSync("output", "utf8");
     assert.equal(output, "review=" + JSON.stringify(approval) + "\n");
-    const preview = client();
-    await report(preview, { REVIEWER: role, REVIEW: output.slice("review=".length), ELIGIBLE: "true", PUBLISH: "false" });
-    assert.equal(preview.core.failure, undefined);
-    assert.match(preview.core.rendered, /Checked the change/);
+    const delivery = client();
+    delivery.github.rest.pulls.createReview = async request => ({
+      data: { user: { login: "reviewer[bot]" }, state: "APPROVED", commit_id: request.commit_id },
+    });
+    await report(delivery, { REVIEWER: role, REVIEW: output.slice("review=".length), ELIGIBLE: "true", APP_SLUG: "reviewer" });
+    assert.equal(delivery.core.failure, undefined);
+    assert.match(delivery.core.rendered, /Published/);
+    assert.match(delivery.core.rendered, /Checked the change/);
   });
 }
 
-test("an incomplete review reaches the preview but fails the check", async t => {
+test("an incomplete review fails the check without publishing", async t => {
   reviewWorkspace(t);
   fs.writeFileSync("review.md", "Review the fixture.");
   const incomplete = { ...approval, verdict: "INCOMPLETE", summary: "Missing scanner report." };
   await assert.rejects(run(env, async () => response(message("invalid"))));
   assert.equal(fs.existsSync("output"), false);
   await run(env, async () => response(message(JSON.stringify(incomplete))));
-  const preview = client();
-  await report(preview, { REVIEWER: env.REVIEWER, REVIEW: fs.readFileSync("output", "utf8").slice("review=".length),
-    ELIGIBLE: "true", PUBLISH: "false" });
-  assert.match(preview.core.rendered, /Missing scanner report/);
-  assert.match(preview.core.failure, /unavailable/);
+  const delivery = client();
+  await report(delivery, { REVIEWER: env.REVIEWER, REVIEW: fs.readFileSync("output", "utf8").slice("review=".length),
+    ELIGIBLE: "true" });
+  assert.match(delivery.core.rendered, /Missing scanner report/);
+  assert.match(delivery.core.failure, /unavailable/);
 });

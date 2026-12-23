@@ -91,7 +91,7 @@ async function triageIssue(report, laneFor, retry) {
   await applyPlan(report, retry.saved, () => applyDefaults(report, current, lane));
 }
 
-async function intake({ repo, number, model }, { access, laneFor, send }, retry = {}) {
+async function intake({ repo, number, model, reasoningEffort }, { access, laneFor, send }, retry = {}) {
   if (!allowed.includes(repo) || !/^[1-9]\d{0,9}$/.test(number)) throw new Error("Invalid intake source.");
   const source = { repo, number: Number(number) };
   const writer = await access([repo], "write");
@@ -106,7 +106,7 @@ async function intake({ repo, number, model }, { access, laneFor, send }, retry 
   if (!reference) return; // Generated parents must never trigger another classification.
   const report = {
     source, issue, feedback, reference, owner: account, sharedRepos,
-    access, ticket, send, model,
+    access, ticket, send, model, reasoningEffort,
   };
   if (feedback) {
     await laneFor(issue.node_id);

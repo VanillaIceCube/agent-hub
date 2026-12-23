@@ -45,29 +45,31 @@ Restart Codex and type `/mcp` to confirm `playwright` is connected. Start the af
 - **Branch protection.** Require the common, reviewer, and AgentHub check profiles from GitHub Actions on `main`. Preserve the existing PR-only bypass and verify the exact check names on fresh PRs before changing the ruleset. [Required check profiles](https://github.com/VanillaIceCube/infrastructure/blob/main/.github/config/required-checks.json) · [Rollout and verification](https://github.com/VanillaIceCube/infrastructure/blob/main/docs/MAINTENANCE.md#main-branch-required-checks)
 - **AgentHub's own alerts.** Configure `ROBOCOP_APP_ID` and `OPENAI_REVIEWERS_PROJECT_ID` as repository variables. The alert callers supply the `ROBOCOP_PRIVATE_KEY` and `ROBOCOP_OPENAI_API_KEY` secrets to triage issues here. [Alert caller](../.github/workflows/alert-vulnerability.yml) · [Triage workflow](../.github/workflows/triage-security.yml)
 - **RoboCop sister links.** Give the RoboCop installation access to all [six JudeVerse repositories](../agents/shared/core/scripts/judeverse.js). After local publication, a read token covers Issues and either Dependabot alerts or Code scanning alerts and Contents. A separate Issues write token covers only repositories with missing links. Previews and empty feeds skip both tokens. [Matching and recovery](MAINTENANCE.md#alert-tickets-and-recovery)
-- **Connecting a caller.** The calling repo supplies the selected workflow's named inputs and credentials. Preview a review on the same PR head before enabling publication in that caller. [Workflow interfaces](MAINTENANCE.md#-reviewers-and-alert-triage) · [Preview and cutover](MAINTENANCE.md#-preview-and-cutover)
+- **Connecting a caller.** The calling repo supplies the selected workflow's named inputs and credentials. [Workflow interfaces](MAINTENANCE.md#-reviewers-and-alert-triage) and [rollout checks](MAINTENANCE.md#reviewer-rollout)
 
 ### AI reviews
 
-Each caller passes the reviewer’s existing named key and GitHub App private key. Use `OBI_WAN_OPENAI_API_KEY`, `LINT_EASTWOOD_OPENAI_API_KEY` and `ROBOCOP_OPENAI_API_KEY` for their respective roles. The [three workflows](WORKFLOWS.md#ai-reviews) use the [same model and tools](../agents/shared/review/scripts/investigate.js). Each key needs access to `gpt-6-luna` through the Responses API. The runner reads no interactive session or Codex configuration. Alert grouping has separate settings.
+Each caller passes the reviewer’s existing named key and GitHub App private key. Use `OBI_WAN_OPENAI_API_KEY`, `LINT_EASTWOOD_OPENAI_API_KEY` and `ROBOCOP_OPENAI_API_KEY` for their respective roles. The [three workflows](WORKFLOWS.md#ai-reviews) use the [same model and tools](../agents/shared/review/scripts/investigate.js). Each key needs access to the selected model through the Responses API. The runner reads no interactive session or Codex configuration. Alert grouping has separate settings.
 
 Grant each investigation and AI triage job read access to Actions, checks, contents, deployments, issues, pull requests, security events, statuses and vulnerability alerts. Keep each caller in sync with [the review workflow](../.github/workflows/review-code.yml). The board-only job and publishers retain separate scopes. The secret gate shares Gitleaks rule IDs, paths and line numbers. Native GitHub secret scanning alerts require different credentials and are excluded. GitHub’s built-in token reads the caller’s evidence during preparation. Public Git fetches provide sibling snapshots. Unavailable administrative data stays unknown. Enable reviews only where filtered data and run summaries can be public.
 
 The [collector](../.github/actions/run-ai-review/review-evidence.js) limits each job to 80 file requests and 64 MiB of successful downloads. Job logs have a 4 MiB download limit and retain the final 96,000 characters after filtering. An archive can be up to 16 MiB, with up to 256 entries, 2 MiB per member and 8 MiB of expanded content. No archive paths are extracted. Previously generated review material, private keys and unsupported file formats are withheld. Automated filtering cannot guarantee that arbitrary test output is safe to disclose.
 
-Leave `REVIEW_DIAGNOSTICS` unset unless an operator separately approves public-safe production observations. This optional Actions variable accepts a JSON array of up to 30 records. Bind each to the exact `service` (owner/repository), `head`, `environment` (`production`), `operation`, UTC `observedAt` and `expires`, `windowMinutes` (1–60) and allowlisted `values`. Records expire within an hour. Only aggregate container, ingress, storage, mail, OAuth, MCP and cost facts are accepted. Reviewers have no live infrastructure or production database credentials.
-
-Use the [field types](../.github/actions/run-ai-review/review-evidence.js) for each operation. For example, storage accepts an integer `pendingMigrations` and a boolean `schemaMatches`. A warning reports rejected observations without printing their contents. Malformed JSON or more than 30 records discards the entire list. Individual invalid or expired records leave the others available.
+Reviewers have no live infrastructure or production database credentials.
 
 ### Agent switches
 
-Set these repository variables in **Settings → Secrets and variables → Actions → Variables**. The shared workflows use the calling repository’s values. Set a switch to `true` to enable it. An unset or `false` switch has the effects below.
+In each calling repository, open **Settings → Secrets and variables → Actions → Variables**. Set each enabled switch to `true` after configuring its credentials. An unset switch or any value other than `true` keeps that task off.
 
-| Variable | When off |
-| --- | --- |
-| `AGENT_HUB_REVIEW_PUBLISHING_ENABLED` | PR reviews run in preview and can incur model charges. Reviewers do not post verdicts. |
-| `AGENT_HUB_ISSUE_TRIAGE_ENABLED` | Clerk Kent skips automatic and manual triage, including model calls. Board intake and public issue submission continue. |
-| `AGENT_HUB_SECURITY_TRIAGE_ENABLED` | RoboCop skips alert grouping and ticket updates for all three feeds. Security scans and PR reviews continue. |
+| Task | Enabled | Model | Reasoning effort |
+| --- | --- | --- | --- |
+| All three PR reviewers and their web searches | `AGENT_HUB_PR_REVIEW_ENABLED` | `AGENT_HUB_PR_REVIEW_MODEL` | `AGENT_HUB_PR_REVIEW_REASONING_EFFORT` |
+| Clerk Kent issue triage | `AGENT_HUB_ISSUE_TRIAGE_ENABLED` | `AGENT_HUB_ISSUE_TRIAGE_MODEL` | `AGENT_HUB_ISSUE_TRIAGE_REASONING_EFFORT` |
+| RoboCop security alert triage | `AGENT_HUB_SECURITY_TRIAGE_ENABLED` | `AGENT_HUB_SECURITY_TRIAGE_MODEL` | `AGENT_HUB_SECURITY_TRIAGE_REASONING_EFFORT` |
+
+Blank model and effort settings use [`gpt-6-luna` and `medium`](../agents/shared/core/scripts/openai.js). Change either variable for the next run. Choose a model available to the task's keys that supports its tools and structured output. Use an effort the model supports from `none`, `low`, `medium`, `high`, `xhigh` or `max`. Invalid settings fail the task. Output limits stay in code.
+
+Disabled tasks make no model calls. CI gates, security scans, public feedback submission and board intake run independently. Turning off security triage pauses alert ticket updates. Turning off PR reviews also stops publication. Dependabot still needs three current-head approvals.
 
 ## Clerk Kent issue intake
 
@@ -76,7 +78,7 @@ Django publishes app and MCP feedback as `clerk-kent-bookkeeper[bot]` and return
 ### GitHub issue intake
 
 1. Verify that Infrastructure’s [board helper](https://github.com/VanillaIceCube/infrastructure/blob/main/.github/scripts/judeverse-project.js) is on `main` before using this workflow. Each repository calls Agent Hub’s `triage-issues.yml` directly. Install Clerk Kent with Issues read/write and Metadata read in the six public [repositories](../agents/shared/core/scripts/judeverse.js). Search uses a read token. Writes are scoped to the issue repository or the pair being linked.
-2. In each repository, set the Actions variable `CLERK_KENT_APP_ID=6069569` and the multiline PEM secret `CLERK_KENT_PRIVATE_KEY`. Keep `JUDEVERSE_PROJECT_TOKEN` for the board. Set `CLERK_KENT_MODEL` only to override the [default](../agents/clerk-kent/triage/scripts/classify-issue.js).
+2. In each repository, set the Actions variable `CLERK_KENT_APP_ID=6069569` and the multiline PEM secret `CLERK_KENT_PRIVATE_KEY`. Keep `JUDEVERSE_PROJECT_TOKEN` for the board.
 3. Create a separate restricted Responses API key named **Clerk Kent** in each repo’s existing OpenAI reviewer project. Store it as the repository Actions secret `CLERK_KENT_OPENAI_API_KEY`. Confirm `OPENAI_REVIEWERS_PROJECT_ID` matches that project. The originating repository pays for the full run, including cross-repo comparisons. Check project spending and filter [API usage](https://platform.openai.com/usage) by the dedicated key to distinguish Clerk Kent from code, build and security reviews.
 4. Once the credentials are ready and any previous Django feedback worker is retired, set `AGENT_HUB_ISSUE_TRIAGE_ENABLED=true` in that repository.
 5. Open a ticket and follow **Triage · Issues · Clerk Kent** and its **Add issue to JudeVerse** job in the source repository. Verify the card and lane, missing Type, Priority, Domain, Size and assignment. Replay the same issue and confirm that existing choices, links and original text survive. Verify that RoboCop reports and newly generated parents skip the model step. Check both the native and board status on a generated parent. RoboCop handles its own metadata and remains eligible for relationships.

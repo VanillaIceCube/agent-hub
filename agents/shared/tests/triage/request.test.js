@@ -5,12 +5,17 @@ const test = require("node:test");
 const { payload, metrics } = require("../../triage/scripts/request");
 
 const prompt = { instructions: "policy", input: "untrusted alerts" };
-const env = { MODEL: 'gpt-6-luna', MAX_OUTPUT_TOKENS: '16000', ENABLE_WEB_SEARCH: 'false' };
+const env = { MODEL: 'gpt-6-luna', ENABLE_WEB_SEARCH: 'false' };
 
-test('accepted model/effort payloads and owner token limits validate without silent substitutions', () => {
+test('model and effort overrides validate without changing output limits', () => {
   assert.equal(payload(env, prompt).reasoning.effort, 'medium');
   for (const effort of ['none', 'low', 'medium', 'high', 'xhigh', 'max']) assert.equal(payload({ ...env, REASONING_EFFORT: effort }, prompt).reasoning.effort, effort);
-  for (const override of [{ MODEL: 'unknown' }, { REASONING_EFFORT: 'ultra' }, { MAX_OUTPUT_TOKENS: '0' }, { MAX_OUTPUT_TOKENS: 'NaN' }, { MAX_OUTPUT_TOKENS: '128001' }, { ENABLE_WEB_SEARCH: 'yes' }]) assert.throws(() => payload({ ...env, ...override }, prompt));
+  const other = { ...env, MODEL: "fixture-model" };
+  assert.equal(payload(other, prompt).model, other.MODEL);
+  assert.equal(payload(other, prompt).max_output_tokens, 16000);
+  for (const override of [{ MODEL: 'bad model' }, { REASONING_EFFORT: 'ultra' }, { ENABLE_WEB_SEARCH: 'yes' }]) {
+    assert.throws(() => payload({ ...env, ...override }, prompt));
+  }
 });
 
 test('telemetry distinguishes measured tokens/latency, dated estimate and unknown billed total', () => {
@@ -34,6 +39,8 @@ test('valid non-object JSON and long-context usage remain unknown rather than th
 test("each request must qualify for pricing before reporting a total", () => {
   const response = { model: env.MODEL, service_tier: "default",
     usage: { input_tokens: 150000, output_tokens: 10, input_tokens_details: { cached_tokens: 0 } } };
+  const other = { ...env, MODEL: "fixture-model" };
+  assert.equal(metrics([{ ...response, model: other.MODEL }], 100, other).estimated_known_token_cost_usd, null);
   const both = metrics([response, response], 100, env);
   assert.equal(both.input_tokens, 300000);
   assert.equal(both.estimated_known_token_cost_usd, 0.03001);

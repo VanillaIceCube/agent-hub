@@ -14,7 +14,7 @@ Flag shared changes in the owning repository and identify affected callers befor
 
 The three PR review workflows and both triage workflows accept `workflow_call`. [Agent roster and workflow files](AGENT_ROSTER.md)
 
-A PR reviewer uses the caller’s repository, PR number and exact head SHA. Callers follow AgentHub’s `main`. Each run loads its code and prompts from the commit GitHub selected for the workflow. The reviewer reads PR source from Git objects in the bare repository at `subject/`. Keep each persona’s GitHub App and OpenAI credentials in the caller. The [shared runner](../agents/shared/review/scripts/investigate.js) selects the model and effort.
+A PR reviewer uses the caller’s repository, PR number and exact head SHA. Callers follow AgentHub’s `main`. Each run loads its code and prompts from the commit GitHub selected for the workflow. The reviewer reads PR source from Git objects in the bare repository at `subject/`. Keep each persona’s GitHub App and OpenAI credentials in the caller. The [caller settings](SETUP.md#agent-switches) select the model and effort.
 
 ### Alert tickets and recovery
 
@@ -29,15 +29,13 @@ After local publication, RoboCop checks open tickets across the [six JudeVerse r
 
 After a partial failure, rerun the same feed. Local reconciliation saves the lifecycle note before closing a ticket. Sister discovery runs even when coverage is unchanged, so it finds late counterparts and skips links already confirmed on both issues. The writer checks both sides again before and after adding a link. Existing links and parents stay in place. [Triage workflow](../.github/workflows/triage-security.yml) · [Ticket fields](TICKETS.md)
 
-<a id="-preview-and-cutover"></a>
+### Reviewer rollout
 
-### Preview and cutover
+All six orchestrators call the [three reviewers](WORKFLOWS.md#ai-reviews) on Agent Hub's `main`. Configure the [caller variables](SETUP.md#agent-switches) in each repository. Set `AGENT_HUB_PR_REVIEW_ENABLED=true` when ready to publish. The orchestrator passes `publish: true` only for enabled, same-repository PRs. A direct call without publication authorization skips both jobs.
 
-All six CI orchestrators already supply the [required reports and permissions](SETUP.md#ai-reviews). Changing the shared implementation on `main` switches all three reviewers together for new runs. After rollout, check all three required names, verdicts and App identities against the same PR head in each repository. Compare duration, API usage and review quality.
+On a fresh PR head, check all three reviewer names, App identities, verdicts and the Required CI result. Compare duration, API usage and review quality. Repeating a review can post another verdict. To stop reviews, disable the switch and verify a new run skips the reviewers while still enforcing every ordinary gate. Check required contexts on GitHub before relying on this for merges.
 
-Call the workflow on `main` with the existing reviewer inputs and named secrets. The optional boolean `publish` defaults to `false`. A review preview uses the read-only workflow token, writes its proposed verdict and inline comments to the run summary, and fails on a blocking or unusable result. Alert previews validate the configured parent issue when a ticket needs one and report how many issues they would create, update or close. An online preview still uses the caller’s inference budget.
-
-Compare previews on the same PR head. All JudeVerse repositories use the repository Actions variable `AGENT_HUB_REVIEW_PUBLISHING_ENABLED`. Set it to `true` to publish native PR reviews after verifying the preview. Clear it to return that repository to preview. Keep the caller’s job names, dependencies and fork exclusions. Publication uses a separate token for each repository and persona. Rerunning a live review can post a fresh verdict. Earlier conversations are excluded. Revert a shared behavior change in AgentHub to roll it back for all callers. [Migration and rollback criteria](https://github.com/VanillaIceCube/agent-hub/issues/8)
+Security alert workflows have a separate `publish` input. When security triage is enabled, a read-only alert run can still use the model and report proposed ticket changes without writing them.
 
 Set `AGENT_HUB_SECURITY_TRIAGE_ENABLED=true` in each caller that should process alerts. AgentHub’s three alert callers pass the feed name to the same triage workflow and use its RoboCop identity. [Scheduled runs](WORKFLOWS.md#-scheduled-runs) · [Caller credentials](SETUP.md#repository-settings)
 
@@ -67,7 +65,7 @@ RoboCop accepts calls to reusable workflows on `main` in VanillaIceCube/infrastr
 
 All three reviewers can inspect major Dependabot releases and applicable auto-merge checks. If the Dependabot metadata step fails or a required auto-merge lookup fails, Obi-Wan stops and the others see the evidence gap. Only Obi-Wan must supply a sourced recommendation for major upgrades.
 
-**Budget.** Each reviewer uses the Responses API with medium reasoning effort. A run has 20 minutes and 24 turns, with up to 8,192 output tokens per response. Automatic model retries and tracing are disabled. The investigation log counts reviewer requests and tokens separately from public searches. Each search makes one additional Responses API request with at most one hosted search call. The search request includes the free-form query and omits the review history. The [review prompt](../agents/shared/review/prompts/prompt.md) tells reviewers to exclude private data. Neither tool can reliably identify private text in a query. Confirm actual charges in the reviewer’s API project, including hosted search. The [Responses API settings](../agents/shared/triage/scripts/request.js) govern alert grouping independently. The alert summary includes both model requests when RoboCop looks up repository evidence. A total is unknown if either request lacks the corresponding measurement. Pricing eligibility is checked per request.
+**Budget.** Each reviewer uses the Responses API with the configured model and effort. A run has 20 minutes and 24 turns, with up to 8,192 output tokens per response. Automatic model retries and tracing are disabled. The investigation log counts reviewer requests and tokens separately from public searches. Each search uses the same model and effort in a separate request with one hosted search call at most and a 2,048-token output limit. The search request includes the free-form query and omits the review history. The [review prompt](../agents/shared/review/prompts/prompt.md) tells reviewers to exclude private data. Neither tool can reliably identify private text in a query. Confirm actual charges in the reviewer’s API project, including hosted search. The [Responses API settings](../agents/shared/triage/scripts/request.js) govern alert grouping independently. The alert summary includes both model requests when RoboCop looks up repository evidence. A total is unknown if either request lacks the corresponding measurement. Pricing eligibility is checked per request.
 
 **Shared ticket handling.** Clerk Kent and RoboCop read back the planning values they write and confirm a new parent on the child. They check sister links on both issues across all pages before and after a write. Clerk Kent checks dependencies in both directions.
 

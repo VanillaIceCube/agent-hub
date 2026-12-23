@@ -13,7 +13,7 @@ applications using these workflows include [Notoli](https://github.com/VanillaIc
 - Build reviews with lint and test results for the current commit.
 - Security reviews of scan coverage, dependency changes, malware findings, and secret scan results.
 - GitHub issue tracking for new, updated, and resolved security alerts.
-- Previews of proposed reviews and issue updates before publication.
+- Independent controls for PR reviews, issue triage and security alert triage.
 
 ## 🚀 Tech stack
 
@@ -29,7 +29,7 @@ applications using these workflows include [Notoli](https://github.com/VanillaIc
 - **[Tickets](docs/TICKETS.md):** Write and update tickets.
 - **[Setup](docs/SETUP.md):** Configure the repository.
 - **[Workflows](docs/WORKFLOWS.md):** Follow the pipelines.
-- <a id="-reviewers-and-alert-triage"></a><a id="-preview-and-cutover"></a><a id="-local-checks"></a>**[Maintenance](docs/MAINTENANCE.md):** Maintain the automation.
+- <a id="-reviewers-and-alert-triage"></a><a id="reviewer-rollout"></a><a id="-local-checks"></a>**[Maintenance](docs/MAINTENANCE.md):** Maintain the automation.
 - **[Changelog](CHANGELOG.md):** See what changed.
 
 ## 📜 License

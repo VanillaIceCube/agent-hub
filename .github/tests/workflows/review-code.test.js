@@ -17,7 +17,7 @@ test("obi-wan uses the shared investigation and publishes under its own identity
   assert.equal(deliver.with.reviewer, run.with.reviewer);
   assert.equal(run.with.model_key, "${{ secrets.OBI_WAN_OPENAI_API_KEY }}");
   assert.equal(deliver.with.app_id, "${{ vars.OBI_WAN_CODE_NOBI_APP_ID }}");
-  assert.equal(deliver.with.private_key, "${{ inputs.publish && secrets.OBI_WAN_CODE_NOBI_PRIVATE_KEY || '' }}");
+  assert.equal(deliver.with.private_key, "${{ secrets.OBI_WAN_CODE_NOBI_PRIVATE_KEY }}");
   assert.equal(flow.permissions["security-events"], "read");
   assert.equal(investigate.outputs.major, "${{ steps.investigate.outputs.major }}");
   assert.equal(deliver.with.major, "${{ needs.investigate.outputs.major }}");

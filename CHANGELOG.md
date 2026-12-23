@@ -16,6 +16,8 @@ All notable changes to this project are documented in this file.
 
 ### Changed
 
+- PR reviews, issue triage and security triage have separate on/off, model and reasoning settings. All default to medium effort. Disabled reviewers skip model calls. Enabled reviewers publish directly.
+- Output limits are fixed in code. Reviewers no longer ingest operator-supplied production observations.
 - Reviewers can research any public site or topic and query Context7 by library name or known ID. Hosted search runs separately from the review conversation.
 - Find agent capabilities in `agents/shared/core/tools/` and run `npm ci --ignore-scripts` and `npm test` from the repository root.
 - Obi-Wan, Lint Eastwood and RoboCop now use the Responses API through the OpenAI Agents SDK. Each keeps its own key, instructions and publishing identity.
