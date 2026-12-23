@@ -48,6 +48,21 @@ test("only eligible reviews can pass with an approval or a summary comment", () 
   }
 });
 
+test("passing reviews distinguish missing evidence from an out-of-scope check", () => {
+  for (const verdict of ["APPROVE", "COMMENT"]) {
+    const review = { ...approval, verdict, general_suggestion: verdict === "COMMENT" ? "Add a usage example." : null };
+    const check = status => validateVerdict(JSON.stringify({
+      ...review, checks: [...approval.checks.slice(0, 2), { status, detail: "Build check." }],
+    }), { eligible: true });
+    for (const status of ["failed", "skipped", "unavailable", "not_reviewed"]) {
+      assert.throws(() => check(status), /scorecard/, verdict + " with " + status);
+    }
+    assert.equal(check("not_applicable").failure, undefined);
+    if (verdict === "COMMENT") assert.equal(check("suggestion").failure, undefined);
+    else assert.throws(() => check("suggestion"), /scorecard/);
+  }
+});
+
 test("keeps blocked verdicts available for the summary without allowing publication", () => {
   const incomplete = JSON.stringify({ ...approval, verdict: "INCOMPLETE" });
   assert.match(validateVerdict(incomplete, { eligible: true }).failure, /evidence/);

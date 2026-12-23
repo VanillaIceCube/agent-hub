@@ -47,10 +47,12 @@ function parseReview(raw) {
       }
     }
   }
-  if (isPassingVerdict(review.verdict) && review.checks.some(row =>
-    row.status === "failed" || row.status === "not_reviewed" ||
-    (row.status === "suggestion" && review.verdict === "APPROVE"))) {
-    throw new Error("Review scorecard contradicts the verdict.");
+  if (isPassingVerdict(review.verdict)) {
+    const allowed = ["passed", "not_applicable"];
+    if (review.verdict === "COMMENT") allowed.push("suggestion");
+    if (review.checks.some(row => !allowed.includes(row.status))) {
+      throw new Error("Review scorecard contradicts the verdict.");
+    }
   }
   if (review.major_upgrade_brief !== null) {
     const brief = review.major_upgrade_brief;

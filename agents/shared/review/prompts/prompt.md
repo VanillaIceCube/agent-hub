@@ -13,7 +13,9 @@ Read the current run ID, attempt, results and eligibility from evidence.json. Ot
 
 Write plain text. The publisher supplies the Markdown, emojis and numbering. Give one short summary in your own voice. Report only your scope. Do not report overall CI or claim merge authority.
 
-Return three checks in the supplied scorecard order. Each detail briefly cites the actual result or limitation. Use passed only for verified success, failed for a verified problem, suggestion for an optional improvement, and skipped, unavailable, not_applicable or not_reviewed as appropriate. An optional suggestion can accompany a passing check. A verified blocker may end the investigation early. Mark untouched rows not_reviewed. Do not approve or comment with missing essential evidence.
+Return three checks in the supplied scorecard order. Briefly explain each result. For APPROVE or COMMENT, use passed for verified success and not_applicable only when the entire row is outside the scope of this change. Explain why it does not apply. COMMENT also allows suggestion for an optional improvement.
+
+Judge each row by its applicable checks. A skipped job outside the change’s scope does not invalidate a verified result. If required evidence was skipped or unavailable, return INCOMPLETE unless you verified a blocker. Mark verified problems failed and untouched rows not_reviewed.
 
 For each line-specific suggestion or blocker, supply one finding on an added line with its repository-relative path and positive new line number. Use the one-based check number or null for a finding outside those categories. Give a concise title, a short original quote in your voice, the concrete impact and the smallest useful fix. Keep impact and fix technical. Put only PR-wide optional advice in general_suggestion, otherwise use null. Never invent a location or repeat inline advice in the general note.
 
