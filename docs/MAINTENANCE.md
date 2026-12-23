@@ -35,6 +35,8 @@ All six orchestrators call the [three reviewers](WORKFLOWS.md#ai-reviews) on Age
 
 On a fresh PR head, check all three reviewer names, App identities, verdicts and the Required CI result. Compare duration, API usage and review quality. Repeating a review can post another verdict. To stop reviews, disable the switch and verify a new run skips the reviewers while still enforcing every ordinary gate. Check required contexts on GitHub before relying on this for merges.
 
+To roll back the runtime, pause reviews in the affected callers and revert the shared OpenCode migration in Agent Hub. Verify all three native reviews on a fresh head before resuming wider use. The triage switches are independent.
+
 Security alert workflows have a separate `publish` input. When security triage is enabled, a read-only alert run can still use the model and report proposed ticket changes without writing them.
 
 Set `AGENT_HUB_SECURITY_TRIAGE_ENABLED=true` in each caller that should process alerts. AgentHub’s three alert callers pass the feed name to the same triage workflow and use its RoboCop identity. [Scheduled runs](WORKFLOWS.md#-scheduled-runs) · [Caller credentials](SETUP.md#repository-settings)
@@ -49,7 +51,7 @@ Run [RoboCop’s triage tests](../agents/robo-cop/tests/triage/) for alert group
 
 | Action | What it does |
 | --- | --- |
-| [run-ai-review](../.github/actions/run-ai-review/action.yml) | Assemble the tool configuration and evidence files, then run one read-only Agents SDK investigation. |
+| [run-ai-review](../.github/actions/run-ai-review/action.yml) | Verify the pinned OpenCode release, collect evidence and run one isolated PR investigation. |
 | [publish-ai-review](../.github/actions/publish-ai-review/action.yml) | Use the [shared verdict validator](../agents/shared/review/scripts/validate-verdict.js), check revisions and added lines, then summarize and optionally publish the review. |
 | [group-security-alerts](../.github/actions/group-security-alerts/action.yml) | Handle security alert grouping for RoboCop. |
 | [triage-issues](../.github/actions/triage-issues/action.yml) | Routes issue events and gives Clerk Kent scoped access for one issue. |
@@ -67,9 +69,11 @@ Each reviewer’s `reviewer.js` defines the three scorecard rows in prompt order
 
 All three reviewers can inspect major Dependabot releases and applicable auto-merge checks. If the Dependabot metadata step fails or a required auto-merge lookup fails, Obi-Wan stops and the others see the evidence gap. Only Obi-Wan must supply a sourced recommendation for major upgrades.
 
-**Budget.** Each reviewer uses the Responses API with the configured model and effort. A run has 20 minutes and 48 turns, with up to 8,192 output tokens per response. Automatic model retries and tracing are disabled.
+**Reproduction.** OpenCode starts in a clean directory with the PR head in `repo/` and its base in `base/`. A separate installer receives only the base npm manifests and runs with lifecycle scripts disabled. Both copies use those dependencies when available. A different lockfile or missing runtime can invalidate a local reproduction. Use the original Git and CI evidence for the verdict. The container and its edits are discarded on exit.
 
-**Usage.** The `Review usage` log records model requests, tokens, elapsed milliseconds, tool counts and patch coverage even when the reviewer reaches the turn limit. Cached tokens are part of the input total. A null cache count means the measurement is unavailable. Compare `get_diff` and `read_evidence` calls with the request count to see where turns went. Calls include repeated reads and file listings. Search attempts appear under `search_web`. Search tokens are logged separately.
+**Budget.** Each reviewer uses the configured model and effort through the Responses API. A session has 20 minutes and 48 model requests, with up to 8,192 output tokens per response. A failed model request stops the session. There is no fallback provider.
+
+**Usage.** The `Review usage` log records model requests, tokens, elapsed milliseconds, tool counts and patch coverage even when the reviewer reaches the turn limit. Cached tokens are part of the input total. A null cache count means the measurement is unavailable. Compare `get_diff` and `read_evidence` calls with `shell` and `patch` requests to see how the reviewer investigated. Search attempts appear under `search_web`. Search tokens are logged separately.
 
 Each search uses the same model and effort in a separate request with one hosted search call at most and a 2,048-token output limit. The search request includes the free-form query and omits the review history. The [review prompt](../agents/shared/review/prompts/prompt.md) tells reviewers to exclude private data. Neither tool can reliably identify private text in a query. Confirm actual charges in the reviewer’s API project, including hosted search. The [Responses API settings](../agents/shared/triage/scripts/request.js) govern alert grouping independently. The alert summary includes both model requests when RoboCop looks up repository evidence. A total is unknown if either request lacks the corresponding measurement. Pricing eligibility is checked per request.
 

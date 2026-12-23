@@ -9,7 +9,7 @@ const report = require("../../actions/publish-ai-review/publish-ai-review");
 const { reviewWorkspace } = require("../../../agents/shared/tests/fixtures/review-workspace");
 const { readPrompts } = require("../../../agents/shared/core/scripts/prompts");
 const schema = require("../../../agents/shared/review/config/review.schema.json");
-const { response, message, call } = require("../../../agents/shared/tests/fixtures/responses");
+const { response, message, call, simulateOpenCode } = require("../../../agents/shared/tests/fixtures/responses");
 const { client, repo, pr, approval } = require("../../../agents/shared/tests/fixtures/review");
 const { prepare, run } = require("../../actions/run-ai-review/run-ai-review");
 const { temporaryDirectory } = require("../../../agents/shared/tests/fixtures/temporary-directory");
@@ -56,6 +56,10 @@ for (const [role, name, gates, eligible] of [
       GITHUB_RUN_ATTEMPT: "2" }, (directory, name, refs) => {
       fetches.push([directory, name, refs]);
       return pr.base.sha;
+    }, (directory, name, revision) => {
+      assert.equal(directory, "opencode");
+      assert.equal(name, "macromapper");
+      assert.equal(revision.head, pr.head.sha);
     });
     assert.equal(run.core.eligible, String(eligible));
     if (eligible) assert.equal(run.core.blockers, "");
@@ -126,7 +130,7 @@ for (const role of ["obi-wan", "lint-eastwood", "robo-cop"]) {
     };
     run.github.graphql = async () => ({ __type: { inputFields: [{ name: "expectedHeadOid" }] } });
     await prepare(run, { REVIEWER: role, GATES: "{}", RUNNER_TEMP: ".", METADATA_STATUS: "success",
-      UPGRADE: metadata, GITHUB_RUN_ID: "21", GITHUB_RUN_ATTEMPT: "2" }, () => pr.base.sha);
+      UPGRADE: metadata, GITHUB_RUN_ID: "21", GITHUB_RUN_ATTEMPT: "2" }, () => pr.base.sha, () => {});
     const { majorUpgrade, autoMerge, security } = JSON.parse(fs.readFileSync("evidence.json", "utf8"));
     assert.deepEqual(autoMerge.rule_types, ["required_status_checks"]);
     assert.equal(security.file, "evidence/security.json");
@@ -144,7 +148,7 @@ for (const role of ["obi-wan", "lint-eastwood", "robo-cop"]) {
     const run = client();
     const review = prepare(run, { REVIEWER: role, METADATA_STATUS: "failure", RUNNER_TEMP: ".",
       GATES: JSON.stringify({ lint_result: "success", test_result: "success" }),
-      GITHUB_RUN_ID: "21", GITHUB_RUN_ATTEMPT: "2" }, () => pr.base.sha);
+      GITHUB_RUN_ID: "21", GITHUB_RUN_ATTEMPT: "2" }, () => pr.base.sha, () => {});
     if (role === "obi-wan") {
       await assert.rejects(review, /dependency or auto-merge evidence/);
       assert.equal(run.core.eligible, undefined);
@@ -183,7 +187,7 @@ test("the same PR gives every reviewer identical filtered security evidence", as
       return paginate(method, args);
     };
     await prepare(run, { REVIEWER: role, READ_TOKEN: "fixture", GATES: JSON.stringify(gates),
-      RUNNER_TEMP: ".", GITHUB_RUN_ID: "21", GITHUB_RUN_ATTEMPT: "2" }, () => pr.base.sha);
+      RUNNER_TEMP: ".", GITHUB_RUN_ID: "21", GITHUB_RUN_ATTEMPT: "2" }, () => pr.base.sha, () => {});
     const { security, results } = JSON.parse(fs.readFileSync("evidence.json"));
     const details = JSON.parse(fs.readFileSync(security.file));
     assert.equal(details.open_alerts.codeql.items[0].rule, "example");
@@ -198,16 +202,16 @@ test("the same PR gives every reviewer identical filtered security evidence", as
   assert.deepEqual(snapshots[0], snapshots[2]);
 });
 
-const env = { REVIEWER: "obi-wan", OPENAI_API_KEY: "fixture", GITHUB_OUTPUT: "output" };
+const env = { RUNNER_TEMP: ".", REVIEWER: "obi-wan", OPENAI_API_KEY: "fixture", GITHUB_OUTPUT: "output" };
 
 for (const role of ["obi-wan", "lint-eastwood", "robo-cop"]) {
-  test(role + " uses the Responses API and reads evidence and Git before returning a structured verdict", async t => {
+  test(role + " uses OpenCode with the Responses API and reads evidence and Git before returning a structured verdict", async t => {
     reviewWorkspace(t);
     const { system, task } = readPrompts(role, "review", "VanillaIceCube/macromapper");
     fs.writeFileSync("review.md", system + "\n" + task);
     const requests = [];
     const settings = role === "lint-eastwood" ? { MODEL: "fixture-model", REASONING_EFFORT: "low" } : {};
-    await run({ ...env, ...settings, REVIEWER: role }, async (url, options) => {
+    await run({ ...env, ...settings, REVIEWER: role }, { run: simulateOpenCode, fetch: async (url, options) => {
       assert.equal(String(url), "https://api.openai.com/v1/responses");
       requests.push(JSON.parse(options.body));
       if (requests.length === 1) return response([
@@ -216,7 +220,7 @@ for (const role of ["obi-wan", "lint-eastwood", "robo-cop"]) {
       ]);
       if (requests.length === 2) return response(call("get_diff", { view: "patch", path: null, offset: 0 }));
       return response(message(JSON.stringify(approval)));
-    });
+    } });
     assert.equal(requests.length, 3);
     const first = requests[0];
     assert.equal(first.model, settings.MODEL || "gpt-6-luna");
@@ -229,7 +233,7 @@ for (const role of ["obi-wan", "lint-eastwood", "robo-cop"]) {
     assert.equal(first.text.format.strict, true);
     assert.deepEqual(first.text.format.schema, schema);
     assert.ok(first.instructions.includes(system) && first.instructions.includes(task));
-    assert.deepEqual(first.tools.filter(tool => tool.type === "function").map(tool => tool.name).sort(),
+    assert.deepEqual(first.tools.filter(tool => tool.type === "function").map(tool => tool.name.slice(3)).sort(),
       ["context7", "get_diff", "git_blame", "git_history", "list_files", "read_evidence", "read_file", "search_code", "search_web"]);
     assert.ok(first.tools.every(tool => tool.type === "function"));
     assert.match(JSON.stringify(requests[1].input), /eligible/);
@@ -252,9 +256,9 @@ test("an incomplete review fails the check without publishing", async t => {
   reviewWorkspace(t);
   fs.writeFileSync("review.md", "Review the fixture.");
   const incomplete = { ...approval, verdict: "INCOMPLETE", summary: "Missing scanner report." };
-  await assert.rejects(run(env, async () => response(message("invalid"))));
+  await assert.rejects(run(env, { run: simulateOpenCode, fetch: async () => response(message("invalid")) }));
   assert.equal(fs.existsSync("output"), false);
-  await run(env, async () => response(message(JSON.stringify(incomplete))));
+  await run(env, { run: simulateOpenCode, fetch: async () => response(message(JSON.stringify(incomplete))) });
   const delivery = client();
   await report(delivery, { REVIEWER: env.REVIEWER, REVIEW: fs.readFileSync("output", "utf8").slice("review=".length),
     ELIGIBLE: "true" });

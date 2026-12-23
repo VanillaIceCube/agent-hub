@@ -1,81 +1,118 @@
 "use strict";
 
-const { Agent, OpenAIResponsesModel, RunContext, Runner, setTracingDisabled } = require("@openai/agents");
 const { OpenAI } = require("openai");
 const schema = require("../config/review.schema.json");
 const { isPassingVerdict, parseReview } = require("./validate-verdict");
-const { gitTools } = require("../../core/tools/git");
-const { evidenceTool } = require("../../core/tools/evidence");
-const { context7Tool } = require("../../core/tools/context7");
-const { modelSettings } = require("../../core/scripts/openai");
-const { webSearch } = require("../../core/tools/web-search");
+const { messageTexts, modelSettings } = require("../../core/scripts/openai");
+const { runOpenCode } = require("./opencode");
+const { reviewTools } = require("./review-tools");
 
-setTracingDisabled(true);
+const nativeTools = ["read", "glob", "grep", "shell", "edit", "write"];
 
-async function investigate({ role, apiKey, model, reasoningEffort, instructions, index }, fetch = globalThis.fetch) {
-  if (!apiKey) throw new Error("Missing reviewer key");
-  const reads = new Set();
-  const settings = modelSettings(model, reasoningEffort);
-  const signal = AbortSignal.timeout(20 * 60000);
-  const client = new OpenAI({ apiKey, fetch, maxRetries: 0, timeout: 180000 });
-  const reviewer = new Agent({
-    name: role,
-    instructions,
-    model: new OpenAIResponsesModel(client, settings.model),
-    modelSettings: {
-      reasoning: settings.reasoning, maxTokens: 8192, store: false,
-      providerData: { include: ["reasoning.encrypted_content"] },
-      parallelToolCalls: false, retry: { maxRetries: 0 },
-    },
-    tools: [...gitTools(index, reads), evidenceTool(index, reads), context7Tool, webSearch(client, settings, signal)],
-    outputType: { type: "json_schema", name: "review", strict: true, schema },
-  });
-
-  const runner = new Runner({ tracingDisabled: true });
-  const context = new RunContext({});
-  const calls = { get_diff: 0, read_evidence: 0, search_web: 0 };
-  runner.on("agent_tool_start", (_context, _agent, tool) => {
-    if (Object.hasOwn(calls, tool.name)) calls[tool.name]++;
-  });
-  const start = Date.now();
-  let result;
-  try {
-    result = await runner.run(reviewer, "Read evidence.json and inspect the PR patch before returning your verdict.", {
-      context, maxTurns: 48, signal,
-    });
-  } finally {
-    const { requests, inputTokens, inputTokensDetails, outputTokens } = context.usage;
-    const cached = inputTokensDetails.map(detail => detail.cached_tokens);
-    const cachedInputTokens = requests && cached.length === requests && cached.every(Number.isSafeInteger)
-      ? cached.reduce((sum, count) => sum + count, 0) : null;
-    console.log("Review usage", JSON.stringify({
-      requests, inputTokens, cachedInputTokens, outputTokens, durationMs: Date.now() - start,
-      calls, completePatch: reads.has("completePatch"),
-    }));
-  }
-
-  const raw = JSON.stringify(result.finalOutput);
-  const review = parseReview(raw);
-  if (review.verdict !== "INCOMPLETE" && (!reads.has("patch") || !reads.has("index"))) {
-    throw new Error("Missing review evidence");
-  }
-  if (isPassingVerdict(review.verdict) && !reads.has("completePatch")) {
-    throw new Error("Incomplete patch coverage");
-  }
-  return raw;
+// Only text and local tool exchanges belong to this session. In particular, reject references
+// to other Responses API items, uploaded files and remote images from the offline workspace.
+function reviewInput(item) {
+  if (item.type === "reasoning" || item.type === "function_call" || item.type === "custom_tool_call") return true;
+  if (item.type === "function_call_output" || item.type === "custom_tool_call_output") return typeof item.output === "string";
+  if (item.type !== "message") return false;
+  return typeof item.content === "string" || (Array.isArray(item.content) &&
+    item.content.every(part => part.type === "input_text" || part.type === "output_text"));
 }
 
-// SDK errors can include request data, tool output or the untrusted model response.
+async function investigate({ role, apiKey, model, reasoningEffort, instructions, index, directory },
+  { fetch = globalThis.fetch, run = runOpenCode } = {}) {
+  if (!apiKey) throw new Error("Missing reviewer key");
+  const settings = modelSettings(model, reasoningEffort);
+  const signal = AbortSignal.timeout(20 * 60000);
+  const client = new OpenAI({ apiKey, baseURL: "https://api.openai.com/v1", fetch, maxRetries: 0, timeout: 180000 });
+  const reads = new Set();
+  const calls = { get_diff: 0, read_evidence: 0, search_web: 0, shell: 0, patch: 0 };
+  const tools = reviewTools(index, reads, calls, client, settings, signal);
+  const usage = { requests: 0, inputTokens: 0, cachedInputTokens: 0, outputTokens: 0 };
+  const start = Date.now();
+  let verdict;
+  let lastCall;
+
+  async function handle(route, body) {
+    if (route === "/mcp") return tools.handle(body);
+    if (route !== "/v1/responses" || verdict) throw new Error("Unexpected OpenCode request");
+    if (usage.requests >= 48) throw new Error("Reviewer reached the turn limit.");
+    const request = JSON.parse(body);
+    if (!request.input.every(reviewInput)) throw new Error("Unexpected OpenCode input");
+    if (lastCall && !request.input.some(item => item.call_id === lastCall && item.type.endsWith("_call_output"))) {
+      throw new Error("Missing OpenCode tool result");
+    }
+    const available = request.tools.filter(tool => {
+      if (tool.type === "custom") return tool.name === "patch";
+      return tool.type === "function" && (nativeTools.includes(tool.name) || tools.names.includes(tool.name));
+    });
+    if (!tools.names.every(name => available.some(tool => tool.name === name))) {
+      throw new Error("Review tools unavailable");
+    }
+
+    // The offline CLI chooses the next step. The host owns the endpoint, credentials, budget and verdict.
+    usage.requests++;
+    const stream = await client.responses.create({
+      ...settings, instructions, input: request.input, tools: available, stream: true, store: false,
+      parallel_tool_calls: false, max_output_tokens: 8192, include: ["reasoning.encrypted_content"],
+      text: { format: { type: "json_schema", name: "review", strict: true, schema } },
+    }, { signal });
+    let events = "";
+    let completed;
+    for await (const event of stream) {
+      events += "event: " + event.type + "\ndata: " + JSON.stringify(event) + "\n\n";
+      if (event.type === "response.completed") completed = event.response;
+    }
+    if (completed?.status !== "completed") throw new Error("Incomplete model response");
+    const { input_tokens, input_tokens_details, output_tokens } = completed.usage;
+    usage.inputTokens += input_tokens;
+    usage.outputTokens += output_tokens;
+    const cached = input_tokens_details?.cached_tokens;
+    usage.cachedInputTokens = usage.cachedInputTokens !== null && Number.isSafeInteger(cached)
+      ? usage.cachedInputTokens + cached : null;
+
+    const call = completed.output.find(item => item.type === "function_call" || item.type === "custom_tool_call");
+    lastCall = call?.call_id;
+    tools.expect(call?.name.startsWith("jv_") ? call : null);
+    if (call?.name === "shell" || call?.name === "patch") calls[call.name]++;
+    if (!call) verdict = parseReview(messageTexts(completed.output).join(""));
+    return new Response(events, { headers: { "content-type": "text/event-stream" } });
+  }
+
+  try {
+    await run({
+      directory, role, settings, signal,
+      instructions: "Read evidence.json and inspect the PR patch. Use the jv_ prefix for Agent Hub tools. Return only the JSON verdict.",
+    }, handle);
+    if (!verdict) throw new Error("Incomplete model response");
+    if (verdict.verdict !== "INCOMPLETE" && (!reads.has("patch") || !reads.has("index"))) {
+      throw new Error("Missing review evidence");
+    }
+    if (isPassingVerdict(verdict.verdict) && !reads.has("completePatch")) throw new Error("Incomplete patch coverage");
+    return JSON.stringify(verdict);
+  } finally {
+    console.log("Review usage", JSON.stringify({
+      ...usage, durationMs: Date.now() - start, calls, completePatch: reads.has("completePatch"),
+    }));
+  }
+}
+
+// Provider and CLI errors can contain private input or untrusted output.
 function failureMessage(error) {
   if (error.message === "Invalid OpenAI model ID.") return "Check AGENT_HUB_PR_REVIEW_MODEL.";
   if (error.message === "Unsupported reasoning effort.") return "Check AGENT_HUB_PR_REVIEW_REASONING_EFFORT.";
   if (error.message === "Missing reviewer key") return "Missing reviewer OpenAI key.";
   if (error.message === "Missing review evidence") return "Reviewer did not inspect the evidence index and patch.";
   if (error.message === "Incomplete patch coverage") return "Passing review blocked. Some patch pages or changed files were unread.";
+  if (error.message === "Review tools unavailable") return "OpenCode could not load the shared review tools.";
+  if (error.message === "Unexpected OpenCode input" || error.message === "Missing OpenCode tool result") {
+    return "OpenCode sent an unsupported input or an incomplete tool exchange.";
+  }
+  if (error.message === "OpenCode session failed") return "Offline OpenCode session failed. Check the container and runtime.";
   if (Number.isInteger(error.status)) return "OpenAI request failed with HTTP " + error.status + ".";
-  if (/max.*turn/i.test(error.message)) return "Reviewer reached the turn limit.";
+  if (error.message === "Reviewer reached the turn limit.") return error.message;
   if (/timeout|timed out|abort/i.test(error.message)) return "Reviewer ran out of time.";
-  return "Review failed. Check SDK connectivity, tool availability and structured output.";
+  return "Review failed. Check OpenCode connectivity, tool availability and structured output.";
 }
 
 module.exports = { investigate, failureMessage };

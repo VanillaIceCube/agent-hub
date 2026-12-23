@@ -14,6 +14,8 @@ npm ci --ignore-scripts --no-audit --no-fund
 
 Run `npm test` to test all four agents and their shared actions. The tests simulate GitHub and OpenAI. [Test coverage and fixtures](MAINTENANCE.md#-local-checks)
 
+To include the real OpenCode session test, start Docker with Linux containers. Set `OPENCODE_TEST_BINARY` locally to the absolute path of the extracted Linux x64 binary from the [verified release](../.github/actions/run-ai-review/action.yml). Run `npm test` on an x64 host. The test uses simulated model responses and needs no API key. The workflow downloads and verifies its own binary.
+
 ### Playwright MCP
 
 Set up Playwright MCP once on the machine that runs Codex. You need Node.js 20 or later, npm, and a supported browser. Codex launches the server with an isolated browser profile. [Playwright MCP setup](https://github.com/microsoft/playwright-mcp#codex)

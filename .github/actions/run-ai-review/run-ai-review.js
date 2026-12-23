@@ -8,6 +8,7 @@ const { readPrompts } = require("../../../agents/shared/core/scripts/prompts");
 const { reviewerFor, revisions } = require("../../scripts/review-context");
 const { collect, dependencyEvidence, securityEvidence } = require("./review-evidence");
 const { investigate, failureMessage } = require("../../../agents/shared/review/scripts/investigate");
+const { prepareWorkspace } = require("../../../agents/shared/review/scripts/opencode");
 const shared = path.resolve(__dirname, "../../../agents/shared/review");
 
 function fetchObjects(directory, repo, refs) {
@@ -20,7 +21,7 @@ function fetchObjects(directory, repo, refs) {
   return git("-C", directory, "rev-parse", "FETCH_HEAD");
 }
 
-async function prepare(client, env, fetchRepo = fetchObjects) {
+async function prepare(client, env, fetchRepo = fetchObjects, stage = prepareWorkspace) {
   const { github, context, core } = client;
   const { repo } = context.repo;
   const role = env.REVIEWER;
@@ -53,17 +54,19 @@ async function prepare(client, env, fetchRepo = fetchObjects) {
     `${pr.name}#${pr.number} · pr-base ${pr.base} · pr-head ${pr.head}`,
   ];
   fs.writeFileSync("review.md", prompt.join("\n\n"), { flag: "wx" });
+  stage(path.join(env.RUNNER_TEMP, "opencode"), repo, pr);
 }
 
-async function run(env, fetch) {
+async function run(env, options) {
   const raw = await investigate({
+    directory: path.join(env.RUNNER_TEMP, "opencode"),
     role: env.REVIEWER,
     apiKey: env.OPENAI_API_KEY,
     model: env.MODEL,
     reasoningEffort: env.REASONING_EFFORT,
     instructions: fs.readFileSync("review.md", "utf8"),
     index: JSON.parse(fs.readFileSync("evidence.json", "utf8")),
-  }, fetch);
+  }, options);
   fs.appendFileSync(env.GITHUB_OUTPUT, "review=" + raw + "\n");
 }
 

@@ -2,12 +2,28 @@
 
 const assert = require("node:assert/strict");
 const test = require("node:test");
-const { investigate, failureMessage } = require("../../review/scripts/investigate");
+const { investigate: reviewWithOpenCode, failureMessage } = require("../../review/scripts/investigate");
 const { reviewWorkspace } = require("../fixtures/review-workspace");
 const { approval, changeRequest, finding } = require("../fixtures/review");
-const { response, message, call } = require("../fixtures/responses");
+const { response, message, call, simulateOpenCode } = require("../fixtures/responses");
 const { gitTools } = require("../../core/tools/git");
-const { RunContext } = require("@openai/agents");
+
+function investigate(input, fetch) {
+  return reviewWithOpenCode(input, { fetch, run: simulateOpenCode });
+}
+
+test("a workspace cannot submit a verdict, access a provider file or start a review without MCP", async t => {
+  const input = { role: "obi-wan", apiKey: "fixture", instructions: "Review the fixture.", index: reviewWorkspace(t) };
+  const run = body => reviewWithOpenCode(input, {
+    fetch: assert.fail,
+    run: async (_, handle) => handle("/v1/responses", JSON.stringify(body)),
+  });
+  await assert.rejects(run({ input: [{ type: "item_reference", id: "foreign" }] }), /Unexpected OpenCode input/);
+  await assert.rejects(run({ input: [{ type: "message", content: [{ type: "input_file", file_id: "foreign" }] }] }),
+    /Unexpected OpenCode input/);
+  await assert.rejects(run({ input: [], tools: [] }), /Review tools unavailable/);
+  await assert.rejects(reviewWithOpenCode(input, { run: async () => approval, fetch: assert.fail }), /Incomplete model response/);
+});
 
 test("failed requests never leak provider errors or retry denied requests", async t => {
   const input = { role: "obi-wan", apiKey: "fixture", instructions: "Review the fixture.", index: reviewWorkspace(t) };
@@ -47,7 +63,7 @@ test("the last turn can deliver a verdict and an exhausted run still reports usa
   await assert.rejects(review(49), error => failureMessage(error) === "Reviewer reached the turn limit.");
   const usage = log.mock.calls.map(entry => JSON.parse(entry.arguments[1]));
   assert.deepEqual(usage.map(run => run.requests), [48, 48]);
-  assert.deepEqual(usage[1].calls, { get_diff: 1, read_evidence: 47, search_web: 0 });
+  assert.deepEqual(usage[1].calls, { get_diff: 1, read_evidence: 47, search_web: 0, shell: 0, patch: 0 });
   assert.equal(usage[1].inputTokens, 48 * 101);
   assert.equal(usage[1].cachedInputTokens, 0);
   assert.equal(usage[1].outputTokens, 48 * 15);
@@ -62,7 +78,7 @@ test("only an isolated request can use hosted search and its result returns to t
   await investigate(input, async (url, options) => {
     requests.push(JSON.parse(options.body));
     if (requests.length === 1) return response(call("search_web", { query: "DuckDB release notes" }));
-    if (requests.length === 2) return response(message("Public documentation"));
+    if (requests.length === 2) return Response.json({ object: "response", status: "completed", output: [message("Public documentation")] });
     return response(message(JSON.stringify({ ...approval, verdict: "INCOMPLETE" })));
   });
   assert.equal(requests.length, 3);
@@ -85,7 +101,7 @@ test("a fragment cannot clear a review, but a verified defect can be reported be
   const input = { role: "obi-wan", apiKey: "fixture", instructions: "Review the fixture.", index };
   const patch = { view: "patch", path: "app.js", offset: 0 };
   const diff = gitTools(index).find(tool => tool.name === "get_diff");
-  const { text } = await diff.invoke(new RunContext({}), JSON.stringify(patch));
+  const { text } = diff.execute(patch);
   const run = (verdict, pages) => {
     const review = verdict === "REQUEST_CHANGES" ? { ...changeRequest, findings: [{ ...finding, path: "app.js", line: 1 }] } :
       { ...approval, verdict, general_suggestion: verdict === "COMMENT" ? "Add a usage example." : null };

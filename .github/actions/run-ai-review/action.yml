@@ -1,5 +1,5 @@
 name: Investigate a pull request
-description: Prepare read-only evidence and investigate one PR as one reviewer
+description: Prepare verified evidence and run one offline OpenCode investigation
 inputs:
   reviewer:
     description: Fixed reviewer identity from the called workflow
@@ -38,6 +38,16 @@ runs:
         package-manager-cache: false
     - shell: bash
       run: npm ci --omit=dev --ignore-scripts --no-audit --no-fund
+    - name: Verify the OpenCode release
+      shell: bash
+      run: |
+        mkdir "$RUNNER_TEMP/opencode"
+        cd "$RUNNER_TEMP/opencode"
+        curl --fail --silent --show-error --location --max-time 90 --proto '=https' \
+          https://github.com/anomalyco/opencode/releases/download/v2.6.7/opencode-linux-x64.tar.gz -o cli.tar.gz
+        echo '528ca8f31e1260ac12e3a1898227637fec5254fd0286f0b56dbe740b8ba87217  cli.tar.gz' | sha256sum --check
+        tar xzf cli.tar.gz opencode
+        rm cli.tar.gz
     - name: Fetch Dependabot metadata
       id: dependabot-metadata
       if: github.event.pull_request.user.login == 'dependabot[bot]'
@@ -59,7 +69,7 @@ runs:
         script: |
           const { prepare } = require(process.env.GITHUB_WORKSPACE + '/.github/actions/run-ai-review/run-ai-review.js')
           await prepare({ github, context, core }, process.env)
-    - name: Investigate the pull request
+    - name: Investigate with OpenCode
       id: investigate
       shell: bash
       env:

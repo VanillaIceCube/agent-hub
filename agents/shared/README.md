@@ -17,7 +17,9 @@ Put reusable capabilities here, even when only one workflow currently has permis
 
 ## Pull requests
 
-The [shared action](../../.github/actions/run-ai-review/) prepares read-only Git, CI and artifact access. [Shared prompts](review/prompts/) guide the investigation. The [review configuration](review/config/) defines the verdict format. The [verdict validator](review/scripts/validate-verdict.js) checks the result and approval eligibility. The [publisher](../../.github/actions/publish-ai-review/) verifies added lines and checks the live revisions before writing.
+The [shared action](../../.github/actions/run-ai-review/) prepares Git, CI and artifact evidence. [OpenCode](review/scripts/opencode.js) runs in an offline container with disposable copies of the base and head. Its [local session](review/scripts/opencode-session.js) can use native tools to test a hypothesis. The runner supplies the [shared tools over MCP](review/scripts/review-tools.js) and tracks coverage against the original patch.
+
+[Shared prompts](review/prompts/) guide the investigation. The [review configuration](review/config/) defines the verdict format. The [verdict validator](review/scripts/validate-verdict.js) checks the result and approval eligibility. The [publisher](../../.github/actions/publish-ai-review/) verifies added lines and checks the live revisions before writing.
 
 Each PR reviewer can inspect [major upgrade releases](review/scripts/get-major-upgrade-evidence.js) and [auto-merge evidence](review/scripts/get-auto-merge-evidence.js) when relevant. Infrastructure skips the auto-merge lookup. The [scanner reader](review/scripts/get-security-evidence.js) collects evidence separately from the [CodeQL coverage assessment](review/scripts/evaluate-codeql-results.js). All three reviewers see the same filtered details. RoboCop uses the assessment to decide whether a security approval is possible.
 
