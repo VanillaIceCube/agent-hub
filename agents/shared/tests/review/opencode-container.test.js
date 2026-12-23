@@ -5,7 +5,7 @@ const { execFileSync } = require("node:child_process");
 const fs = require("node:fs");
 const path = require("node:path");
 const test = require("node:test");
-const { prepareWorkspace } = require("../../review/scripts/opencode");
+const { prepareOpenCodeWorkspace } = require("../../review/scripts/opencode-container");
 const { reviewWorkspace } = require("../fixtures/review-workspace");
 
 test("the disposable input contains both pinned snapshots and excludes checkout credentials and PR setup", t => {
@@ -13,7 +13,7 @@ test("the disposable input contains both pinned snapshots and excludes checkout 
   fs.writeFileSync(".env", "private");
   const directory = path.resolve("inputs");
   fs.mkdirSync(directory);
-  prepareWorkspace(directory, "agent-hub", index.pr);
+  prepareOpenCodeWorkspace(directory, "agent-hub", index.pr);
   const file = revision => execFileSync("tar", ["-xOf", path.join(directory, revision + ".tar"), "app.js"], { encoding: "utf8" });
   assert.equal(file("base"), "original\n");
   assert.equal(file("head"), "changed\n");

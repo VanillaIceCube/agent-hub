@@ -4,8 +4,8 @@ const assert = require("node:assert/strict");
 const fs = require("node:fs");
 const path = require("node:path");
 const test = require("node:test");
-const { configuration } = require("../../review/scripts/opencode-session");
-const { prepareWorkspace } = require("../../review/scripts/opencode");
+const { openCodeConfig } = require("../../review/scripts/opencode-session");
+const { prepareOpenCodeWorkspace } = require("../../review/scripts/opencode-container");
 const { investigate } = require("../../review/scripts/investigate");
 const { response, call, message } = require("../fixtures/responses");
 const { reviewWorkspace } = require("../fixtures/review-workspace");
@@ -13,7 +13,7 @@ const { approval } = require("../fixtures/review");
 
 test("the offline CLI routes both OpenAI and evidence requests to its local relay", () => {
   const url = "http://127.0.0.1:3210";
-  const config = configuration(url);
+  const config = openCodeConfig(url);
   assert.equal(config.providers.openai.settings.baseURL, url + "/v1");
   assert.equal(config.mcp.servers.jv.url, url + "/mcp");
   assert.deepEqual(config.permissions[0], { action: "*", resource: "*", effect: "deny" });
@@ -28,7 +28,7 @@ test("OpenCode reads trusted evidence and runs offline tests in a disposable cop
   const directory = path.resolve("inputs");
   fs.mkdirSync(directory);
   fs.copyFileSync(binary, path.join(directory, "opencode"));
-  prepareWorkspace(directory, "agent-hub", index.pr);
+  prepareOpenCodeWorkspace(directory, "agent-hub", index.pr);
   const command = "test -z \"$GITHUB_TOKEN$GITHUB_OUTPUT\" && test \"$OPENAI_API_KEY\" = local-only && " +
     "test ! -e /var/run/docker.sock && test ! -e /sys/class/net/eth0 && " +
     "echo 'console.log(42)' > repo/app.js && node repo/app.js";

@@ -41,21 +41,21 @@ function call(name, args, id = name) {
 }
 
 // Exercise the production provider and MCP paths without requiring Docker for every unit test.
-async function simulateOpenCode({ instructions }, handle) {
+async function simulateOpenCode({ prompt }, handleRequest) {
   async function rpc(method, params) {
-    const reply = await handle("/mcp", JSON.stringify({ jsonrpc: "2.0", id: 1, method, params }));
+    const reply = await handleRequest("/mcp", JSON.stringify({ jsonrpc: "2.0", id: 1, method, params }));
     return (await reply.json()).result;
   }
   const list = await rpc("tools/list", {});
   const tools = list.tools.map(tool => ({ type: "function", name: "jv_" + tool.name, parameters: tool.inputSchema }));
-  const input = [{ type: "message", role: "user", content: instructions }];
+  const input = [{ type: "message", role: "user", content: prompt }];
   while (true) {
-    const result = await handle("/v1/responses", JSON.stringify({ input, tools }));
+    const result = await handleRequest("/v1/responses", JSON.stringify({ input, tools }));
     const data = (await result.text()).trim().split("\n").at(-1);
     const { output } = JSON.parse(data.slice(6)).response;
     const action = output.find(item => item.type === "function_call");
     if (!action) return;
-    const resultOfCall = await rpc("tools/call", { name: action.name.slice(3), arguments: JSON.parse(action.arguments) });
+    const resultOfCall = await rpc("tools/call", { name: action.name.replace(/^jv_/, ""), arguments: JSON.parse(action.arguments) });
     input.push(...output, { type: "function_call_output", call_id: action.call_id, output: resultOfCall.content[0].text });
   }
 }

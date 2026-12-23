@@ -7,7 +7,7 @@ const fs = require("node:fs");
 const http = require("node:http");
 const { createInterface } = require("node:readline");
 
-function configuration(url) {
+function openCodeConfig(url) {
   const allowed = ["read", "glob", "grep", "edit", "write", "patch", "shell", "jv_*"];
   return {
     providers: { openai: { settings: { baseURL: url + "/v1" } } },
@@ -19,15 +19,15 @@ function configuration(url) {
   };
 }
 
-function unpack() {
+function unpackWorkspace() {
   for (const [revision, folder] of [["head", "repo"], ["base", "base"]]) {
     fs.mkdirSync(folder);
     execFileSync("tar", ["xf", "/inputs/" + revision + ".tar", "-C", folder]);
   }
   if (!fs.statSync("/inputs/modules.tar").size) return;
-  const folder = fs.readFileSync("/inputs/package-path", "utf8");
+  const packagePath = fs.readFileSync("/inputs/package-path", "utf8");
   for (const root of ["repo", "base"]) {
-    const destination = root + "/" + folder;
+    const destination = root + "/" + packagePath;
     if (!fs.existsSync(destination) || !fs.lstatSync(destination).isDirectory()) continue;
     if (!fs.existsSync(destination + "/node_modules")) {
       execFileSync("tar", ["xf", "/inputs/modules.tar", "-C", destination]);
@@ -35,19 +35,19 @@ function unpack() {
   }
 }
 
-async function session() {
+async function runSession() {
   const input = createInterface({ input: process.stdin });
   const [first] = await once(input, "line");
-  const { role, settings, instructions } = JSON.parse(first);
-  unpack();
+  const { role, settings, prompt } = JSON.parse(first);
+  unpackWorkspace();
 
   // OpenCode expects HTTP. Pass its two local endpoints through stdin/stdout without a network interface.
-  let serial = 0;
-  const pending = new Map();
+  let requestId = 0;
+  const pendingResponses = new Map();
   input.on("line", line => {
     const { id, status, type, content } = JSON.parse(line);
-    const response = pending.get(id);
-    pending.delete(id);
+    const response = pendingResponses.get(id);
+    pendingResponses.delete(id);
     response.writeHead(status, { "content-type": type || "application/json" });
     response.end(content);
   });
@@ -61,13 +61,13 @@ async function session() {
       body += chunk;
       if (body.length > 8_000_000) return response.writeHead(413).end();
     }
-    const id = ++serial;
-    pending.set(id, response);
+    const id = ++requestId;
+    pendingResponses.set(id, response);
     process.stdout.write(JSON.stringify({ id, route: request.url, body }) + "\n");
   });
   server.listen(0, "127.0.0.1");
   await once(server, "listening");
-  fs.writeFileSync("opencode.json", JSON.stringify(configuration("http://127.0.0.1:" + server.address().port)));
+  fs.writeFileSync("opencode.json", JSON.stringify(openCodeConfig("http://127.0.0.1:" + server.address().port)));
   const model = "openai/" + settings.model + "#" + settings.reasoning.effort;
   const child = spawn("/inputs/opencode", ["--standalone", "run", "--format", "json", "--title", role, "--model", model], {
     env: {
@@ -78,7 +78,7 @@ async function session() {
     },
     stdio: ["pipe", "pipe", "ignore"],
   });
-  child.stdin.end(instructions);
+  child.stdin.end(prompt);
   createInterface({ input: child.stdout }).on("line", line => {
     const event = JSON.parse(line);
     if (event.type === "error" || event.type === "retry") child.kill();
@@ -91,6 +91,6 @@ async function session() {
   if (code !== 0) throw new Error("OpenCode failed");
 }
 
-if (require.main === module) session().catch(() => process.exit(1));
+if (require.main === module) runSession().catch(() => process.exit(1));
 
-module.exports = { configuration };
+module.exports = { openCodeConfig };

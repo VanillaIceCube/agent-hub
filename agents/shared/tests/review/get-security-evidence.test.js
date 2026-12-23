@@ -8,7 +8,7 @@ const { temporaryDirectory } = require("../fixtures/temporary-directory");
 const test = require("node:test");
 const getSecurityEvidence = require("../../review/scripts/get-security-evidence");
 
-test("The shared collector includes agent scripts and trusted prompts in Agent Hub's sensitive files", async () => {
+test("The shared collector includes agent scripts and trusted prompts in AgentHub’s sensitive files", async () => {
   const paths = ["agents/shared/core/scripts/prompts.js", "agents/obi-wan/system.md", "agents/robo-cop/triage/prompts/prompt.md", ".github/actions/example/action.yml"];
   const github = {
     rest: { checks: {}, pulls: { listFiles: "files" } },

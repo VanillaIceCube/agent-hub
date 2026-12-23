@@ -13,22 +13,22 @@ const limits = ["--rm", "--init", "--user=node", "--cap-drop=ALL", "--security-o
   "--memory=3g", "--cpus=2", "--pids-limit=256"];
 const mount = directory => "type=bind,source=" + directory + ",target=/inputs,readonly";
 
-function prepareWorkspace(directory, repo, pr) {
-  fs.copyFileSync(path.join(__dirname, "opencode-session.js"), path.join(directory, "session.js"));
+function prepareOpenCodeWorkspace(directory, repo, pr) {
+  fs.copyFileSync(path.join(__dirname, "opencode-session.js"), path.join(directory, "opencode-session.js"));
   const git = (...args) => execFileSync("git", ["-C", "subject", ...args], { maxBuffer: 8 * 1024 * 1024 });
   for (const revision of ["base", "head"]) {
     git("-c", "core.autocrlf=false", "archive", "--format=tar", "--output", path.join(directory, revision + ".tar"), pr[revision]);
   }
 
   // Only trusted base manifests enter the networked install. Never run a PR's npm config or hooks.
-  const folder = { "agent-hub": ".", infrastructure: ".github" }[repo] ?? "frontend";
+  const packagePath = { "agent-hub": ".", infrastructure: ".github" }[repo] ?? "frontend";
   const manifests = path.join(directory, "manifests");
   fs.mkdirSync(manifests);
   const modules = path.join(directory, "modules.tar");
   const output = fs.openSync(modules, "wx");
   try {
     for (const name of ["package.json", "package-lock.json"]) {
-      const file = path.posix.join(folder, name);
+      const file = path.posix.join(packagePath, name);
       if (!git("ls-tree", pr.base, "--", file).length) return;
       fs.writeFileSync(path.join(manifests, name), git("cat-file", "blob", pr.base + ":" + file));
     }
@@ -41,25 +41,25 @@ function prepareWorkspace(directory, repo, pr) {
   } finally {
     fs.closeSync(output);
   }
-  fs.writeFileSync(path.join(directory, "package-path"), folder);
+  fs.writeFileSync(path.join(directory, "package-path"), packagePath);
 }
 
-async function runOpenCode({ directory, role, settings, instructions, signal }, handle) {
+async function runOpenCode({ directory, role, settings, prompt, signal }, handleRequest) {
   const name = "review-" + randomUUID();
   const child = spawn("docker", ["run", ...limits, "--name", name, "--network=none", "--read-only",
     "--tmpfs", "/tmp:rw,exec,size=512m", "--tmpfs", "/home/node:rw,exec,uid=1000,gid=1000,size=2304m",
-    "--mount", mount(directory), "--workdir=/home/node", "-i", image, "node", "/inputs/session.js"],
+    "--mount", mount(directory), "--workdir=/home/node", "-i", image, "node", "/inputs/opencode-session.js"],
   { stdio: ["pipe", "pipe", "ignore"], windowsHide: true, signal });
   const closed = once(child, "close").catch(error => error);
   child.stdin.on("error", () => {}); // A failed container can close stdin before the exit status arrives.
   const send = message => child.stdin.write(JSON.stringify(message) + "\n");
   const lines = createInterface({ input: child.stdout });
   try {
-    send({ role, settings, instructions });
+    send({ role, settings, prompt });
     for await (const line of lines) {
       if (line.length > 12_000_000) throw new Error("Oversized OpenCode request");
       const { id, route, body } = JSON.parse(line);
-      const response = await handle(route, body);
+      const response = await handleRequest(route, body);
       send({ id, status: response.status, type: response.headers.get("content-type"), content: await response.text() });
     }
     const result = await closed;
@@ -78,4 +78,4 @@ async function runOpenCode({ directory, role, settings, instructions, signal }, 
   }
 }
 
-module.exports = { prepareWorkspace, runOpenCode };
+module.exports = { prepareOpenCodeWorkspace, runOpenCode };

@@ -17,7 +17,7 @@ Put reusable capabilities here, even when only one workflow currently has permis
 
 ## Pull requests
 
-The [shared action](../../.github/actions/run-ai-review/) prepares Git, CI and artifact evidence. [OpenCode](review/scripts/opencode.js) runs in an offline container with disposable copies of the base and head. Its [local session](review/scripts/opencode-session.js) can use native tools to test a hypothesis. The runner supplies the [shared tools over MCP](review/scripts/review-tools.js) and tracks coverage against the original patch.
+The [shared action](../../.github/actions/run-ai-review/) prepares Git, CI and artifact evidence. [OpenCode](review/scripts/opencode-container.js) runs in an offline container with disposable copies of the base and head. Its [local session](review/scripts/opencode-session.js) can use native tools to test a hypothesis. The runner supplies the [shared tools over MCP](review/scripts/review-tool-server.js) and tracks coverage against the original patch.
 
 [Shared prompts](review/prompts/) guide the investigation. The [review configuration](review/config/) defines the verdict format. The [verdict validator](review/scripts/validate-verdict.js) checks the result and approval eligibility. The [publisher](../../.github/actions/publish-ai-review/) verifies added lines and checks the live revisions before writing.
 

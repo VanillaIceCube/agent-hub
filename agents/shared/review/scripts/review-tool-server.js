@@ -7,24 +7,24 @@ const { evidenceTool } = require("../../core/tools/evidence");
 const { context7Tool } = require("../../core/tools/context7");
 const { webSearch } = require("../../core/tools/web-search");
 
-function reviewTools(index, reads, calls, client, settings, signal) {
+function createReviewToolServer(index, reads, calls, client, settings, signal) {
   const tools = [...gitTools(index, reads), evidenceTool(index, reads), context7Tool, webSearch(client, settings, signal)];
-  const names = tools.map(tool => "jv_" + tool.name);
-  let pending;
+  const toolNames = tools.map(tool => "jv_" + tool.name);
+  let pendingCall;
 
   // A process in the scratch copy cannot mark pages as read or run a search on its own.
-  function expect(call) {
-    pending = call && { name: call.name, args: JSON.parse(call.arguments) };
+  function expectCall(call) {
+    pendingCall = call && { name: call.name, args: JSON.parse(call.arguments) };
   }
 
-  async function handle(body) {
+  async function handleRequest(body) {
     const server = new McpServer({ name: "jv", version: "1" });
     for (const tool of tools) {
       server.registerTool(tool.name, { description: tool.description, inputSchema: tool.parameters }, async args => {
-        if (pending?.name !== "jv_" + tool.name || !isDeepStrictEqual(args, pending.args)) {
+        if (pendingCall?.name !== "jv_" + tool.name || !isDeepStrictEqual(args, pendingCall.args)) {
           return { isError: true, content: [{ type: "text", text: "Unrequested tool call." }] };
         }
-        pending = null;
+        pendingCall = null;
         if (Object.hasOwn(calls, tool.name)) calls[tool.name]++;
         try {
           const result = await tool.execute(args);
@@ -44,7 +44,7 @@ function reviewTools(index, reads, calls, client, settings, signal) {
       await server.close();
     }
   }
-  return { names, expect, handle };
+  return { toolNames, expectCall, handleRequest };
 }
 
-module.exports = { reviewTools };
+module.exports = { createReviewToolServer };

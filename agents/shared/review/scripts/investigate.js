@@ -4,14 +4,14 @@ const { OpenAI } = require("openai");
 const schema = require("../config/review.schema.json");
 const { isPassingVerdict, parseReview } = require("./validate-verdict");
 const { messageTexts, modelSettings } = require("../../core/scripts/openai");
-const { runOpenCode } = require("./opencode");
-const { reviewTools } = require("./review-tools");
+const { runOpenCode } = require("./opencode-container");
+const { createReviewToolServer } = require("./review-tool-server");
 
-const nativeTools = ["read", "glob", "grep", "shell", "edit", "write"];
+const nativeToolNames = ["read", "glob", "grep", "shell", "edit", "write"];
 
 // Only text and local tool exchanges belong to this session. In particular, reject references
 // to other Responses API items, uploaded files and remote images from the offline workspace.
-function reviewInput(item) {
+function isReviewInput(item) {
   if (item.type === "reasoning" || item.type === "function_call" || item.type === "custom_tool_call") return true;
   if (item.type === "function_call_output" || item.type === "custom_tool_call_output") return typeof item.output === "string";
   if (item.type !== "message") return false;
@@ -27,33 +27,33 @@ async function investigate({ role, apiKey, model, reasoningEffort, instructions,
   const client = new OpenAI({ apiKey, baseURL: "https://api.openai.com/v1", fetch, maxRetries: 0, timeout: 180000 });
   const reads = new Set();
   const calls = { get_diff: 0, read_evidence: 0, search_web: 0, shell: 0, patch: 0 };
-  const tools = reviewTools(index, reads, calls, client, settings, signal);
+  const toolServer = createReviewToolServer(index, reads, calls, client, settings, signal);
   const usage = { requests: 0, inputTokens: 0, cachedInputTokens: 0, outputTokens: 0 };
   const start = Date.now();
   let verdict;
-  let lastCall;
+  let lastCallId;
 
-  async function handle(route, body) {
-    if (route === "/mcp") return tools.handle(body);
+  async function handleOpenCodeRequest(route, body) {
+    if (route === "/mcp") return toolServer.handleRequest(body);
     if (route !== "/v1/responses" || verdict) throw new Error("Unexpected OpenCode request");
     if (usage.requests >= 48) throw new Error("Reviewer reached the turn limit.");
     const request = JSON.parse(body);
-    if (!request.input.every(reviewInput)) throw new Error("Unexpected OpenCode input");
-    if (lastCall && !request.input.some(item => item.call_id === lastCall && item.type.endsWith("_call_output"))) {
+    if (!request.input.every(isReviewInput)) throw new Error("Unexpected OpenCode input");
+    if (lastCallId && !request.input.some(item => item.call_id === lastCallId && item.type.endsWith("_call_output"))) {
       throw new Error("Missing OpenCode tool result");
     }
-    const available = request.tools.filter(tool => {
+    const allowedTools = request.tools.filter(tool => {
       if (tool.type === "custom") return tool.name === "patch";
-      return tool.type === "function" && (nativeTools.includes(tool.name) || tools.names.includes(tool.name));
+      return tool.type === "function" && (nativeToolNames.includes(tool.name) || toolServer.toolNames.includes(tool.name));
     });
-    if (!tools.names.every(name => available.some(tool => tool.name === name))) {
+    if (!toolServer.toolNames.every(name => allowedTools.some(tool => tool.name === name))) {
       throw new Error("Review tools unavailable");
     }
 
     // The offline CLI chooses the next step. The host owns the endpoint, credentials, budget and verdict.
     usage.requests++;
     const stream = await client.responses.create({
-      ...settings, instructions, input: request.input, tools: available, stream: true, store: false,
+      ...settings, instructions, input: request.input, tools: allowedTools, stream: true, store: false,
       parallel_tool_calls: false, max_output_tokens: 8192, include: ["reasoning.encrypted_content"],
       text: { format: { type: "json_schema", name: "review", strict: true, schema } },
     }, { signal });
@@ -72,8 +72,8 @@ async function investigate({ role, apiKey, model, reasoningEffort, instructions,
       ? usage.cachedInputTokens + cached : null;
 
     const call = completed.output.find(item => item.type === "function_call" || item.type === "custom_tool_call");
-    lastCall = call?.call_id;
-    tools.expect(call?.name.startsWith("jv_") ? call : null);
+    lastCallId = call?.call_id;
+    toolServer.expectCall(call?.name.startsWith("jv_") ? call : null);
     if (call?.name === "shell" || call?.name === "patch") calls[call.name]++;
     if (!call) verdict = parseReview(messageTexts(completed.output).join(""));
     return new Response(events, { headers: { "content-type": "text/event-stream" } });
@@ -82,8 +82,8 @@ async function investigate({ role, apiKey, model, reasoningEffort, instructions,
   try {
     await run({
       directory, role, settings, signal,
-      instructions: "Read evidence.json and inspect the PR patch. Use the jv_ prefix for Agent Hub tools. Return only the JSON verdict.",
-    }, handle);
+      prompt: "Read evidence.json with jv_read_evidence and inspect the patch with jv_get_diff. Return only the JSON verdict.",
+    }, handleOpenCodeRequest);
     if (!verdict) throw new Error("Incomplete model response");
     if (verdict.verdict !== "INCOMPLETE" && (!reads.has("patch") || !reads.has("index"))) {
       throw new Error("Missing review evidence");

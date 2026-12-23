@@ -15,7 +15,7 @@ The board job runs even when AI triage is off. RoboCop tickets still reach the b
 
 ## AI reviews
 
-Each repository’s CI orchestrator calls [code review](../.github/workflows/review-code.yml), [build review](../.github/workflows/review-build.yml) and [security review](../.github/workflows/review-security.yml) directly. When [enabled](SETUP.md#agent-switches), the three reviewers start in parallel on same-repository PRs after the applicable checks finish, so each gets the same results and reports. The diagram below shows Agent Hub’s own dependencies.
+Each repository’s CI orchestrator calls [code review](../.github/workflows/review-code.yml), [build review](../.github/workflows/review-build.yml) and [security review](../.github/workflows/review-security.yml) directly. When [enabled](SETUP.md#agent-switches), the three reviewers start in parallel on same-repository PRs after the applicable checks finish, so each gets the same results and reports. The diagram below shows AgentHub’s own dependencies.
 
 Each workflow runs one independent OpenCode review on a fresh runner. The [shared action](../.github/actions/run-ai-review/action.yml) selects the role’s instructions and prepares the evidence index. Reviewers can write reproductions and run tests in an offline copy. These results supplement the required CI checks. Reviewers cannot publish their edits, read PR conversations or share verdicts. An investigation has a 25-minute job limit. Each reviewer uses its own API key and can incur model and web search charges. [Configuration](SETUP.md#ai-reviews)
 

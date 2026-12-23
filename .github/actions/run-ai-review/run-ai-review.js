@@ -8,7 +8,7 @@ const { readPrompts } = require("../../../agents/shared/core/scripts/prompts");
 const { reviewerFor, revisions } = require("../../scripts/review-context");
 const { collect, dependencyEvidence, securityEvidence } = require("./review-evidence");
 const { investigate, failureMessage } = require("../../../agents/shared/review/scripts/investigate");
-const { prepareWorkspace } = require("../../../agents/shared/review/scripts/opencode");
+const { prepareOpenCodeWorkspace } = require("../../../agents/shared/review/scripts/opencode-container");
 const shared = path.resolve(__dirname, "../../../agents/shared/review");
 
 function fetchObjects(directory, repo, refs) {
@@ -21,7 +21,7 @@ function fetchObjects(directory, repo, refs) {
   return git("-C", directory, "rev-parse", "FETCH_HEAD");
 }
 
-async function prepare(client, env, fetchRepo = fetchObjects, stage = prepareWorkspace) {
+async function prepare(client, env, fetchRepo = fetchObjects, prepareWorkspace = prepareOpenCodeWorkspace) {
   const { github, context, core } = client;
   const { repo } = context.repo;
   const role = env.REVIEWER;
@@ -54,7 +54,7 @@ async function prepare(client, env, fetchRepo = fetchObjects, stage = prepareWor
     `${pr.name}#${pr.number} · pr-base ${pr.base} · pr-head ${pr.head}`,
   ];
   fs.writeFileSync("review.md", prompt.join("\n\n"), { flag: "wx" });
-  stage(path.join(env.RUNNER_TEMP, "opencode"), repo, pr);
+  prepareWorkspace(path.join(env.RUNNER_TEMP, "opencode"), repo, pr);
 }
 
 async function run(env, options) {

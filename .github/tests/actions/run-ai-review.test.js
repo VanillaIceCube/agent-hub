@@ -15,6 +15,11 @@ const { prepare, run } = require("../../actions/run-ai-review/run-ai-review");
 const { temporaryDirectory } = require("../../../agents/shared/tests/fixtures/temporary-directory");
 const { repositories } = require("../../../agents/shared/core/scripts/judeverse");
 
+const reviewToolNames = [
+  "jv_context7", "jv_get_diff", "jv_git_blame", "jv_git_history", "jv_list_files",
+  "jv_read_evidence", "jv_read_file", "jv_search_code", "jv_search_web",
+];
+
 test("only the final investigation step receives the model key", () => {
   const action = YAML.parse(fs.readFileSync(path.join(__dirname, "../../actions/run-ai-review/action.yml"), "utf8"));
   const investigate = action.runs.steps.at(-1);
@@ -84,6 +89,7 @@ for (const [role, name, gates, eligible] of [
     const task = fs.readFileSync(path.join(root, "review/prompts/prompt.md"), "utf8").trim();
     assert.ok(prompt.startsWith(identity.replace("{repository}", repo.full_name)));
     assert.ok(prompt.includes(task));
+    assert.deepEqual([...new Set(prompt.match(/\bjv_\w+/g))].sort(), reviewToolNames);
     assert.match(prompt, /Required CI waits for this review/);
     assert.match(prompt, /COMMENT for a complete, eligible review/);
     assert.equal(prompt.includes("majorUpgrade in evidence.json"), role === "obi-wan");
@@ -233,8 +239,7 @@ for (const role of ["obi-wan", "lint-eastwood", "robo-cop"]) {
     assert.equal(first.text.format.strict, true);
     assert.deepEqual(first.text.format.schema, schema);
     assert.ok(first.instructions.includes(system) && first.instructions.includes(task));
-    assert.deepEqual(first.tools.filter(tool => tool.type === "function").map(tool => tool.name.slice(3)).sort(),
-      ["context7", "get_diff", "git_blame", "git_history", "list_files", "read_evidence", "read_file", "search_code", "search_web"]);
+    assert.deepEqual(first.tools.map(tool => tool.name).sort(), reviewToolNames);
     assert.ok(first.tools.every(tool => tool.type === "function"));
     assert.match(JSON.stringify(requests[1].input), /eligible/);
     assert.match(JSON.stringify(requests[2].input), /\+added/);
