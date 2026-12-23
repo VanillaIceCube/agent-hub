@@ -1,6 +1,6 @@
 "use strict";
 
-const { Agent, OpenAIResponsesModel, Runner, setTracingDisabled } = require("@openai/agents");
+const { Agent, OpenAIResponsesModel, RunContext, Runner, setTracingDisabled } = require("@openai/agents");
 const { OpenAI } = require("openai");
 const schema = require("../config/review.schema.json");
 const { isPassingVerdict, parseReview } = require("./validate-verdict");
@@ -32,13 +32,27 @@ async function investigate({ role, apiKey, model, reasoningEffort, instructions,
   });
 
   const runner = new Runner({ tracingDisabled: true });
-  const result = await runner.run(reviewer, "Read evidence.json and inspect the PR patch before returning your verdict.", {
-    maxTurns: 24, signal,
+  const context = new RunContext({});
+  const calls = { get_diff: 0, read_evidence: 0, search_web: 0 };
+  runner.on("agent_tool_start", (_context, _agent, tool) => {
+    if (Object.hasOwn(calls, tool.name)) calls[tool.name]++;
   });
-  const usage = result.rawResponses.map(response => response.usage);
-  const input = usage.reduce((sum, turn) => sum + turn.inputTokens, 0);
-  const output = usage.reduce((sum, turn) => sum + turn.outputTokens, 0);
-  console.log("Review requests excluding public searches %d, input tokens %d, output tokens %d", usage.length, input, output);
+  const start = Date.now();
+  let result;
+  try {
+    result = await runner.run(reviewer, "Read evidence.json and inspect the PR patch before returning your verdict.", {
+      context, maxTurns: 48, signal,
+    });
+  } finally {
+    const { requests, inputTokens, inputTokensDetails, outputTokens } = context.usage;
+    const cached = inputTokensDetails.map(detail => detail.cached_tokens);
+    const cachedInputTokens = requests && cached.length === requests && cached.every(Number.isSafeInteger)
+      ? cached.reduce((sum, count) => sum + count, 0) : null;
+    console.log("Review usage", JSON.stringify({
+      requests, inputTokens, cachedInputTokens, outputTokens, durationMs: Date.now() - start,
+      calls, completePatch: reads.has("completePatch"),
+    }));
+  }
 
   const raw = JSON.stringify(result.finalOutput);
   const review = parseReview(raw);

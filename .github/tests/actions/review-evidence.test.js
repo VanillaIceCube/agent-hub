@@ -25,7 +25,8 @@ test("keeps attempt and pending state, withholds reviewer jobs, and records unav
       checks: { get: async () => ({ data: null }) },
     },
     async paginate(method) {
-      if (method === "runs") return [run, { ...run, id: 12, repository: { id: 33 } }];
+      if (method === "runs") return [run, { ...run, id: 12, repository: { id: 33 } },
+        { ...run, id: 10, status: "completed", conclusion: "failure" }];
       if (method === "jobs") return [job, { ...job, id: 14, name: "AI Code Review / draft" },
         { ...job, id: 15, run_attempt: 1, name: "CodeQL / Results", status: "completed" },
         { ...job, id: 16, head_sha: "stale" }, { ...job, id: 17, run_attempt: 3 },
@@ -35,7 +36,8 @@ test("keeps attempt and pending state, withholds reviewer jobs, and records unav
     async request() { throw Object.assign(new Error(), { status: 404 }); },
   };
   const data = await collect(github, target, pr, { REVIEWER: "lint-eastwood", GITHUB_RUN_ID: "11" });
-  assert.equal(data.runs.length, 1);
+  assert.deepEqual(data.runs.map(r => r.run), [11, 10]);
+  assert.equal(data.runs[1].conclusion, "failure");
   assert.equal(data.runs[0].artifacts.status, "denied");
   const jobs = data.runs[0].jobs;
   assert.deepEqual(jobs.map(j => [j.id, j.attempt, j.status]), [

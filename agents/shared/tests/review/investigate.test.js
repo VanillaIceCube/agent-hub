@@ -30,7 +30,32 @@ test("failed requests never leak provider errors or retry denied requests", asyn
   await assert.rejects(investigate(input, async () => response(answer)), /Missing review evidence/);
 });
 
+test("the last turn can deliver a verdict and an exhausted run still reports usage", async t => {
+  const index = reviewWorkspace(t);
+  const input = { role: "lint-eastwood", apiKey: "fixture", instructions: "Review the fixture.", index };
+  const log = t.mock.method(console, "log", () => {});
+  const review = finalTurn => {
+    let turn = 0;
+    return investigate(input, async () => {
+      turn++;
+      if (turn === finalTurn) return response(message(JSON.stringify(approval)));
+      if (turn === 2) return response(call("get_diff", { view: "patch", path: null, offset: 0 }));
+      return response(call("read_evidence", { file: "evidence.json", section: null, offset: 0 }, "read_" + turn));
+    });
+  };
+  assert.equal(JSON.parse(await review(48)).verdict, "APPROVE");
+  await assert.rejects(review(49), error => failureMessage(error) === "Reviewer reached the turn limit.");
+  const usage = log.mock.calls.map(entry => JSON.parse(entry.arguments[1]));
+  assert.deepEqual(usage.map(run => run.requests), [48, 48]);
+  assert.deepEqual(usage[1].calls, { get_diff: 1, read_evidence: 47, search_web: 0 });
+  assert.equal(usage[1].inputTokens, 48 * 101);
+  assert.equal(usage[1].cachedInputTokens, 0);
+  assert.equal(usage[1].outputTokens, 48 * 15);
+  assert.equal(usage[1].completePatch, true);
+});
+
 test("only an isolated request can use hosted search and its result returns to the reviewer", async t => {
+  const log = t.mock.method(console, "log", () => {});
   const input = { role: "obi-wan", apiKey: "fixture", model: "fixture-model", reasoningEffort: "high",
     instructions: "PRIVATE fixture", index: reviewWorkspace(t) };
   const requests = [];
@@ -49,6 +74,10 @@ test("only an isolated request can use hosted search and its result returns to t
   assert.equal(requests[1].tools[0].type, "web_search");
   assert.doesNotMatch(JSON.stringify(requests[1]), /PRIVATE|evidence\.json|previous_response_id/);
   assert.match(JSON.stringify(requests[2].input), /Public documentation/);
+  const usage = JSON.parse(log.mock.calls.find(entry => entry.arguments[0] === "Review usage").arguments[1]);
+  assert.equal(usage.requests, 2);
+  assert.equal(usage.calls.search_web, 1);
+  assert.equal(usage.inputTokens, 202);
 });
 
 test("a fragment cannot clear a review, but a verified defect can be reported before all files are read", async t => {
