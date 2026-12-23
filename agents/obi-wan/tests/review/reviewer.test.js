@@ -13,8 +13,9 @@ test("a major upgrade needs a complete repository-specific recommendation with u
     sources: ["https://example.org/release", "https://user:pass@example.org/private"],
   };
   const review = () => assess({ major_upgrade_brief: brief }, { requireMajorUpgradeBrief: true });
-  assert.match(review().details.join("\n"), /Two callers use it/);
-  assert.doesNotMatch(review().details.join("\n"), /private/);
+  const details = Object.fromEntries(review().details);
+  assert.equal(details["Repository impact"], "Two callers use it.");
+  assert.equal(details.Sources, "https://example.org/release");
   brief.sources.shift();
   assert.match(review().unavailable, /missing sources/);
   assert.deepEqual(assess({}, { requireMajorUpgradeBrief: false }), {});

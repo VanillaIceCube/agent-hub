@@ -10,4 +10,11 @@ function approvalBlockers({ evidence }) {
   return blockers;
 }
 
-module.exports = { name: "RoboCop", approvalBlockers };
+module.exports = {
+  name: "RoboCop", approvalBlockers,
+  scorecard: {
+    icon: "🤖", role: "Security Officer", heading: "📋 Security check",
+    checks: ["CodeQL", "Secret scan", "Dependencies"],
+    blocker: "🚨", suggestion: "🔎", fix: "🛡️",
+  },
+};

@@ -32,7 +32,7 @@ The reviewer must open the evidence index and the start of a patch. A verified b
 | Verdict | Reviewer check | GitHub review |
 | --- | --- | --- |
 | `APPROVE` | Pass | Approves the reviewed revision. |
-| `COMMENT` | Pass | Posts optional suggestions in the review summary without opening inline threads. |
+| `COMMENT` | Pass | Posts optional feedback on added lines and puts PR-wide suggestions below the scorecard. |
 | `REQUEST_CHANGES` | Fail | Requests changes with blocking findings on added lines. |
 | `INCOMPLETE` | Fail | Reports missing evidence in Actions without publishing a review. |
 

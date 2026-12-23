@@ -10,7 +10,7 @@ const { reviewWorkspace } = require("../../../agents/shared/tests/fixtures/revie
 const { readPrompts } = require("../../../agents/shared/core/scripts/prompts");
 const schema = require("../../../agents/shared/review/config/review.schema.json");
 const { response, message, call } = require("../../../agents/shared/tests/fixtures/responses");
-const { client, repo, pr } = require("../../../agents/shared/tests/fixtures/review");
+const { client, repo, pr, approval } = require("../../../agents/shared/tests/fixtures/review");
 const { prepare, run } = require("../../actions/run-ai-review/run-ai-review");
 const { temporaryDirectory } = require("../../../agents/shared/tests/fixtures/temporary-directory");
 const { repositories } = require("../../../agents/shared/core/scripts/judeverse");
@@ -191,7 +191,6 @@ test("the same PR gives every reviewer identical filtered security evidence", as
   assert.deepEqual(snapshots[0], snapshots[2]);
 });
 
-const approval = { verdict: "APPROVE", summary: "Checked the change.", findings: [], major_upgrade_brief: null };
 const env = { REVIEWER: "obi-wan", OPENAI_API_KEY: "fixture", GITHUB_OUTPUT: "output" };
 
 for (const role of ["obi-wan", "lint-eastwood", "robo-cop"]) {

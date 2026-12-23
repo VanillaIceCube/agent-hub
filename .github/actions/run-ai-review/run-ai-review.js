@@ -48,6 +48,7 @@ async function prepare(client, env, fetchRepo = fetchObjects) {
     system,
     fs.readFileSync(path.join(shared, "prompts/prompt.md"), "utf8").trim(),
     task,
+    "Scorecard rows in order: " + reviewer.scorecard.checks.join(", ") + ".",
     fs.readFileSync(path.join(shared, "prompts/gateway-rules.md"), "utf8").trim(),
     `${pr.name}#${pr.number} · pr-base ${pr.base} · pr-head ${pr.head}`,
   ];
