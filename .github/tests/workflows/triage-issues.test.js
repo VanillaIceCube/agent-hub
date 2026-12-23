@@ -72,7 +72,8 @@ test("intake runs trusted code on main and limits model credentials to the intak
     private_key: "${{ secrets.CLERK_KENT_PRIVATE_KEY }}",
     openai_api_key: "${{ secrets.CLERK_KENT_OPENAI_API_KEY }}",
     openai_project_id: "${{ vars.OPENAI_REVIEWERS_PROJECT_ID }}",
-    model: "${{ vars.CLERK_KENT_MODEL }}",
+    model: "${{ vars.AGENT_HUB_ISSUE_TRIAGE_MODEL }}",
+    reasoning_effort: "${{ vars.AGENT_HUB_ISSUE_TRIAGE_REASONING_EFFORT }}",
   });
   assert.doesNotMatch(JSON.stringify(intake.steps.slice(0, -1)), /CLERK_KENT_|OPENAI_PROJECT_ID/);
 });

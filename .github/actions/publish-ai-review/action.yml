@@ -16,20 +16,16 @@ inputs:
   major:
     description: Require a major upgrade brief
     default: 'false'
-  publish:
-    description: Publish a native review
-    default: 'false'
   app_id:
     description: Reviewer's GitHub App ID
     required: true
   private_key:
-    description: Reviewer's GitHub App private key, supplied only for live publication
-    default: ''
+    description: Reviewer's GitHub App private key
+    required: true
 runs:
   using: composite
   steps:
     - name: Create repository-scoped publishing token
-      if: inputs.publish == 'true'
       id: publisher
       uses: actions/create-github-app-token@acaece7d8da19e4b5d04e168913c70a76932682e # v3.5.0
       with:
@@ -46,10 +42,9 @@ runs:
         ELIGIBLE: ${{ inputs.eligible }}
         BLOCKERS: ${{ inputs.blockers }}
         MAJOR: ${{ inputs.major }}
-        PUBLISH: ${{ inputs.publish }}
         APP_SLUG: ${{ steps.publisher.outputs.app-slug }}
       with:
-        github-token: ${{ steps.publisher.outputs.token || github.token }}
+        github-token: ${{ steps.publisher.outputs.token }}
         script: |
           const report = require(process.env.GITHUB_WORKSPACE + '/.github/actions/publish-ai-review/publish-ai-review.js')
           await report({ github, context, core }, process.env)

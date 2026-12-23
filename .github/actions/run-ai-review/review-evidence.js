@@ -23,64 +23,6 @@ async function optional(read) {
   }
 }
 
-// Production and service data enter only through short-lived, operator-provided facts.
-const flag = value => typeof value === "boolean";
-const count = value => Number.isSafeInteger(value) && value >= 0;
-const measurement = value => Number.isFinite(value) && value >= 0;
-const facts = {
-  container: { imageMatches: flag, restarts: count, ready: flag, cpuPercent: measurement, memoryPercent: measurement },
-  ingress: {
-    redirectLayer: value => ["cloudflare", "nginx", "none"].includes(value),
-    upstreamStatus: value => Number.isInteger(value) && value >= 100 && value <= 599,
-    tlsValid: flag, dnsMatches: flag, cacheHit: flag, errors: count,
-  },
-  storage: { pendingMigrations: count, backupAgeMinutes: measurement, schemaMatches: flag },
-  mail: { sent: count, bounces: count },
-  oauth: { discoveryPassed: flag },
-  mcp: { syntheticPassed: flag },
-  costs: { runnerMinutes: measurement, microUSD: count, tokens: count },
-};
-
-function validFacts(operation, values) {
-  if (typeof operation !== "string" || !Object.hasOwn(facts, operation)) return false;
-  if (!values || typeof values !== "object" || Array.isArray(values)) return false;
-  const rules = facts[operation];
-  const keys = Object.keys(values);
-  return keys.length > 0 && keys.every(key => Object.hasOwn(rules, key) && rules[key](values[key]));
-}
-
-function diagnostics(value, pr, now = Date.now()) {
-  if (!value) return [];
-  let records;
-  try {
-    records = JSON.parse(value);
-  } catch {
-    console.warn("Ignoring REVIEW_DIAGNOSTICS because it is not valid JSON.");
-    return [];
-  }
-  if (!Array.isArray(records) || records.length > 30) {
-    console.warn("Ignoring REVIEW_DIAGNOSTICS because it must be a list of up to 30 observations.");
-    return [];
-  }
-  const accepted = [];
-  for (const record of records) {
-    if (!record || typeof record !== "object") continue;
-    const { service, environment, head, operation, observedAt, expires, windowMinutes, values } = record;
-    if (service !== pr.name || head !== pr.head || environment !== "production") continue;
-    if (typeof observedAt !== "string" || typeof expires !== "string") continue;
-    const at = Date.parse(observedAt);
-    const until = Date.parse(expires);
-    if (!(at <= now && now < until && until - at <= 3600000)) continue;
-    if (!Number.isInteger(windowMinutes) || windowMinutes < 1 || windowMinutes > 60) continue;
-    if (!validFacts(operation, values)) continue;
-    accepted.push({ service, head, environment, operation, observedAt: new Date(at).toISOString(),
-      expires: new Date(until).toISOString(), windowMinutes, values });
-  }
-  const rejected = records.length - accepted.length;
-  if (rejected) console.warn("Ignored invalid, stale or unrelated REVIEW_DIAGNOSTICS observations: " + rejected);
-  return accepted;
-}
-
 async function repositoryContext(github, target, pr, env) {
   const read = (route, select) => optional(async () => select((await github.request("GET /repos/{owner}/{repo}/" + route, target)).data));
   const [rules, protection, permissions, releases, deployments, linked] = await Promise.all([
@@ -199,7 +141,6 @@ async function collect(github, target, pr, env) {
   return {
     runs: await runEvidence(github, target, pr, env),
     repository: await repositoryContext(github, target, pr, env),
-    diagnostics: diagnostics(env.DIAGNOSTICS, pr),
   };
 }
 
@@ -254,4 +195,4 @@ async function securityEvidence(client, gates, env) {
     reports: Object.fromEntries(Object.entries(gate_reports).map(([key, value]) => [key, filtered(value)])) };
 }
 
-module.exports = { collect, diagnostics, dependencyEvidence, securityEvidence, secretLocations };
+module.exports = { collect, dependencyEvidence, securityEvidence, secretLocations };

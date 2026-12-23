@@ -84,5 +84,5 @@ Use the existing ticket when it covers the task. Keep its description, fields, a
 ## 🧪 Verification
 
 - Run `npm ci --ignore-scripts --no-audit --no-fund` and `npm test` on Node.js 24 for action or workflow changes. Run workflow lint for YAML changes.
-- When migrating a reviewer, compare previews on the same PR head with publishing disabled. Pilot one authorized caller at a time and verify rollback before wider adoption. [Preview and cutover](docs/MAINTENANCE.md#-preview-and-cutover)
+- When migrating a reviewer, verify the checks and native verdicts on the same PR head. Pilot one authorized caller at a time and verify rollback before wider adoption. [Reviewer rollout](docs/MAINTENANCE.md#reviewer-rollout)
 - Use Playwright MCP for browser verification in a locally running consumer app when a change affects its browser behavior. [Playwright MCP setup](docs/SETUP.md#playwright-mcp)

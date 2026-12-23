@@ -11,6 +11,10 @@ const { RunContext } = require("@openai/agents");
 test("failed requests never leak provider errors or retry denied requests", async t => {
   const input = { role: "obi-wan", apiKey: "fixture", instructions: "Review the fixture.", index: reviewWorkspace(t) };
   await assert.rejects(investigate({ ...input, apiKey: "" }), /Missing reviewer key/);
+  await assert.rejects(investigate({ ...input, model: "bad model" }, assert.fail),
+    error => failureMessage(error) === "Check AGENT_HUB_PR_REVIEW_MODEL.");
+  await assert.rejects(investigate({ ...input, reasoningEffort: "bad" }, assert.fail),
+    error => failureMessage(error) === "Check AGENT_HUB_PR_REVIEW_REASONING_EFFORT.");
   for (const status of [403, 429]) {
     let requests = 0;
     await assert.rejects(investigate(input, async () => {
@@ -26,7 +30,8 @@ test("failed requests never leak provider errors or retry denied requests", asyn
 });
 
 test("only an isolated request can use hosted search and its result returns to the reviewer", async t => {
-  const input = { role: "obi-wan", apiKey: "fixture", instructions: "PRIVATE fixture", index: reviewWorkspace(t) };
+  const input = { role: "obi-wan", apiKey: "fixture", model: "fixture-model", reasoningEffort: "high",
+    instructions: "PRIVATE fixture", index: reviewWorkspace(t) };
   const requests = [];
   await investigate(input, async (url, options) => {
     requests.push(JSON.parse(options.body));
@@ -35,6 +40,10 @@ test("only an isolated request can use hosted search and its result returns to t
     return response(message(JSON.stringify({ verdict: "INCOMPLETE", summary: "Fixture", findings: [], major_upgrade_brief: null })));
   });
   assert.equal(requests.length, 3);
+  for (const request of requests) {
+    assert.equal(request.model, "fixture-model");
+    assert.equal(request.reasoning.effort, "high");
+  }
   assert.ok(requests[0].tools.every(tool => tool.type === "function"));
   assert.equal(requests[1].tools[0].type, "web_search");
   assert.doesNotMatch(JSON.stringify(requests[1]), /PRIVATE|evidence\.json|previous_response_id/);

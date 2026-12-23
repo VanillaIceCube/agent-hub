@@ -117,7 +117,6 @@ async function runFeed(t, feed, { empty = false, settings = {}, severity = "medi
       GITHUB_REPOSITORY: "VanillaIceCube/agent-hub",
       MODEL: outputs.model,
       REASONING_EFFORT: outputs.reasoning_effort,
-      MAX_OUTPUT_TOKENS: outputs.max_output_tokens,
       ENABLE_WEB_SEARCH: "false",
       OPENAI_API_KEY: "synthetic-api-key",
       OPENAI_PROJECT_ID: "synthetic-ai-project",
@@ -128,7 +127,7 @@ async function runFeed(t, feed, { empty = false, settings = {}, severity = "medi
       providerCalls++;
       assert.equal(request.model, settings.MODEL || "gpt-6-luna");
       assert.equal(request.reasoning.effort, settings.REASONING_EFFORT || "medium");
-      assert.equal(request.max_output_tokens, Number(settings.MAX_OUTPUT_TOKENS || 16000));
+      assert.equal(request.max_output_tokens, 16000);
       assert.match(request.instructions, /^You are RoboCop/);
       assert.match(request.instructions, /"alert_refs"/);
       assert.equal(request.input, fs.readFileSync(path.join(dir, "security-alerts.json"), "utf8"));
@@ -160,19 +159,18 @@ async function runFeed(t, feed, { empty = false, settings = {}, severity = "medi
 }
 
 test("blank and omitted settings use the accepted alert grouping defaults", () => {
-  const expected = { model: "gpt-6-luna", reasoning_effort: "medium", max_output_tokens: 16000 };
+  const expected = { model: "gpt-6-luna", reasoning_effort: "medium" };
   assert.deepEqual(validateConfiguration(reader), expected);
-  assert.deepEqual(validateConfiguration({ ...reader, MODEL: "", REASONING_EFFORT: "", MAX_OUTPUT_TOKENS: "" }), expected);
+  assert.deepEqual(validateConfiguration({ ...reader, MODEL: "", REASONING_EFFORT: "" }), expected);
 });
 
 test("invalid credentials, feed, or model settings fail before any GitHub request", async () => {
   for (const overrides of [
-    { ROBOCOP_TOKEN: "" }, { FEED: "other" }, { MODEL: "unknown" }, { REASONING_EFFORT: "ultra" },
-    { MAX_OUTPUT_TOKENS: "0" }, { MAX_OUTPUT_TOKENS: "NaN" }, { MAX_OUTPUT_TOKENS: "128001" },
+    { ROBOCOP_TOKEN: "" }, { FEED: "other" }, { MODEL: "bad model" }, { REASONING_EFFORT: "ultra" },
   ]) {
     const github = { graphql: () => assert.fail("unexpected API request") };
     await assert.rejects(writeSource({ github, context: { repo: {} } }, { ...reader, ...overrides }),
-      /Missing RoboCop|Unsupported alert|Invalid alert/);
+      /Missing RoboCop|Unsupported alert|Invalid OpenAI|Unsupported reasoning/);
   }
 });
 
@@ -180,8 +178,8 @@ for (const feed of feeds) {
   test(`${feed}: an empty feed requires no provider or issue writes`, t => runFeed(t, feed, { empty: true }));
   test(`${feed}: a preview never requests sister credentials`, t => runFeed(t, feed, { publish: false }));
   test(`${feed}: an alert becomes a Backlog issue with native fields`, t => runFeed(t, feed));
-  test(`${feed}: the model receives the repository's configured budget`, t =>
-    runFeed(t, feed, { settings: { REASONING_EFFORT: "low", MAX_OUTPUT_TOKENS: "1000" } }));
+  test(`${feed}: the request uses the configured model and effort`, t =>
+    runFeed(t, feed, { settings: { MODEL: "fixture-model", REASONING_EFFORT: "low" } }));
 }
 for (const severity of ["high", "critical"]) {
   test(`vulnerability: ${severity} alerts reach issue reconciliation`, t =>

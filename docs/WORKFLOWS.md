@@ -15,7 +15,7 @@ The board job runs even when AI triage is off. RoboCop tickets still reach the b
 
 ## AI reviews
 
-Each repository’s CI orchestrator calls [code review](../.github/workflows/review-code.yml), [build review](../.github/workflows/review-build.yml) and [security review](../.github/workflows/review-security.yml) directly. The three reviewers start in parallel after the applicable checks finish, so each gets the same results and reports. The diagram below shows Agent Hub’s own dependencies.
+Each repository’s CI orchestrator calls [code review](../.github/workflows/review-code.yml), [build review](../.github/workflows/review-build.yml) and [security review](../.github/workflows/review-security.yml) directly. When [enabled](SETUP.md#agent-switches), the three reviewers start in parallel on same-repository PRs after the applicable checks finish, so each gets the same results and reports. The diagram below shows Agent Hub’s own dependencies.
 
 Each workflow runs one independent OpenAI Agents SDK review on a fresh runner. The [shared action](../.github/actions/run-ai-review/action.yml) selects the role’s instructions and prepares read-only tools and an evidence index. CI runs the tests. Reviewers inspect the resulting evidence without executing PR code, reading PR conversations, sharing verdicts or making edits. An investigation has a 25-minute job limit. Each reviewer uses its own API key and can incur model and web search charges. [Configuration](SETUP.md#ai-reviews)
 
@@ -27,9 +27,9 @@ Each workflow runs one independent OpenAI Agents SDK review on a fresh runner. T
 | Artifacts | Browse the inventory across matching runs. The current CI run and recognized release workflows can supply digest-verified archives. Read `evidence/artifact-*.json` for filtered text, reports, manifests and nested Playwright trace text. Screenshots, videos and other unsupported binaries appear in the inventory only. Retry artifacts without an attempt ID are historical context. Never infer a passing check from missing evidence. |
 | Public research | Search [the web](../agents/shared/core/tools/web-search.js) by topic or site. [Context7](../agents/shared/core/tools/context7.js) accepts any library name or known ID. Keep private data out of both tools’ queries. |
 
-The reviewer must open the evidence index and the start of a patch. A verified blocking finding can stop the review early. To pass, the reviewer must retrieve every patch page, either across the whole PR or for each changed path. A fresh job [validates the review](../.github/actions/publish-ai-review/action.yml) against the event’s base and head, checks eligibility and verifies that each finding points to an added line. The Actions summary separates the proposed verdict from the check outcome, lists blocking checks and shows whether publication was confirmed. Previews run the same checks without posting.
+The reviewer must open the evidence index and the start of a patch. A verified blocking finding can stop the review early. To pass, the reviewer must retrieve every patch page, either across the whole PR or for each changed path. A fresh job [validates the review](../.github/actions/publish-ai-review/action.yml) against the event’s base and head, checks eligibility and verifies that each finding points to an added line. The Actions summary separates the proposed verdict from the check outcome, lists blocking checks and shows whether publication was confirmed.
 
-| Verdict | Reviewer check | GitHub review when publishing is enabled |
+| Verdict | Reviewer check | GitHub review |
 | --- | --- | --- |
 | `APPROVE` | Pass | Approves the reviewed revision. |
 | `COMMENT` | Pass | Posts optional suggestions in the review summary without opening inline threads. |
@@ -67,7 +67,7 @@ flowchart TD
     subgraph outcome["CI result"]
         result["Required CI<br/>Require all gates and applicable reviews"]
     end
-    subgraph reviews["Reviewers for same-repository PRs"]
+    subgraph reviews["Enabled reviewers for same-repository PRs"]
         code_review["Obi-Wan Code-nobi"]
         build_review["Lint Eastwood"]
         security_review["RoboCop"]

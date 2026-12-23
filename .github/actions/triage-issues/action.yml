@@ -19,6 +19,8 @@ inputs:
     description: Calling repository's reviewer project.
   model:
     description: Optional triage model override.
+  reasoning_effort:
+    description: Optional triage reasoning effort.
 outputs:
   triage:
     description: Whether the opened issue should receive automatic triage.
@@ -42,5 +44,6 @@ runs:
         ISSUE_PRIVATE_KEY: ${{ inputs.private_key }}
         TRIAGE_OPENAI_API_KEY: ${{ inputs.openai_api_key }}
         OPENAI_PROJECT_ID: ${{ inputs.openai_project_id }}
+        TRIAGE_REASONING_EFFORT: ${{ inputs.reasoning_effort }}
         TRIAGE_MODEL: ${{ inputs.model }}
       run: node "$GITHUB_ACTION_PATH/triage-issues.js"

@@ -17,7 +17,7 @@ test("lint-eastwood uses the shared investigation and publishes under its own id
   assert.equal(deliver.with.reviewer, run.with.reviewer);
   assert.equal(run.with.model_key, "${{ secrets.LINT_EASTWOOD_OPENAI_API_KEY }}");
   assert.equal(deliver.with.app_id, "${{ vars.LINT_EASTWOOD_APP_ID }}");
-  assert.equal(deliver.with.private_key, "${{ inputs.publish && secrets.LINT_EASTWOOD_PRIVATE_KEY || '' }}");
+  assert.equal(deliver.with.private_key, "${{ secrets.LINT_EASTWOOD_PRIVATE_KEY }}");
   assert.equal(flow.permissions["security-events"], "read");
   assert.equal(review.name, "Lint Eastwood build sheriff review");
 });

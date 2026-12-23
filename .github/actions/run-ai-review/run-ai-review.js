@@ -58,6 +58,8 @@ async function run(env, fetch) {
   const raw = await investigate({
     role: env.REVIEWER,
     apiKey: env.OPENAI_API_KEY,
+    model: env.MODEL,
+    reasoningEffort: env.REASONING_EFFORT,
     instructions: fs.readFileSync("review.md", "utf8"),
     index: JSON.parse(fs.readFileSync("evidence.json", "utf8")),
   }, fetch);

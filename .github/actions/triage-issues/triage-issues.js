@@ -43,6 +43,7 @@ async function run(env, { access, laneFor = ensureLane, send = requestResponse }
     repo: env.ISSUE_REPOSITORY?.toLowerCase(),
     number: env.ISSUE_NUMBER,
     model: env.TRIAGE_MODEL,
+    reasoningEffort: env.TRIAGE_REASONING_EFFORT,
   };
   const apiKey = env.TRIAGE_OPENAI_API_KEY;
   const projectId = env.OPENAI_PROJECT_ID;

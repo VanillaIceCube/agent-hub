@@ -3,37 +3,11 @@
 const assert = require("node:assert/strict");
 const test = require("node:test");
 const fs = require("node:fs");
-const { collect, diagnostics, secretLocations } = require("../../actions/run-ai-review/review-evidence");
+const { collect, secretLocations } = require("../../actions/run-ai-review/review-evidence");
 const { temporaryDirectory } = require("../../../agents/shared/tests/fixtures/temporary-directory");
 
 const pr = { id: 123, name: "VanillaIceCube/notoli", number: 14, head: "e".repeat(40) };
 const target = { owner: "VanillaIceCube", repo: "notoli" };
-
-test("only recent, matching, explicitly scoped operational facts cross the boundary", t => {
-  const warnings = t.mock.method(console, "warn", () => {});
-  const now = Date.parse("2026-12-21T10:15:00Z");
-  const record = { service: pr.name, environment: "production", head: pr.head, operation: "storage",
-    observedAt: "2026-12-21T10:00:00Z", expires: "2026-12-21T10:30:00Z", windowMinutes: 20,
-    values: { pendingMigrations: 2, schemaMatches: false } };
-  const read = patch => diagnostics(JSON.stringify([{ ...record, ...patch }]), pr, now);
-  assert.deepEqual(read({})[0].values, record.values);
-  for (const patch of [{ service: "another" }, { head: "stale" }, { windowMinutes: 61 },
-    { operation: "shell" }, { values: { backupAgeMinutes: "42" } }, { values: { email: "private" } },
-    { values: { pendingMigrations: true } }, { values: { schemaMatches: 17 } },
-    { operation: "ingress", values: { redirectLayer: false } }, { operation: "mail", values: { sent: 1.5 } },
-    { expires: "2026-12-21T10:15:00Z" }, { observedAt: "2026-12-21T10:20:00Z" }]) {
-    assert.deepEqual(read(patch), []);
-  }
-  assert.deepEqual(diagnostics("", pr), []);
-  const mixed = diagnostics(JSON.stringify([null, record, { ...record, values: { unknown: "private" } }]), pr, now);
-  assert.deepEqual(mixed, read({}));
-  for (const invalid of ["private", "{}", JSON.stringify(Array(31).fill(record))]) {
-    const before = warnings.mock.callCount();
-    assert.deepEqual(diagnostics(invalid, pr, now), []);
-    assert.equal(warnings.mock.callCount(), before + 1);
-  }
-  assert.doesNotMatch(JSON.stringify(warnings.mock.calls.map(call => call.arguments)), /private/);
-});
 
 test("keeps attempt and pending state, withholds reviewer jobs, and records unavailable evidence", async t => {
   const cwd = process.cwd();

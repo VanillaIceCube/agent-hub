@@ -1,12 +1,8 @@
 "use strict";
 
-const { messageTexts } = require("../../core/scripts/openai");
+const { messageTexts, modelSettings } = require("../../core/scripts/openai");
 
-const TRIAGE_DEFAULTS = Object.freeze({
-  model: "gpt-6-luna",
-  reasoningEffort: "medium",
-  maxOutputTokens: 16000,
-});
+const maxOutputTokens = 16000;
 const PRICING = Object.freeze({
   verified: "2026-11-06",
   source: "https://developers.openai.com/api/docs/models/gpt-6-luna",
@@ -17,27 +13,19 @@ const PRICING = Object.freeze({
   unit: "USD per million tokens",
   tier: "default",
 });
-const EFFORTS = ["none", "low", "medium", "high", "xhigh", "max"];
 
 function triageSettings(env) {
-  const model = env.MODEL || TRIAGE_DEFAULTS.model;
-  if (model !== TRIAGE_DEFAULTS.model) throw new Error("Unsupported alert grouping model.");
-  const effort = env.REASONING_EFFORT || TRIAGE_DEFAULTS.reasoningEffort;
-  if (!EFFORTS.includes(effort)) throw new Error("Unsupported alert grouping reasoning effort.");
-  const budget = Number(env.MAX_OUTPUT_TOKENS || TRIAGE_DEFAULTS.maxOutputTokens);
-  if (!Number.isSafeInteger(budget) || budget < 1 || budget > 128000) throw new Error("Invalid alert grouping output-token budget (1..128000).");
-  return { model, reasoning_effort: effort, max_output_tokens: budget };
+  const { model, reasoning } = modelSettings(env.MODEL, env.REASONING_EFFORT);
+  return { model, reasoning_effort: reasoning.effort };
 }
 
 function payload(env, { instructions, input }) {
-  const settings = triageSettings(env);
   if (!["true", "false"].includes(env.ENABLE_WEB_SEARCH)) throw new Error("Invalid web-search configuration.");
   const body = {
-    model: settings.model,
+    ...modelSettings(env.MODEL, env.REASONING_EFFORT),
     instructions,
     input,
-    max_output_tokens: settings.max_output_tokens,
-    reasoning: { effort: settings.reasoning_effort },
+    max_output_tokens: maxOutputTokens,
   };
   if (env.ENABLE_WEB_SEARCH === "true") {
     body.tools = [{ type: "web_search", search_context_size: "medium" }];
@@ -79,6 +67,7 @@ function metrics(responses, elapsedMs, env) {
   }
   return {
     ...settings,
+    max_output_tokens: maxOutputTokens,
     request_latency_ms: count(elapsedMs),
     ...totals,
     total_billed_cost_usd: null,

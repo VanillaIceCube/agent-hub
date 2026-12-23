@@ -34,6 +34,7 @@ test("the action returns its routing decision without App or model credentials",
     TRIAGE_OPENAI_API_KEY: "${{ inputs.openai_api_key }}",
     OPENAI_PROJECT_ID: "${{ inputs.openai_project_id }}",
     TRIAGE_MODEL: "${{ inputs.model }}",
+    TRIAGE_REASONING_EFFORT: "${{ inputs.reasoning_effort }}",
   });
   const dir = temporaryDirectory(t);
   const event = path.join(dir, "event.json");
@@ -90,6 +91,7 @@ function workflowEnv(issue) {
     TRIAGE_OPENAI_API_KEY: "synthetic",
     OPENAI_PROJECT_ID: "reviewers",
     TRIAGE_MODEL: "fixture-model",
+    TRIAGE_REASONING_EFFORT: "high",
   };
 }
 
@@ -111,6 +113,8 @@ test("Clerk Kent retries MCP feedback after 15 and 60 seconds without duplicatin
   });
   await site.run(issue);
   assert.deepEqual(delays, [15_000, 60_000]);
+  assert.equal(site.calls[0].body.reasoning.effort, "high");
+  assert.equal(site.calls[0].body.model, "fixture-model");
   assert.deepEqual(site.values.get(issue), { 1: "P2", 2: "Backend", 3: "M" });
   assert.match(issue.body, /Submitted via MCP/);
   assert.equal(feedbackId(issue), reference);

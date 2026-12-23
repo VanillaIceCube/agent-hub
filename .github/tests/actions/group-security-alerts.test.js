@@ -15,7 +15,6 @@ test("the action defaults to a bounded response with web search off", () => {
   const action = YAML.parse(fs.readFileSync(path.join(__dirname, "../../actions/group-security-alerts/action.yml"), "utf8"));
   const inputs = action.runs.steps[0].env;
   assert.equal(inputs.ALERTS_PATH, "${{ inputs.alerts_path }}");
-  assert.equal(inputs.MAX_OUTPUT_TOKENS, "${{ inputs.max_output_tokens }}");
   assert.equal(inputs.ENABLE_WEB_SEARCH, "${{ inputs.enable_web_search }}");
   const body = payload({ ENABLE_WEB_SEARCH: action.inputs.enable_web_search.default }, prompt);
   assert.equal(body.max_output_tokens, 16000);
@@ -24,20 +23,20 @@ test("the action defaults to a bounded response with web search off", () => {
 });
 
 test('triage telemetry uses the settings sent to the provider', () => {
-  for (const [overrides, effort, budget] of [
-    [{}, 'medium', 16000],
-    [{ MODEL: '', REASONING_EFFORT: '', MAX_OUTPUT_TOKENS: '' }, 'medium', 16000],
-    [{ REASONING_EFFORT: 'low', MAX_OUTPUT_TOKENS: '2400' }, 'low', 2400],
+  for (const [overrides, effort] of [
+    [{}, 'medium'],
+    [{ MODEL: '', REASONING_EFFORT: '' }, 'medium'],
+    [{ MODEL: 'fixture-model', REASONING_EFFORT: 'low' }, 'low'],
   ]) {
     const inputs = { ...overrides, ENABLE_WEB_SEARCH: 'false' };
     const body = payload(inputs, prompt);
     const usage = metrics([{}], 10, inputs);
-    assert.equal(body.model, 'gpt-6-luna');
+    assert.equal(body.model, overrides.MODEL || 'gpt-6-luna');
     assert.equal(body.reasoning.effort, effort);
-    assert.equal(body.max_output_tokens, budget);
+    assert.equal(body.max_output_tokens, 16000);
     assert.equal(usage.model, body.model);
     assert.equal(usage.reasoning_effort, effort);
-    assert.equal(usage.max_output_tokens, budget);
+    assert.equal(usage.max_output_tokens, 16000);
   }
 });
 
@@ -52,7 +51,7 @@ test('Alert grouping validates requests and handles unavailable output without a
   fs.writeFileSync(alertsPath, 'quoted "alert"\nsecond line');
   const base = {
     OPENAI_API_KEY: 'synthetic-key', OPENAI_PROJECT_ID: 'synthetic-project',
-    GITHUB_REPOSITORY: 'example/app', MODEL: 'gpt-6-luna', MAX_OUTPUT_TOKENS: '100', ENABLE_WEB_SEARCH: 'true',
+    GITHUB_REPOSITORY: 'example/app', MODEL: 'gpt-6-luna', ENABLE_WEB_SEARCH: 'true',
     RUNNER_TEMP: dir, ALERTS_PATH: alertsPath, GITHUB_OUTPUT: path.join(dir, 'output'), GITHUB_STEP_SUMMARY: path.join(dir, 'summary'),
   };
   async function invoke(overrides, send) {
@@ -99,7 +98,7 @@ test('Alert grouping validates requests and handles unavailable output without a
   assert.match(body.instructions, /Return only valid JSON/);
   assert.doesNotMatch(body.instructions, /quoted "alert"|approval_eligible|\{repository\}/);
   assert.equal(body.input, 'quoted "alert"\nsecond line');
-  assert.equal(body.max_output_tokens, 100);
+  assert.equal(body.max_output_tokens, 16000);
   assert.deepEqual(body.tools, [{ type: 'web_search', search_context_size: 'medium' }]);
   assert.equal(body.tool_choice, 'required');
   assert.doesNotMatch(JSON.stringify(body), /synthetic-key/);

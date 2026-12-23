@@ -31,9 +31,8 @@ test("repository variables resolve in the ticket workflow and validated settings
   for (const [input, variable, output] of [
     ["model", "MODEL", "model"],
     ["reasoning-effort", "REASONING_EFFORT", "reasoning_effort"],
-    ["max-output-tokens", "MAX_OUTPUT_TOKENS", "max_output_tokens"],
   ]) {
-    assert.equal(call.with[input], "${{ vars.AI_REVIEW_" + variable + " }}");
+    assert.equal(call.with[input], "${{ vars.AGENT_HUB_SECURITY_TRIAGE_" + variable + " }}");
     assert.equal(fetchStep.env[variable], "${{ inputs." + input + " }}");
     assert.equal(draftStep.with[output], "${{ steps.alerts.outputs." + output + " }}");
   }

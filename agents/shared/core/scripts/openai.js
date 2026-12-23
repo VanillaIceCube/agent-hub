@@ -3,6 +3,16 @@
 const https = require("node:https");
 const { repositoryEvidence, topics } = require("./repository-evidence");
 
+function modelSettings(model, effort) {
+  model = model?.trim() || "gpt-6-luna";
+  effort = effort?.trim() || "medium";
+  if (!/^[a-zA-Z0-9][a-zA-Z0-9._:-]*$/.test(model)) throw new Error("Invalid OpenAI model ID.");
+  if (!["none", "low", "medium", "high", "xhigh", "max"].includes(effort)) {
+    throw new Error("Unsupported reasoning effort.");
+  }
+  return { model, reasoning: { effort } };
+}
+
 function requestResponse(body, { apiKey, projectId, timeout = 180_000 }) {
   return new Promise((resolve, reject) => {
     const request = https.request("https://api.openai.com/v1/responses", {
@@ -83,4 +93,4 @@ async function respondWithEvidence(send, body, { onEvidenceRequest, ...options }
   return send(followUp, options);
 }
 
-module.exports = { messageTexts, requestResponse, respondWithEvidence };
+module.exports = { messageTexts, modelSettings, requestResponse, respondWithEvidence };
