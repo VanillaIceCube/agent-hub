@@ -41,10 +41,12 @@ test("only the final investigation step receives the model key", () => {
 for (const [role, name, gates, eligible] of [
   ["obi-wan", "Obi-Wan", {}, true],
   ["lint-eastwood", "Lint Eastwood", { lint_result: "success", test_result: "failure" }, false],
+  ["lint-eastwood", "Lint Eastwood", { lint_result: "success", test_result: "cancelled" }, false],
+  ["lint-eastwood", "Lint Eastwood", { lint_result: "success" }, false],
   ["lint-eastwood", "Lint Eastwood", { lint_result: "success", test_result: "success" }, true],
   ["robo-cop", "RoboCop", { codeql_result: "failure" }, false],
 ]) {
-  test(role + " prepares independent evidence with approval eligibility " + eligible, async t => {
+  test(role + " checks prerequisites while CI is running with gates " + JSON.stringify(gates), async t => {
     const cwd = process.cwd();
     t.after(() => process.chdir(cwd));
     process.chdir(temporaryDirectory(t));
@@ -64,6 +66,10 @@ for (const [role, name, gates, eligible] of [
     assert.deepEqual(Object.keys(evidence.siblings), repositories.filter(name => name !== "macromapper"));
     assert.equal(evidence.runs.length, 1);
     assert.equal(evidence.runs[0].latestAttempt, 2);
+    assert.equal(evidence.runs[0].status, undefined);
+    assert.equal(evidence.runs[0].conclusion, undefined);
+    assert.deepEqual(evidence.results, gates);
+    assert.equal(evidence.eligible, eligible);
     assert.equal(evidence.runs[0].artifacts[0].status, "expired");
     assert.equal(evidence.security.file, "evidence/security.json");
     assert.equal(evidence.security.codeql_interpretation.approval_eligible, false);
@@ -74,6 +80,7 @@ for (const [role, name, gates, eligible] of [
     const task = fs.readFileSync(path.join(root, "review/prompts/prompt.md"), "utf8").trim();
     assert.ok(prompt.startsWith(identity.replace("{repository}", repo.full_name)));
     assert.ok(prompt.includes(task));
+    assert.match(prompt, /Required CI waits for this review/);
     assert.match(prompt, /COMMENT for a complete, eligible review/);
     assert.equal(prompt.includes("majorUpgrade in evidence.json"), role === "obi-wan");
     if (role !== "obi-wan") assert.doesNotMatch(prompt, /Obi-Wan/);

@@ -10,12 +10,14 @@ All notable changes to this project are documented in this file.
 
 ### Fixed
 
+- Reviewers use their own prerequisite checks while Required CI waits for their verdicts.
 - Reviewers can see literal workflow token permissions and checkout credential settings while sensitive values remain filtered.
 - Approvals and passing comments require every page of the patch. The Actions summary shows the proposed verdict, blocking checks and publication status.
 - Reviewers can read artifact guides such as `credentials-guide.md` without exposing key files or files inside credential directories.
 
 ### Changed
 
+- Reviewers have up to 48 turns within the same 20 minutes. Investigation logs include usage and patch coverage even when a reviewer reaches the limit.
 - PR reviews show each reviewer’s three checks and verdict. Suggestions and blockers on changed lines include a table explaining why they matter and what to do. General advice stays below the scorecard.
 - PR reviews, issue triage and security triage have separate on/off, model and reasoning settings. All default to medium effort. Disabled reviewers skip model calls. Enabled reviewers publish directly.
 - Output limits are fixed in code. Reviewers no longer ingest operator-supplied production observations.

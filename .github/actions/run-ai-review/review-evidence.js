@@ -112,8 +112,12 @@ async function runEvidence(github, target, pr, env) {
     if (run?.head_sha !== pr.head || run.head_repository?.id !== pr.id || run.repository?.id !== pr.id ||
         run.head_repository.full_name !== pr.name || !Number.isSafeInteger(run.id) ||
         !Number.isSafeInteger(run.run_attempt) || run.run_attempt < 1) continue;
-    const record = { run: run.id, workflow: run.path, event: run.event, latestAttempt: run.run_attempt,
-      status: run.status, conclusion: run.conclusion };
+    const record = { run: run.id, workflow: run.path, event: run.event, latestAttempt: run.run_attempt };
+    // The current workflow waits for the reviewers. Only its upstream jobs can have results here.
+    if (run.id !== currentRun) {
+      record.status = run.status;
+      record.conclusion = run.conclusion;
+    }
     runs.push(record);
     const ci = run.path === ".github/workflows/ci-orchestrator.yml" && run.event === "pull_request";
     const release = run.path === ".github/workflows/cd-deploy.yml";

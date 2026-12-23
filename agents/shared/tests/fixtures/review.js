@@ -24,7 +24,7 @@ function client(current = pr) {
       if (method === "files") return [{ filename: "src/app.js", patch: "@@ -41 +41,2 @@\n unchanged\n+added" }];
       if (method === "runs") {
         const run = { repository: repo, path: ".github/workflows/ci-orchestrator.yml", event: "pull_request",
-          id: 21, run_attempt: 2, head_sha: pr.head.sha, head_repository: repo };
+          id: 21, run_attempt: 2, status: "in_progress", conclusion: null, head_sha: pr.head.sha, head_repository: repo };
         return [run, { ...run, id: 22, head_sha: pr.base.sha }, { ...run, id: 23, head_repository: null }];
       }
       if (method === "artifacts") return [{ id: 44, name: "diagnostics", expired: true }];
