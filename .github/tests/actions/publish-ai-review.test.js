@@ -102,7 +102,8 @@ test("the upgrade brief keeps its sources without letting model text forge a run
   const run = client();
   run.github.rest.pulls.createReview = async ({ body }) => {
     assert.match(body, /## 📦 Major upgrade brief/);
-    assert.ok(body.includes("https://example.org/release"));
+    const sources = body.split("\n").filter(line => line.startsWith("- **Sources:**"));
+    assert.deepEqual(sources, ["- **Sources:** https://example.org/release"]);
     assert.equal(body.match(/<!-- agent-hub-run:/g).length, 1);
     return { data: { user: { login: "reviewer[bot]" }, commit_id: pr.head.sha, state: "APPROVED" } };
   };

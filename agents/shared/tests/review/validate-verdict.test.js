@@ -20,6 +20,23 @@ test("rejects malformed, oversized and contradictory verdicts", () => {
   }
 });
 
+test("a blocker must point to a failed check even when another check failed", () => {
+  const second = { ...finding, check: 2, line: 43 };
+  const review = { ...result, findings: [finding, second] };
+  assert.throws(() => validateVerdict(JSON.stringify(review), { eligible: true }), /scorecard/);
+
+  const optional = { ...second, blocking: false };
+  const mixed = { ...result, findings: [finding, optional] };
+  assert.deepEqual(validateVerdict(JSON.stringify(mixed), { eligible: true }).review, mixed);
+});
+
+test("a change request cannot report all checks passed, even for an unassigned blocker", () => {
+  for (const check of [1, null]) {
+    const review = { ...result, checks: approval.checks, findings: [{ ...finding, check }] };
+    assert.throws(() => validateVerdict(JSON.stringify(review), { eligible: true }), /scorecard/);
+  }
+});
+
 test("only eligible reviews can pass with an approval or a summary comment", () => {
   for (const verdict of ["APPROVE", "COMMENT"]) {
     const review = { ...approval, verdict, general_suggestion: verdict === "COMMENT" ? "Add a usage example." : null };

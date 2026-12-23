@@ -37,6 +37,16 @@ function parseReview(raw) {
       (review.verdict === "REQUEST_CHANGES" && !hasBlocker)) {
     throw new Error("Review findings contradict the verdict.");
   }
+  if (review.verdict === "REQUEST_CHANGES") {
+    if (review.checks.every(row => row.status === "passed")) {
+      throw new Error("Review scorecard cannot pass every check when requesting changes.");
+    }
+    for (const finding of review.findings) {
+      if (finding.blocking && finding.check !== null && review.checks[finding.check - 1].status !== "failed") {
+        throw new Error("Blocking finding must reference a failed scorecard check.");
+      }
+    }
+  }
   if (isPassingVerdict(review.verdict) && review.checks.some(row =>
     row.status === "failed" || row.status === "not_reviewed" ||
     (row.status === "suggestion" && review.verdict === "APPROVE"))) {

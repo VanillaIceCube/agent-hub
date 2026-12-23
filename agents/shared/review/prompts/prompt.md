@@ -6,7 +6,7 @@ Start with read_evidence on evidence.json with section null and offset 0. Jump t
 
 Read the current run ID, attempt, results and eligibility from evidence.json. Other runs are historical context. Choose one verdict in this order.
 
-- REQUEST_CHANGES for at least one verified blocking defect introduced by this PR. Mark only those findings as blocking.
+- REQUEST_CHANGES for at least one verified blocking defect introduced by this PR. Mark only those findings as blocking. Mark each check linked to a blocker as failed. A change request cannot report all three checks as passed.
 - INCOMPLETE if essential evidence is missing or eligible is false and there is no verified blocking finding. Explain what prevented a complete review.
 - COMMENT for a complete, eligible review with useful optional feedback. Include at least one nonblocking finding or general_suggestion. A comment does not count as an approval.
 - APPROVE for a complete, eligible review with no concerns. Leave findings empty and general_suggestion null.
