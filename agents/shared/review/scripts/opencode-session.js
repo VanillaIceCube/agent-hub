@@ -7,8 +7,10 @@ const fs = require("node:fs");
 const http = require("node:http");
 const { createInterface } = require("node:readline");
 
+const nativeFunctions = ["read", "glob", "grep", "edit", "write", "shell"];
+
 function openCodeConfig(url) {
-  const allowed = ["read", "glob", "grep", "edit", "write", "patch", "shell", "jv_*"];
+  const allowed = [...nativeFunctions, "patch", "jv_*"];
   return {
     providers: { openai: { settings: { baseURL: url + "/v1" } } },
     permissions: [
@@ -88,9 +90,9 @@ async function runSession() {
   server.close();
   input.close();
   process.stdin.unref();
-  if (code !== 0) throw new Error("OpenCode failed");
+  if (code !== 0) process.exitCode = 2;
 }
 
 if (require.main === module) runSession().catch(() => process.exit(1));
 
-module.exports = { openCodeConfig };
+module.exports = { nativeFunctions, openCodeConfig };

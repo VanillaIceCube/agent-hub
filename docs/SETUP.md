@@ -14,7 +14,7 @@ npm ci --ignore-scripts --no-audit --no-fund
 
 Run `npm test` to test all four agents and their shared actions. The tests simulate GitHub and OpenAI. [Test coverage and fixtures](MAINTENANCE.md#-local-checks)
 
-To include the real OpenCode session test, start Docker with Linux containers. Set `OPENCODE_TEST_BINARY` locally to the absolute path of the extracted Linux x64 binary from the [verified release](../.github/actions/run-ai-review/action.yml). Run `npm test` on an x64 host. The test uses simulated model responses and needs no API key. The workflow downloads and verifies its own binary.
+AgentHub CI runs a real offline OpenCode session with simulated model replies. It uses the [same verified release](../agents/shared/review/scripts/opencode-container.js) as the reviewers and needs no API key. To include this test locally on x64, start Docker with Linux containers, set `OPENCODE_TEST_BINARY` to the absolute path of the extracted Linux x64 binary and run `npm test`.
 
 ### Playwright MCP
 

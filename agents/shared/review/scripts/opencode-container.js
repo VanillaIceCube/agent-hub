@@ -13,6 +13,17 @@ const limits = ["--rm", "--init", "--user=node", "--cap-drop=ALL", "--security-o
   "--memory=3g", "--cpus=2", "--pids-limit=256"];
 const mount = directory => "type=bind,source=" + directory + ",target=/inputs,readonly";
 
+function installOpenCode(directory) {
+  const url = "https://github.com/anomalyco/opencode/releases/download/v2.6.7/opencode-linux-x64.tar.gz";
+  const sha256 = "528ca8f31e1260ac12e3a1898227637fec5254fd0286f0b56dbe740b8ba87217";
+  fs.mkdirSync(directory);
+  execFileSync("curl", ["--fail", "--silent", "--show-error", "--location", "--max-time", "90",
+    "--proto", "=https", url, "-o", "cli.tar.gz"], { cwd: directory });
+  execFileSync("sha256sum", ["--check"], { cwd: directory, input: sha256 + "  cli.tar.gz\n" });
+  execFileSync("tar", ["xzf", "cli.tar.gz", "opencode"], { cwd: directory });
+  fs.unlinkSync(path.join(directory, "cli.tar.gz"));
+}
+
 function prepareOpenCodeWorkspace(directory, repo, pr) {
   fs.copyFileSync(path.join(__dirname, "opencode-session.js"), path.join(directory, "opencode-session.js"));
   const git = (...args) => execFileSync("git", ["-C", "subject", ...args], { maxBuffer: 8 * 1024 * 1024 });
@@ -64,7 +75,8 @@ async function runOpenCode({ directory, role, settings, prompt, signal }, handle
     }
     const result = await closed;
     if (result instanceof Error) throw result;
-    if (result[0] !== 0) throw new Error("OpenCode session failed");
+    if (result[0] === 2) throw new Error("OpenCode session failed");
+    if (result[0] !== 0) throw new Error("OpenCode container failed");
   } finally {
     child.stdin.end();
     if (child.exitCode === null) {
@@ -78,4 +90,6 @@ async function runOpenCode({ directory, role, settings, prompt, signal }, handle
   }
 }
 
-module.exports = { prepareOpenCodeWorkspace, runOpenCode };
+if (require.main === module) installOpenCode(process.argv[2]);
+
+module.exports = { installOpenCode, prepareOpenCodeWorkspace, runOpenCode };

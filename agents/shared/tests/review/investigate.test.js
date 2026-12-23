@@ -40,10 +40,46 @@ test("failed requests never leak provider errors or retry denied requests", asyn
     }), error => failureMessage(error) === "OpenAI request failed with HTTP " + status + ".");
     assert.equal(requests, 1);
   }
-  await assert.rejects(investigate(input, async () => response(message("invalid JSON"))));
+  await assert.rejects(investigate(input, async () => response(message("private invalid JSON"))),
+    error => failureMessage(error) === "The model returned a verdict that failed review validation.");
   const answer = message(JSON.stringify(approval));
   await assert.rejects(investigate(input, async () => response(answer, "incomplete")), /incomplete/i);
   await assert.rejects(investigate(input, async () => response(answer)), /Missing review evidence/);
+});
+
+test("an incomplete response retains its usage and missing token counts stay unknown", async t => {
+  const input = { role: "obi-wan", apiKey: "fixture", instructions: "Review the fixture.", index: reviewWorkspace(t) };
+  const log = t.mock.method(console, "log", () => {});
+  const answer = message(JSON.stringify({ ...approval, verdict: "INCOMPLETE" }));
+  await assert.rejects(investigate(input, async () => response(answer, "incomplete")),
+    error => failureMessage(error) === "The review ended without a complete model response.");
+  const result = await investigate(input, async () => response(answer, "completed", null));
+  assert.equal(JSON.parse(result).verdict, "INCOMPLETE");
+  const [partial, unknown] = log.mock.calls.map(entry => JSON.parse(entry.arguments[1]));
+  assert.equal(partial.inputTokens, 101);
+  assert.equal(partial.outputTokens, 15);
+  assert.equal(unknown.inputTokens, null);
+  assert.equal(unknown.outputTokens, null);
+  assert.equal(unknown.cachedInputTokens, null);
+});
+
+test("a lost evidence page blocks the next model request even with a matching call ID", async t => {
+  const input = { role: "obi-wan", apiKey: "fixture", instructions: "Review the fixture.", index: reviewWorkspace(t) };
+  for (const lost of ["read_evidence", "get_diff"]) {
+    const steps = [
+      call("read_evidence", { file: "evidence.json", section: null, offset: 0 }),
+      call("get_diff", { view: "patch", path: null, offset: 0 }),
+      message(JSON.stringify(approval)),
+    ];
+    const run = (options, handle) => simulateOpenCode(options, async (route, body) => {
+      const reply = await handle(route, body);
+      if (route !== "/mcp" || JSON.parse(body).params?.name !== lost) return reply;
+      return Response.json({ result: { isError: true, content: [{ type: "text", text: "Tool timed out." }] } });
+    });
+    await assert.rejects(reviewWithOpenCode(input, { run, fetch: async () => response(steps.shift()) }),
+      /Undelivered review evidence/);
+    assert.equal(steps.length, lost === "read_evidence" ? 2 : 1);
+  }
 });
 
 test("the last turn can deliver a verdict and an exhausted run still reports usage", async t => {

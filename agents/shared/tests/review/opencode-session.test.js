@@ -5,7 +5,7 @@ const fs = require("node:fs");
 const path = require("node:path");
 const test = require("node:test");
 const { openCodeConfig } = require("../../review/scripts/opencode-session");
-const { prepareOpenCodeWorkspace } = require("../../review/scripts/opencode-container");
+const { installOpenCode, prepareOpenCodeWorkspace } = require("../../review/scripts/opencode-container");
 const { investigate } = require("../../review/scripts/investigate");
 const { response, call, message } = require("../fixtures/responses");
 const { reviewWorkspace } = require("../fixtures/review-workspace");
@@ -21,13 +21,18 @@ test("the offline CLI routes both OpenAI and evidence requests to its local rela
 });
 
 const binary = process.env.OPENCODE_TEST_BINARY;
-test("OpenCode reads trusted evidence and runs offline tests in a disposable copy", { skip: !binary }, async t => {
+const inActions = process.env.GITHUB_ACTIONS === "true";
+test("OpenCode reads trusted evidence and runs offline tests in a disposable copy", { skip: !inActions && !binary }, async t => {
   const index = reviewWorkspace(t, {
     "app.js": "console.log('original head')\n", "opencode.json": "invalid project configuration",
   });
   const directory = path.resolve("inputs");
-  fs.mkdirSync(directory);
-  fs.copyFileSync(binary, path.join(directory, "opencode"));
+  if (inActions) {
+    installOpenCode(directory);
+  } else {
+    fs.mkdirSync(directory);
+    fs.copyFileSync(binary, path.join(directory, "opencode"));
+  }
   prepareOpenCodeWorkspace(directory, "agent-hub", index.pr);
   const command = "test -z \"$GITHUB_TOKEN$GITHUB_OUTPUT\" && test \"$OPENAI_API_KEY\" = local-only && " +
     "test ! -e /var/run/docker.sock && test ! -e /sys/class/net/eth0 && " +
@@ -41,7 +46,10 @@ test("OpenCode reads trusted evidence and runs offline tests in a disposable cop
   const outputs = [];
   const raw = await investigate({ directory, index, role: "obi-wan", apiKey: "fixture", instructions: "Review the change." }, {
     fetch: async (_url, options) => {
-      const last = JSON.parse(options.body).input.at(-1);
+      const { input, tools } = JSON.parse(options.body);
+      assert.ok(tools.some(tool => tool.name === "shell" && tool.type === "function"));
+      assert.ok(tools.some(tool => tool.name === "patch" && tool.type === "custom"));
+      const last = input.at(-1);
       if (last.type === "function_call_output") outputs.push(last.output);
       return response(steps.shift());
     },

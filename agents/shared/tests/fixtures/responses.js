@@ -1,11 +1,13 @@
 "use strict";
 
-function response(item, status = "completed") {
+const usage = { input_tokens: 101, output_tokens: 15, total_tokens: 116,
+  output_tokens_details: { reasoning_tokens: 2 }, input_tokens_details: { cached_tokens: 0 } };
+
+function response(item, status = "completed", tokens = usage) {
   const output = [item].flat();
   const result = {
     id: "resp_fixture", created_at: 1, status, object: "response", model: "gpt-6-luna", output,
-    usage: { input_tokens: 101, output_tokens: 15, total_tokens: 116,
-      output_tokens_details: { reasoning_tokens: 2 }, input_tokens_details: { cached_tokens: 0 } },
+    usage: tokens,
   };
   const events = [];
   const add = (type, data) => events.push({ type, sequence_number: events.length, ...data });

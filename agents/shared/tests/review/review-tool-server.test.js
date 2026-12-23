@@ -24,10 +24,24 @@ test("unrequested, changed or replayed tool calls cannot claim coverage", async 
   assert.ok((await invoke(server, "get_diff", patch)).isError);
   assert.equal(reads.size, 0);
   server.expectCall(call("get_diff", patch));
-  assert.match((await invoke(server, "get_diff", patch)).content[0].text, /\+added/);
+  const output = (await invoke(server, "get_diff", patch)).content[0].text;
+  assert.match(output, /\+added/);
+  assert.equal(reads.size, 0);
+  server.confirmDelivery(output);
   assert.ok(reads.has("completePatch"));
   assert.ok((await invoke(server, "get_diff", patch)).isError);
   assert.equal(calls.get_diff, 1);
+});
+
+test("search arguments are normalized before matching the authorized call", async t => {
+  const create = t.mock.fn(async () => ({ status: "completed", output_text: "Public docs" }));
+  const server = createReviewToolServer(reviewWorkspace(t), new Set(), {}, { responses: { create } });
+  const args = { query: "  Node.js documentation " };
+  server.expectCall(call("search_web", args));
+  assert.ok((await invoke(server, "search_web", { query: "different topic" })).isError);
+  assert.match((await invoke(server, "search_web", args)).content[0].text, /Public docs/);
+  assert.ok((await invoke(server, "search_web", args)).isError);
+  assert.equal(create.mock.callCount(), 1);
 });
 
 test("Context7 results cross MCP and a lookup failure keeps private details out of the session", async t => {
