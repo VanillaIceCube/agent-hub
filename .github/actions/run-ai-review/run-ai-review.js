@@ -22,12 +22,23 @@ async function prepare(client, env, fetchRepo = fetchObjects, prepareWorkspace =
     if (sibling !== repo) siblings[sibling] = fetchRepo("siblings/" + sibling, sibling, ["refs/heads/main:refs/heads/main"]);
   }
 
-  const evidence = await collect(github, context.repo, pr, env);
+  const snapshot = await reviewer.readRecords?.(github, context);
+  const evidence = await collect(github, context.repo, pr, env, snapshot?.linked);
+  if (snapshot) {
+    evidence.bookkeeping = snapshot.records;
+    core.setOutput("record_hash", snapshot.hash);
+  }
   const gates = JSON.parse(env.GATES);
   Object.assign(evidence, await dependencyEvidence(client, env));
   evidence.security = await securityEvidence(client, gates, env);
   const results = Object.fromEntries(Object.entries(gates).filter(([key]) => key.endsWith("_result")));
-  const blockers = reviewer.approvalBlockers({ gates, evidence });
+  results.build_scope = gates.build_scope;
+  const gateChecks = reviewer.gateChecks?.({ gates, evidence }) || [];
+  const blockers = reviewer.approvalBlockers?.({ gates, evidence }) || [];
+  for (const check of gateChecks) {
+    if (check.status === "failed" || check.status === "unavailable") blockers.push(check.detail);
+  }
+  core.setOutput("gate_checks", JSON.stringify(gateChecks));
   const eligible = blockers.length === 0;
   core.setOutput("eligible", String(eligible));
   core.setOutput("blockers", blockers.join(". "));
@@ -50,6 +61,7 @@ async function run(env, options) {
   const raw = await investigate({
     directory: path.join(env.RUNNER_TEMP, "opencode"),
     role: env.REVIEWER,
+    reviewer: reviewerFor(env.REVIEWER),
     apiKey: env.OPENAI_API_KEY,
     model: env.MODEL,
     reasoningEffort: env.REASONING_EFFORT,

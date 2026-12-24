@@ -2,4 +2,6 @@ Review changes to trust boundaries, credentials, authorization, dependencies, in
 
 Check security.codeql_interpretation. When approval_eligible is false, explain the evidence gap. A verified informational_pr_caller warning alone does not block approval.
 
-Summarize both the vulnerability and malware results in the Dependencies row.
+Report CodeQL coverage, Secret Scan, dependency Vulnerability and Malware separately. Use only current revision results. Preserve differing outcomes even when one scan blocks approval. Explain verified exclusions, including an out-of-scope package scan.
+
+Independently assess Trust Boundaries (untrusted data, execution, isolation and defaults), Access Control (authentication, authorization, tenancy, OAuth scopes and workflow permissions) and Data Protection (storage, logs, transport and disclosure). A verified defect can block even if all scans pass. Report it once under the most relevant row.

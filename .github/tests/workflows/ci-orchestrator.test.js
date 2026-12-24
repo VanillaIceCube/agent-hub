@@ -11,15 +11,15 @@ const workflow = YAML.parse(fs.readFileSync(path.join(__dirname, "../../workflow
 test("Required CI waits for all gates and restricts reviewer credentials to same-repo PRs", () => {
   assert.equal(workflow.name, "CI · Orchestrator");
   const { jobs } = workflow;
-  const gates = ["lints", "tests", "codeql", "secrets", "dependency-vulnerability", "dependency-malware"];
-  for (const [id, file] of [["lints", "gate-lint"], ["tests", "gate-test"]]) {
+  const gates = ["lints", "tests", "build", "codeql", "secrets", "dependency-vulnerability", "dependency-malware"];
+  for (const [id, file] of [["lints", "gate-lint"], ["tests", "gate-test"], ["build", "gate-build"]]) {
     assert.equal(jobs[id].uses, "VanillaIceCube/infrastructure/.github/workflows/" + file + ".yml@main");
     assert.deepEqual(jobs[id].with, { application: false });
   }
   assert.equal(jobs.result.name, "Required CI");
   assert.equal(jobs.result.if, "always()");
   assert.deepEqual(jobs.result.permissions, {});
-  const reviewers = ["code-review", "build-review", "security-review"];
+  const reviewers = ["code-review", "build-review", "security-review", "bookkeeping-review"];
   assert.deepEqual([...jobs.result.needs].sort(), [...gates, ...reviewers].sort());
   assert.equal(jobs.result.steps[0].env.REVIEW_RESULT,
     "${{ vars.AGENT_HUB_PR_REVIEW_ENABLED == 'true' && github.event.pull_request.head.repo.full_name == github.repository && 'success' || 'skipped' }}");
@@ -42,7 +42,7 @@ test("Required CI waits for all gates and restricts reviewer credentials to same
 });
 
 test("all reviewers keep separate credentials and run trusted code before and after the investigation", () => {
-  for (const kind of ["code", "build", "security"]) {
+  for (const kind of ["code", "build", "security", "bookkeeping"]) {
     const caller = workflow.jobs[kind + "-review"];
     assert.equal(caller.with.lint_evidence, undefined);
     assert.equal(caller.with.test_evidence, undefined);
@@ -85,6 +85,10 @@ test("all reviewers keep separate credentials and run trusted code before and af
     assert.equal(publish.uses, "./.github/actions/publish-ai-review");
     assert.equal(publish.with.eligible, "${{ needs.investigate.outputs.eligible }}");
     assert.equal(publish.with.blockers, "${{ needs.investigate.outputs.blockers }}");
+    if (kind === "build" || kind === "security") {
+      assert.equal(investigate.outputs.gate_checks, "${{ steps.investigate.outputs.gate_checks }}");
+      assert.equal(publish.with.gate_checks, "${{ needs.investigate.outputs.gate_checks }}");
+    }
     assert.equal(publish.with.review, "${{ needs.investigate.outputs.review }}");
     assert.doesNotMatch(JSON.stringify(review), /OPENAI_API_KEY/);
   }

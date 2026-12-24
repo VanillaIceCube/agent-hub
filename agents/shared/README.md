@@ -6,7 +6,7 @@ Put reusable capabilities here, even when only one workflow currently has permis
 
 [Core scripts](core/scripts/) provide the [prompt loader](core/scripts/prompts.js), GitHub and OpenAI clients and the list of participating repositories. Both review and triage use them.
 
-[Tools](core/tools/) are capabilities an agent can invoke. The [review runner](review/scripts/investigate.js) registers the same set for all three reviewers. The calling workflow supplies the evidence and credentials.
+[Tools](core/tools/) are capabilities an agent can invoke. The [review runner](review/scripts/investigate.js) registers the same set for all four reviewers. The calling workflow supplies the evidence and credentials.
 
 | Module | Capability |
 | --- | --- |
@@ -22,7 +22,7 @@ The [shared action](../../.github/actions/run-ai-review/) prepares Git, CI and a
 
 [Shared prompts](review/prompts/) guide the investigation. The [review configuration](review/config/) defines the verdict format. The [verdict validator](review/scripts/validate-verdict.js) checks the result and approval eligibility. The [publisher](../../.github/actions/publish-ai-review/) verifies added lines and checks the live revisions before writing.
 
-Each PR reviewer can inspect [major upgrade releases](review/scripts/get-major-upgrade-evidence.js) and [auto-merge evidence](review/scripts/get-auto-merge-evidence.js) when relevant. Infrastructure skips the auto-merge lookup. The [scanner reader](review/scripts/get-security-evidence.js) collects evidence separately from the [CodeQL coverage assessment](review/scripts/evaluate-codeql-results.js). All three reviewers see the same filtered details. RoboCop uses the assessment to decide whether a security approval is possible.
+Each PR reviewer can inspect [major upgrade releases](review/scripts/get-major-upgrade-evidence.js) and [auto-merge evidence](review/scripts/get-auto-merge-evidence.js) when relevant. Infrastructure skips the auto-merge lookup. The [scanner reader](review/scripts/get-security-evidence.js) collects evidence separately from the [CodeQL coverage assessment](review/scripts/evaluate-codeql-results.js). All four reviewers see the same filtered details. RoboCop uses the assessment to decide whether a security approval is possible.
 
 ## Issue triage
 

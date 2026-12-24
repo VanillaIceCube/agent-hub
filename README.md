@@ -9,8 +9,9 @@ applications using these workflows include [Notoli](https://github.com/VanillaIc
 ## ✨ Features
 
 - [Clerk Kent](docs/SETUP.md#github-issue-intake) fills missing fields and connects related work when an issue opens.
-- Code reviews covering diffs, prior feedback, and major dependency upgrades.
-- Build reviews with lint and test results for the current commit.
+- Code reviews covering behavior, architecture, parity and major dependency upgrades.
+- [Bookkeeping reviews](agents/clerk-kent/README.md#bookkeeping-review) for issues, PR details, documentation and changelogs.
+- Build reviews with independent lint, test and build results for the current commit.
 - Security reviews of scan coverage, dependency changes, malware findings, and secret scan results.
 - GitHub issue tracking for new, updated, and resolved security alerts.
 - Independent controls for PR reviews, issue triage and security alert triage.

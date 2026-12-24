@@ -49,6 +49,7 @@ async function linkedBothWays(github, left, right, { kind = "peer", allowClosedT
 async function linkIfMissing(github, left, right, options = {}) {
   const { kind = "peer", reload, label } = options;
   if (left.id === right.id || await linkedBothWays(github, left, right, options)) return false;
+  await options.beforeWrite?.();
   if (kind === "peer") {
     await github.graphql(
       `mutation($issueId: ID!, $relatedIssueId: ID!) {

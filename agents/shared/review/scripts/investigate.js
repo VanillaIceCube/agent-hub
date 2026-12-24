@@ -1,7 +1,6 @@
 "use strict";
 
-const schema = require("../config/review.schema.json");
-const { isPassingVerdict, parseReview } = require("./validate-verdict");
+const { isPassingVerdict, parseReview, reviewSchema } = require("./validate-verdict");
 const { messageTexts, modelSettings } = require("../../core/scripts/openai");
 const { runOpenCodeAgent } = require("../../core/scripts/opencode-runner");
 const { gitTools } = require("../../core/tools/git");
@@ -13,7 +12,7 @@ function tokenTotal(previous, count) {
   return previous !== null && Number.isSafeInteger(count) ? previous + count : null;
 }
 
-async function investigate({ role, apiKey, model, reasoningEffort, instructions, index, directory },
+async function investigate({ reviewer, role, apiKey, model, reasoningEffort, instructions, index, directory },
   runtime) {
   if (!apiKey) throw new Error("Missing reviewer key");
   const settings = modelSettings(model, reasoningEffort);
@@ -29,7 +28,7 @@ async function investigate({ role, apiKey, model, reasoningEffort, instructions,
       body: {
         ...settings, instructions, max_output_tokens: 8192,
         input: "Read evidence.json with jv_read_evidence and inspect the patch with jv_get_diff. Return only the JSON verdict.",
-        text: { format: { type: "json_schema", name: "review", strict: true, schema } },
+        text: { format: { type: "json_schema", name: "review", strict: true, schema: reviewSchema(reviewer) } },
       },
       tools: client => [
         ...gitTools(index, pendingReads), evidenceTool(index, pendingReads),
@@ -45,7 +44,7 @@ async function investigate({ role, apiKey, model, reasoningEffort, instructions,
     }, runtime);
     let verdict;
     try {
-      verdict = parseReview(messageTexts(response.output).join(""));
+      verdict = parseReview(messageTexts(response.output).join(""), reviewer);
     } catch {
       throw new Error("Invalid review verdict");
     }

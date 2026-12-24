@@ -85,4 +85,33 @@ async function repositoryEvidence(repository, token, topic, get = request) {
   }
 }
 
-module.exports = { repositoryEvidence, topics: Object.keys(sources), filtered, discussion, cleanEvidence };
+const reviewIssueFields = `
+  number title body repository { nameWithOwner isPrivate }
+  issueFieldValues(first:10) { nodes { ... on IssueFieldSingleSelectValue { name } } }
+  status { name }
+`;
+
+function reviewIssue(issue) {
+  return {
+    repository: issue.repository.nameWithOwner, number: issue.number, title: filtered(issue.title),
+    fields: issue.issueFieldValues.nodes, status: issue.status?.name,
+    description: filtered((issue.body || "").split("<details>")[0]).slice(0, 12000),
+  };
+}
+
+async function linkedIssues(github, target, extraFields = "") {
+  const { repository } = await github.graphql(`query($owner:String!, $repo:String!, $number:Int!) {
+    repository(owner:$owner,name:$repo) { pullRequest(number:$number) {
+      closingIssuesReferences(first:10) {
+        nodes { ${reviewIssueFields} ${extraFields} }
+        pageInfo { hasNextPage }
+      }
+    } }
+  }`, target);
+  const page = repository.pullRequest.closingIssuesReferences;
+  if (page.pageInfo.hasNextPage) throw new Error("Too many linked issues for a complete review.");
+  return page.nodes.filter(issue => issue.repository.isPrivate === false &&
+    repositories.some(repo => owner + "/" + repo === issue.repository.nameWithOwner));
+}
+
+module.exports = { linkedIssues, reviewIssue, reviewIssueFields, repositoryEvidence, topics: Object.keys(sources), filtered, discussion, cleanEvidence };

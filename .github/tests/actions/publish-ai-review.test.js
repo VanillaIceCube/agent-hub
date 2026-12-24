@@ -5,9 +5,12 @@ const fs = require("node:fs");
 const test = require("node:test");
 const YAML = require("yaml");
 const path = require("node:path");
-const { client, pr, finding, changeRequest: result, approval } = require("../../../agents/shared/tests/fixtures/review");
+const { client, pr, finding, changeRequest, forReviewer } = require("../../../agents/shared/tests/fixtures/review");
 const report = require("../../actions/publish-ai-review/publish-ai-review");
 
+const { reviewerFor } = require("../../scripts/review-context");
+const approval = forReviewer(reviewerFor("obi-wan"));
+const result = forReviewer(reviewerFor("obi-wan"), changeRequest);
 const comment = { ...approval, verdict: "COMMENT", general_suggestion: "Consider adding an empty-list example to the guide." };
 const env = { REVIEWER: "obi-wan", ELIGIBLE: "true", REVIEW: JSON.stringify(result), APP_SLUG: "reviewer" };
 
@@ -44,7 +47,7 @@ test("publishes a native review against the expected commit and verifies the App
       assert.equal(request.comments.length, review.findings.length);
       assert.ok(request.body.endsWith("<!-- agent-hub-run:21:" + pr.head.sha + ":2 -->"));
       if (review === comment) assert.ok(request.body.includes(comment.general_suggestion));
-      if (review === approval) assert.doesNotMatch(request.body, /General suggestion|Overall CI/);
+      if (review === approval) assert.doesNotMatch(request.body, /General Suggestion|Overall CI/);
       if (review === result) {
         const [{ body, ...target }] = request.comments;
         assert.deepEqual(target, { path: finding.path, line: finding.line, side: "RIGHT" });
@@ -72,7 +75,7 @@ test("optional inline comments have table headers and keep general advice off th
     await report(run, { ...env, REVIEW: JSON.stringify(review) });
     assert.equal(run.core.failure, undefined);
     assert.equal(posted.event, "COMMENT");
-    assert.equal(posted.body.includes("General suggestion"), Boolean(general_suggestion));
+    assert.equal(posted.body.includes("General Suggestion"), Boolean(general_suggestion));
     assert.equal(posted.body.includes(comment.general_suggestion), Boolean(general_suggestion));
     assert.equal(posted.comments.length, 1);
     const { body, path, line } = posted.comments[0];
@@ -101,7 +104,7 @@ test("the upgrade brief keeps its sources without letting model text forge a run
   };
   const run = client();
   run.github.rest.pulls.createReview = async ({ body }) => {
-    assert.match(body, /## 📦 Major upgrade brief/);
+    assert.match(body, /## 📦 Major Upgrade Brief/);
     const sources = body.split("\n").filter(line => line.startsWith("- **Sources:**"));
     assert.deepEqual(sources, ["- **Sources:** https://example.org/release"]);
     assert.equal(body.match(/<!-- agent-hub-run:/g).length, 1);
@@ -116,7 +119,7 @@ test("a rejected approval shows the actual gate and never posts a passing review
     const run = client();
     run.github.rest.pulls.createReview = async () => assert.fail("Unexpected publication");
     await report(run, { ...env, REVIEWER: "robo-cop", ELIGIBLE: "false", BLOCKERS: "Malware scan did not pass",
-      REVIEW: JSON.stringify(verdict === "COMMENT" ? comment : approval) });
+      REVIEW: JSON.stringify(forReviewer(reviewerFor("robo-cop"), verdict === "COMMENT" ? comment : approval)) });
     assert.match(run.core.rendered, /BLOCKED.*Proposed verdict.*Publication withheld/);
     assert.ok(run.core.rendered.includes(verdict));
     assert.match(run.core.rendered, /Malware scan did not pass/);
@@ -138,7 +141,7 @@ test("comments cannot bypass missing evidence or a required major upgrade brief"
   for (const patch of [{ MAJOR: "true" }, { ELIGIBLE: "" }, { REVIEWER: "robo-cop", ELIGIBLE: "false" },
     { REVIEWER: "lint-eastwood", ELIGIBLE: "false" }]) {
     const run = client();
-    await report(run, { ...env, REVIEW: JSON.stringify(comment), ...patch });
+    await report(run, { ...env, REVIEW: JSON.stringify(forReviewer(reviewerFor(patch.REVIEWER || env.REVIEWER), comment)), ...patch });
     assert.ok(run.core.failure);
   }
 });
@@ -147,7 +150,7 @@ test("a missing brief, failed security checks and incomplete investigations cann
   for (const patch of [{ MAJOR: "true" }, { REVIEWER: "robo-cop", ELIGIBLE: "false" }, { ELIGIBLE: "" },
     { REVIEW: JSON.stringify({ ...approval, verdict: "INCOMPLETE" }) }]) {
     const run = client();
-    await report(run, { ...env, REVIEW: JSON.stringify(approval), ...patch });
+    await report(run, { ...env, REVIEW: JSON.stringify(forReviewer(reviewerFor(patch.REVIEWER || env.REVIEWER))), ...patch });
     assert.ok(run.core.failure);
   }
 });
@@ -163,4 +166,62 @@ test("refuses stale reviews, invalid coordinates, self reviews and contradictory
   await assert.rejects(report(client(), { ...env, REVIEW: JSON.stringify(outside) }), /outside/);
   const contradictory = { ...result, verdict: "APPROVE" };
   await assert.rejects(report(client(), { ...env, REVIEW: JSON.stringify(contradictory) }), /contradict/);
+});
+
+test("RoboCop keeps scanner outcomes separate and can block on access control with all scans green", async () => {
+  const reviewer = reviewerFor("robo-cop");
+  for (const [row, issue] of [[3, "Vulnerability"], [4, "Malware"], [6, "Access Control"]]) {
+    const run = client();
+    const review = forReviewer(reviewer);
+    review.verdict = "REQUEST_CHANGES";
+    review.checks[row - 1] = { status: "failed", detail: "Verified defect." };
+    review.findings = [{ ...finding, check: row }];
+    const gates = { codeql: "success", secret_scan: "success", dependency_vulnerability: row === 3 ? "failure" : "success",
+      dependency_malware: row === 4 ? "failure" : "success" };
+    const checks = reviewer.gateChecks({ evidence: { security: { upstream_gates: gates,
+      codeql_interpretation: { approval_eligible: true } } } });
+    const blockers = checks.filter(check => check.status === "failed").map(check => check.detail);
+    run.github.rest.pulls.createReview = async request => {
+      const rows = request.body.split("\n").filter(line => line.startsWith("| **"));
+      assert.equal(rows.length, 7);
+      assert.ok(rows[row - 1].includes(issue) && rows[row - 1].includes("Failed"));
+      for (const check of [1, 2, 3, 4]) if (check !== row) assert.match(rows[check - 1], /Passed/);
+      return { data: { user: { login: "reviewer[bot]" }, commit_id: pr.head.sha, state: "CHANGES_REQUESTED" } };
+    };
+    await report(run, { ...env, REVIEWER: "robo-cop", ELIGIBLE: String(!blockers.length),
+      GATE_CHECKS: JSON.stringify(checks), BLOCKERS: blockers.join(". "), REVIEW: JSON.stringify(review) });
+    assert.match(run.core.rendered, /BLOCKED.*Published/);
+  }
+});
+
+test("the publisher withholds an approval without trusted gate evidence", async () => {
+  const run = client();
+  const review = forReviewer(reviewerFor("lint-eastwood"));
+  await assert.rejects(report(run, { ...env, REVIEWER: "lint-eastwood", REVIEW: JSON.stringify(review) }),
+    /Missing trusted gate/);
+});
+
+test("a failed Clerk Kent write leaves the check blocked and still posts the assessment safely", async () => {
+  const reviewer = reviewerFor("clerk-kent");
+  for (const base of [undefined, changeRequest]) {
+    const live = { ...pr, user: { login: "VanillaIceCube" } };
+    const run = client(live);
+    run.context = { ...run.context, payload: { ...run.context.payload, pull_request: live } };
+    const review = forReviewer(reviewer, base);
+    review.bookkeeping.title = "Revised title";
+    const { hash } = await reviewer.readRecords(run.github, run.context);
+    run.github.rest.pulls.update = async () => { throw Object.assign(new Error("private payload"), { status: 403 }); };
+    run.github.rest.pulls.createReview = async request => {
+      assert.equal(request.event, base ? "REQUEST_CHANGES" : "COMMENT");
+      assert.match(request.body, /Bookkeeping stopped while updating the pull request.*403/);
+      assert.doesNotMatch(request.body, /📝 Updated|✅ Approved|private payload/);
+      assert.equal(request.comments.length, base ? 1 : 0);
+      return { data: { user: { login: "reviewer[bot]" }, commit_id: pr.head.sha,
+        state: base ? "CHANGES_REQUESTED" : "COMMENTED" } };
+    };
+    await report(run, { ...env, REVIEWER: "clerk-kent", RECORD_HASH: hash, REVIEW: JSON.stringify(review) });
+    assert.match(run.core.failure, /Bookkeeping stopped/);
+    assert.match(run.core.rendered, /BLOCKED.*Published/);
+    assert.doesNotMatch(run.core.rendered, /private payload/);
+  }
 });

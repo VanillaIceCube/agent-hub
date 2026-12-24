@@ -17,6 +17,12 @@ inputs:
     description: Optional reasoning effort for review and web search
     default: ''
 outputs:
+  gate_checks:
+    description: Verified scorecard rows from CI
+    value: ${{ steps.prepare.outputs.gate_checks }}
+  record_hash:
+    description: Reviewed PR and issue snapshot for Clerk Kent
+    value: ${{ steps.prepare.outputs.record_hash }}
   major:
     description: Whether Dependabot identified a major upgrade
     value: ${{ steps.dependabot-metadata.outputs.update-type == 'version-update:semver-major' }}

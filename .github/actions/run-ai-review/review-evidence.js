@@ -2,9 +2,8 @@
 
 const fs = require("node:fs");
 const { download, inspectArtifact } = require("./review-artifacts");
-const { filtered, cleanEvidence, repositoryEvidence } = require("../../../agents/shared/core/scripts/repository-evidence");
+const { filtered, cleanEvidence, repositoryEvidence, linkedIssues, reviewIssue } = require("../../../agents/shared/core/scripts/repository-evidence");
 const getSecurityEvidence = require("../../../agents/shared/review/scripts/get-security-evidence");
-const { owner, repositories } = require("../../../agents/shared/core/scripts/judeverse");
 const getAutoMergeEvidence = require("../../../agents/shared/review/scripts/get-auto-merge-evidence");
 const { readUpstreamMajorUpgradeEvidence } = require("../../../agents/shared/review/scripts/get-major-upgrade-evidence");
 
@@ -23,28 +22,14 @@ async function optional(read) {
   }
 }
 
-async function repositoryContext(github, target, pr, env) {
+async function repositoryContext(github, target, pr, env, reviewedIssues) {
   const read = (route, select) => optional(async () => select((await github.request("GET /repos/{owner}/{repo}/" + route, target)).data));
   const [rules, protection, permissions, releases, deployments, linked] = await Promise.all([
     ...["rules", "protection", "permissions"].map(topic => repositoryEvidence(pr.name, env.READ_TOKEN, topic)),
     read("releases", list => list.slice(0, 10).map(({ tag_name, published_at }) => ({ tag: filtered(tag_name), published_at }))),
     read("deployments", list => list.slice(0, 10).map(({ id, environment, sha, created_at }) =>
       ({ id, environment: filtered(environment), sha, created_at }))),
-    optional(async () => {
-      const data = await github.graphql(`query($owner:String!, $repo:String!, $number:Int!) {
-        repository(owner:$owner,name:$repo) { pullRequest(number:$number) {
-          closingIssuesReferences(first:10) { nodes { number title body repository { nameWithOwner isPrivate }
-            issueFieldValues(first:10) { nodes { ... on IssueFieldSingleSelectValue {name} } }
-            status { name }
-          } }
-        } }
-      }`, { ...target, number: pr.number });
-      return data.repository.pullRequest.closingIssuesReferences.nodes
-        .filter(issue => !issue.repository.isPrivate && repositories.some(repo => owner + "/" + repo === issue.repository.nameWithOwner))
-        .map(issue => ({ repository: issue.repository.nameWithOwner, number: issue.number,
-          title: filtered(issue.title), fields: issue.issueFieldValues.nodes, status: issue.status?.name,
-          description: filtered(issue.body.split("<details>")[0]).slice(0, 12000) }));
-    }),
+    reviewedIssues ?? optional(async () => (await linkedIssues(github, { ...target, number: pr.number })).map(reviewIssue)),
   ]);
   return { rules, protection, permissions, releases, deployments, linked };
 }
@@ -140,11 +125,11 @@ async function runEvidence(github, target, pr, env) {
   return runs;
 }
 
-async function collect(github, target, pr, env) {
+async function collect(github, target, pr, env, reviewedIssues) {
   fs.mkdirSync("evidence");
   return {
     runs: await runEvidence(github, target, pr, env),
-    repository: await repositoryContext(github, target, pr, env),
+    repository: await repositoryContext(github, target, pr, env, reviewedIssues),
   };
 }
 

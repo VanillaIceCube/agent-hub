@@ -4,6 +4,7 @@ const { owner, repositoryIds } = require("../../agents/shared/core/scripts/judev
 const { pullRequestParams } = require("../../agents/shared/core/scripts/github");
 
 const reviewers = {
+  "clerk-kent": require("../../agents/clerk-kent/review/scripts/reviewer"),
   "obi-wan": require("../../agents/obi-wan/review/scripts/reviewer"),
   "lint-eastwood": require("../../agents/lint-eastwood/review/scripts/reviewer"),
   "robo-cop": require("../../agents/robo-cop/review/scripts/reviewer"),

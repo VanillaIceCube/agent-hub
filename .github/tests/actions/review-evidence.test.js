@@ -30,6 +30,8 @@ test("keeps attempt and pending state, withholds reviewer jobs, and records unav
       if (method === "jobs") return [job, { ...job, id: 14, name: "AI Code Review / draft" },
         { ...job, id: 15, run_attempt: 1, name: "CodeQL / Results", status: "completed" },
         { ...job, id: 16, head_sha: "stale" }, { ...job, id: 17, run_attempt: 3 },
+        { ...job, id: 20, name: "Build / Frontend production build", status: "completed", conclusion: "failure",
+          steps: [{ name: "Build frontend for production", conclusion: "failure" }] },
         null, { ...job, id: 18, steps: undefined }, { ...job, id: 19, steps: [null] }];
       throw Object.assign(new Error("private details"), { status: 403 });
     },
@@ -41,9 +43,10 @@ test("keeps attempt and pending state, withholds reviewer jobs, and records unav
   assert.equal(data.runs[0].artifacts.status, "denied");
   const jobs = data.runs[0].jobs;
   assert.deepEqual(jobs.map(j => [j.id, j.attempt, j.status]), [
-    [13, 2, "queued"], [15, 1, "completed"], [18, 2, "queued"], [19, 2, "queued"],
+    [13, 2, "queued"], [15, 1, "completed"], [20, 2, "completed"], [18, 2, "queued"], [19, 2, "queued"],
   ]);
-  assert.deepEqual(jobs.map(job => job.steps), [[], [], { status: "unavailable" }, { status: "unavailable" }]);
+  assert.deepEqual(jobs.map(job => job.steps), [[], [],
+    [{ name: "Build frontend for production", conclusion: "failure" }], { status: "unavailable" }, { status: "unavailable" }]);
   const details = JSON.parse(fs.readFileSync(jobs[1].file, "utf8"));
   assert.equal(details.summary, "unverified");
   assert.equal(details.log.status, "denied");

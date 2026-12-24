@@ -11,6 +11,12 @@ on:
         type: string
       test_result:
         type: string
+      build_result:
+        type: string
+        required: true
+      build_scope:
+        type: string
+        required: true
       secret_scan_report:
         type: string
       secret_scan_result:

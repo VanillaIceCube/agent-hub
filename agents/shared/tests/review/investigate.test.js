@@ -4,16 +4,20 @@ const assert = require("node:assert/strict");
 const test = require("node:test");
 const { investigate: reviewWithOpenCode, failureMessage } = require("../../review/scripts/investigate");
 const { reviewWorkspace } = require("../fixtures/review-workspace");
-const { approval, changeRequest, finding } = require("../fixtures/review");
+const obi = require("../../../obi-wan/review/scripts/reviewer");
+const { forReviewer, approval: base, changeRequest: change, finding } = require("../fixtures/review");
 const { response, message, call, simulateOpenCode } = require("../fixtures/responses");
 const { gitTools } = require("../../core/tools/git");
+
+const approval = forReviewer(obi, base);
+const changeRequest = forReviewer(obi, change);
 
 function investigate(input, fetch) {
   return reviewWithOpenCode(input, { fetch, run: simulateOpenCode });
 }
 
 test("a workspace cannot submit a verdict, access a provider file or start a review without MCP", async t => {
-  const input = { role: "obi-wan", apiKey: "fixture", instructions: "Review the fixture.", index: reviewWorkspace(t) };
+  const input = { role: "obi-wan", reviewer: obi, apiKey: "fixture", instructions: "Review the fixture.", index: reviewWorkspace(t) };
   const run = body => reviewWithOpenCode(input, {
     fetch: assert.fail,
     run: async (_, handle) => handle("/v1/responses", JSON.stringify(body)),
@@ -26,7 +30,7 @@ test("a workspace cannot submit a verdict, access a provider file or start a rev
 });
 
 test("failed requests never leak provider errors or retry denied requests", async t => {
-  const input = { role: "obi-wan", apiKey: "fixture", instructions: "Review the fixture.", index: reviewWorkspace(t) };
+  const input = { role: "obi-wan", reviewer: obi, apiKey: "fixture", instructions: "Review the fixture.", index: reviewWorkspace(t) };
   await assert.rejects(investigate({ ...input, apiKey: "" }), /Missing reviewer key/);
   await assert.rejects(investigate({ ...input, model: "bad model" }, assert.fail),
     error => failureMessage(error) === "Check AGENT_HUB_PR_REVIEW_MODEL.");
@@ -48,7 +52,7 @@ test("failed requests never leak provider errors or retry denied requests", asyn
 });
 
 test("an incomplete response retains its usage and missing token counts stay unknown", async t => {
-  const input = { role: "obi-wan", apiKey: "fixture", instructions: "Review the fixture.", index: reviewWorkspace(t) };
+  const input = { role: "obi-wan", reviewer: obi, apiKey: "fixture", instructions: "Review the fixture.", index: reviewWorkspace(t) };
   const log = t.mock.method(console, "log", () => {});
   const answer = message(JSON.stringify({ ...approval, verdict: "INCOMPLETE" }));
   await assert.rejects(investigate(input, async () => response(answer, "incomplete")),
@@ -64,7 +68,7 @@ test("an incomplete response retains its usage and missing token counts stay unk
 });
 
 test("a lost evidence page blocks the next model request even with a matching call ID", async t => {
-  const input = { role: "obi-wan", apiKey: "fixture", instructions: "Review the fixture.", index: reviewWorkspace(t) };
+  const input = { role: "obi-wan", reviewer: obi, apiKey: "fixture", instructions: "Review the fixture.", index: reviewWorkspace(t) };
   for (const lost of ["read_evidence", "get_diff"]) {
     const steps = [
       call("read_evidence", { file: "evidence.json", section: null, offset: 0 }),
@@ -84,13 +88,13 @@ test("a lost evidence page blocks the next model request even with a matching ca
 
 test("the last turn can deliver a verdict and an exhausted run still reports usage", async t => {
   const index = reviewWorkspace(t);
-  const input = { role: "lint-eastwood", apiKey: "fixture", instructions: "Review the fixture.", index };
+  const input = { role: "lint-eastwood", reviewer: require("../../../lint-eastwood/review/scripts/reviewer"), apiKey: "fixture", instructions: "Review the fixture.", index };
   const log = t.mock.method(console, "log", () => {});
   const review = finalTurn => {
     let turn = 0;
     return investigate(input, async () => {
       turn++;
-      if (turn === finalTurn) return response(message(JSON.stringify(approval)));
+      if (turn === finalTurn) return response(message(JSON.stringify(base)));
       if (turn === 2) return response(call("get_diff", { view: "patch", path: null, offset: 0 }));
       return response(call("read_evidence", { file: "evidence.json", section: null, offset: 0 }, "read_" + turn));
     });
@@ -108,7 +112,7 @@ test("the last turn can deliver a verdict and an exhausted run still reports usa
 
 test("only an isolated request can use hosted search and its result returns to the reviewer", async t => {
   const log = t.mock.method(console, "log", () => {});
-  const input = { role: "obi-wan", apiKey: "fixture", model: "fixture-model", reasoningEffort: "high",
+  const input = { role: "obi-wan", reviewer: obi, apiKey: "fixture", model: "fixture-model", reasoningEffort: "high",
     instructions: "PRIVATE fixture", index: reviewWorkspace(t) };
   const requests = [];
   await investigate(input, async (url, options) => {
@@ -134,7 +138,7 @@ test("only an isolated request can use hosted search and its result returns to t
 
 test("a fragment cannot clear a review, but a verified defect can be reported before all files are read", async t => {
   const index = reviewWorkspace(t, { "app.js": "changed\n", "other.js": "other\n" });
-  const input = { role: "obi-wan", apiKey: "fixture", instructions: "Review the fixture.", index };
+  const input = { role: "obi-wan", reviewer: obi, apiKey: "fixture", instructions: "Review the fixture.", index };
   const patch = { view: "patch", path: "app.js", offset: 0 };
   const diff = gitTools(index).find(tool => tool.name === "get_diff");
   const { text } = diff.execute(patch);

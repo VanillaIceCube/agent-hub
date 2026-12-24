@@ -2,6 +2,13 @@
 
 All notable changes to this project are documented in this file.
 
+## 2026-12-24
+
+### Added
+
+- Clerk Kent reviews issue progress, PR details, documentation and changelogs. A failed update blocks CI while the review still reports verified changes and unresolved findings.
+- Obi-Wan now assesses six engineering areas. Lint Eastwood reports Build separately from Tests, and RoboCop distinguishes vulnerability and malware results from three security assessments.
+
 ## 2026-12-23
 
 ### Fixed
