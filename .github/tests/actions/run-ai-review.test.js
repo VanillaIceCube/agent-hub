@@ -8,9 +8,10 @@ const path = require("node:path");
 const report = require("../../actions/publish-ai-review/publish-ai-review");
 const { reviewWorkspace } = require("../../../agents/shared/tests/fixtures/review-workspace");
 const { readPrompts } = require("../../../agents/shared/core/scripts/prompts");
-const schema = require("../../../agents/shared/review/config/review.schema.json");
+const { reviewSchema } = require("../../../agents/shared/review/scripts/validate-verdict");
+const { reviewerFor } = require("../../scripts/review-context");
 const { response, message, call, simulateOpenCode } = require("../../../agents/shared/tests/fixtures/responses");
-const { client, repo, pr, approval } = require("../../../agents/shared/tests/fixtures/review");
+const { client, repo, pr, forReviewer, approval: baseline } = require("../../../agents/shared/tests/fixtures/review");
 const { prepare, run } = require("../../actions/run-ai-review/run-ai-review");
 const { temporaryDirectory } = require("../../../agents/shared/tests/fixtures/temporary-directory");
 const { repositories } = require("../../../agents/shared/core/scripts/judeverse");
@@ -48,7 +49,7 @@ for (const [role, name, gates, eligible] of [
   ["lint-eastwood", "Lint Eastwood", { lint_result: "success", test_result: "failure" }, false],
   ["lint-eastwood", "Lint Eastwood", { lint_result: "success", test_result: "cancelled" }, false],
   ["lint-eastwood", "Lint Eastwood", { lint_result: "success" }, false],
-  ["lint-eastwood", "Lint Eastwood", { lint_result: "success", test_result: "success" }, true],
+  ["lint-eastwood", "Lint Eastwood", { lint_result: "success", test_result: "success", build_result: "success", build_scope: "required" }, true],
   ["robo-cop", "RoboCop", { codeql_result: "failure" }, false],
 ]) {
   test(role + " checks prerequisites while CI is running with gates " + JSON.stringify(gates), async t => {
@@ -109,7 +110,7 @@ test("forks, changed revisions and closed PRs fail before any fetch", async () =
   }
 });
 
-for (const role of ["obi-wan", "lint-eastwood", "robo-cop"]) {
+for (const role of ["obi-wan", "lint-eastwood", "robo-cop", "clerk-kent"]) {
   test(role + " sees the same major release and auto-merge evidence", async t => {
     const cwd = process.cwd();
     t.after(() => process.chdir(cwd));
@@ -134,7 +135,8 @@ for (const role of ["obi-wan", "lint-eastwood", "robo-cop"]) {
       if (method === "rules") return [{ type: "required_status_checks" }];
       return paginate(method, args);
     };
-    run.github.graphql = async () => ({ __type: { inputFields: [{ name: "expectedHeadOid" }] } });
+    const graphql = run.github.graphql;
+    run.github.graphql = async query => query.includes("closingIssuesReferences") ? graphql(query) : ({ __type: { inputFields: [{ name: "expectedHeadOid" }] } });
     await prepare(run, { REVIEWER: role, GATES: "{}", RUNNER_TEMP: ".", METADATA_STATUS: "success",
       UPGRADE: metadata, GITHUB_RUN_ID: "21", GITHUB_RUN_ATTEMPT: "2" }, () => pr.base.sha, () => {});
     const { majorUpgrade, autoMerge, security } = JSON.parse(fs.readFileSync("evidence.json", "utf8"));
@@ -153,7 +155,7 @@ for (const role of ["obi-wan", "lint-eastwood", "robo-cop"]) {
     process.chdir(temporaryDirectory(t));
     const run = client();
     const review = prepare(run, { REVIEWER: role, METADATA_STATUS: "failure", RUNNER_TEMP: ".",
-      GATES: JSON.stringify({ lint_result: "success", test_result: "success" }),
+      GATES: JSON.stringify({ lint_result: "success", test_result: "success", build_result: "success", build_scope: "required" }),
       GITHUB_RUN_ID: "21", GITHUB_RUN_ATTEMPT: "2" }, () => pr.base.sha, () => {});
     if (role === "obi-wan") {
       await assert.rejects(review, /dependency or auto-merge evidence/);
@@ -163,7 +165,7 @@ for (const role of ["obi-wan", "lint-eastwood", "robo-cop"]) {
     await review;
     const evidence = JSON.parse(fs.readFileSync("evidence.json", "utf8"));
     assert.equal(evidence.majorUpgrade.status, "unavailable");
-    assert.equal(evidence.eligible, role === "lint-eastwood");
+    assert.equal(evidence.eligible, role === "lint-eastwood" || role === "clerk-kent");
   });
 }
 
@@ -182,7 +184,7 @@ test("the same PR gives every reviewer identical filtered security evidence", as
     dependency_malware_result: "success", dependency_malware_report: "Package count: 2", dependency_vulnerability_report: "Authorization: SENSITIVE",
   };
   const snapshots = [];
-  for (const role of ["obi-wan", "lint-eastwood", "robo-cop"]) {
+  for (const role of ["obi-wan", "lint-eastwood", "robo-cop", "clerk-kent"]) {
     process.chdir(temporaryDirectory(t));
     const run = client();
     const paginate = run.github.paginate;
@@ -204,18 +206,18 @@ test("the same PR gives every reviewer identical filtered security evidence", as
     assert.doesNotMatch(JSON.stringify({ security, details }), /SENSITIVE/);
     snapshots.push({ security, results, details });
   }
-  assert.deepEqual(snapshots[0], snapshots[1]);
-  assert.deepEqual(snapshots[0], snapshots[2]);
+  for (const snapshot of snapshots.slice(1)) assert.deepEqual(snapshot, snapshots[0]);
 });
 
 const env = { RUNNER_TEMP: ".", REVIEWER: "obi-wan", OPENAI_API_KEY: "fixture", GITHUB_OUTPUT: "output" };
 
-for (const role of ["obi-wan", "lint-eastwood", "robo-cop"]) {
+for (const role of ["obi-wan", "lint-eastwood", "robo-cop", "clerk-kent"]) {
   test(role + " uses OpenCode with the Responses API and reads evidence and Git before returning a structured verdict", async t => {
     reviewWorkspace(t);
     const { system, task } = readPrompts(role, "review", "VanillaIceCube/macromapper");
     fs.writeFileSync("review.md", system + "\n" + task);
     const requests = [];
+    const approval = forReviewer(reviewerFor(role));
     const settings = role === "lint-eastwood" ? { MODEL: "fixture-model", REASONING_EFFORT: "low" } : {};
     await run({ ...env, ...settings, REVIEWER: role }, { run: simulateOpenCode, fetch: async (url, options) => {
       assert.equal(String(url), "https://api.openai.com/v1/responses");
@@ -237,7 +239,7 @@ for (const role of ["obi-wan", "lint-eastwood", "robo-cop"]) {
     assert.equal(requests[1].previous_response_id, undefined);
     assert.equal(first.parallel_tool_calls, false);
     assert.equal(first.text.format.strict, true);
-    assert.deepEqual(first.text.format.schema, schema);
+    assert.deepEqual(first.text.format.schema, reviewSchema(reviewerFor(role)));
     assert.ok(first.instructions.includes(system) && first.instructions.includes(task));
     assert.deepEqual(first.tools.map(tool => tool.name).sort(), reviewToolNames);
     assert.ok(first.tools.every(tool => tool.type === "function"));
@@ -250,7 +252,15 @@ for (const role of ["obi-wan", "lint-eastwood", "robo-cop"]) {
     delivery.github.rest.pulls.createReview = async request => ({
       data: { user: { login: "reviewer[bot]" }, state: "APPROVED", commit_id: request.commit_id },
     });
-    await report(delivery, { REVIEWER: role, REVIEW: output.slice("review=".length), ELIGIBLE: "true", APP_SLUG: "reviewer" });
+    if (role === "clerk-kent") {
+      delivery.hash = (await reviewerFor(role).readRecords(delivery.github, delivery.context)).hash;
+    }
+    const gates = { lint_result: "success", test_result: "success", build_result: "success", build_scope: "required" };
+    const security = { codeql_interpretation: { approval_eligible: true }, upstream_gates: {
+      codeql: "success", secret_scan: "success", dependency_vulnerability: "success", dependency_malware: "success",
+    } };
+    const checks = reviewerFor(role).gateChecks?.({ gates, evidence: { security } });
+    await report(delivery, { REVIEWER: role, RECORD_HASH: delivery.hash, GATE_CHECKS: JSON.stringify(checks), REVIEW: output.slice("review=".length), ELIGIBLE: "true", APP_SLUG: "reviewer" });
     assert.equal(delivery.core.failure, undefined);
     assert.match(delivery.core.rendered, /Published/);
     assert.match(delivery.core.rendered, /Checked the change/);
@@ -260,7 +270,7 @@ for (const role of ["obi-wan", "lint-eastwood", "robo-cop"]) {
 test("an incomplete review fails the check without publishing", async t => {
   reviewWorkspace(t);
   fs.writeFileSync("review.md", "Review the fixture.");
-  const incomplete = { ...approval, verdict: "INCOMPLETE", summary: "Missing scanner report." };
+  const incomplete = { ...forReviewer(reviewerFor(env.REVIEWER), baseline), verdict: "INCOMPLETE", summary: "Missing scanner report." };
   await assert.rejects(run(env, { run: simulateOpenCode, fetch: async () => response(message("invalid")) }));
   assert.equal(fs.existsSync("output"), false);
   await run(env, { run: simulateOpenCode, fetch: async () => response(message(JSON.stringify(incomplete))) });
@@ -269,4 +279,21 @@ test("an incomplete review fails the check without publishing", async t => {
     ELIGIBLE: "true" });
   assert.match(delivery.core.rendered, /Missing scanner report/);
   assert.match(delivery.core.failure, /unavailable/);
+});
+
+test("trusted build scope travels from CI preparation to the published scorecard", async t => {
+  const cwd = process.cwd();
+  t.after(() => process.chdir(cwd));
+  process.chdir(temporaryDirectory(t));
+  const run = client();
+  const gates = { lint_result: "success", test_result: "success", build_result: "success", build_scope: "not-applicable" };
+  await prepare(run, { REVIEWER: "lint-eastwood", GATES: JSON.stringify(gates), RUNNER_TEMP: ".",
+    GITHUB_RUN_ID: "21", GITHUB_RUN_ATTEMPT: "2" }, () => pr.base.sha, () => {});
+  run.github.rest.pulls.createReview = async request => {
+    assert.match(request.body, /Build.*Not applicable.*No application build/);
+    return { data: { user: { login: "lint[bot]" }, commit_id: pr.head.sha, state: "APPROVED" } };
+  };
+  await report(run, { REVIEWER: "lint-eastwood", ELIGIBLE: run.core.eligible, BLOCKERS: run.core.blockers,
+    GATE_CHECKS: run.core.gate_checks, REVIEW: JSON.stringify(baseline), APP_SLUG: "lint" });
+  assert.match(run.core.rendered, /PASSED.*Published/);
 });

@@ -1,12 +1,35 @@
 "use strict";
 
-const schema = require("../config/review.schema.json");
+const template = require("../config/review.schema.json");
+
+function gateCheck(result, failure) {
+  if (result === "success") return { status: "passed", detail: "The gate passed." };
+  return { status: result === "failure" ? "failed" : "unavailable", detail: failure };
+}
 
 function isPassingVerdict(verdict) {
   return verdict === "APPROVE" || verdict === "COMMENT";
 }
 
-function parseReview(raw) {
+function reviewSchema({ scorecard, allowBodyFindings, bookkeepingSchema }) {
+  const schema = structuredClone(template);
+  const { checks, findings } = schema.properties;
+  checks.minItems = checks.maxItems = scorecard.checks.length;
+  const fields = findings.items.properties;
+  fields.check.enum = [...scorecard.checks.map((_, index) => index + 1), null];
+  if (allowBodyFindings) {
+    fields.path.type = ["string", "null"];
+    fields.line.type = ["integer", "null"];
+  }
+  if (bookkeepingSchema) {
+    schema.properties.bookkeeping = bookkeepingSchema;
+    schema.required.push("bookkeeping");
+  }
+  return schema;
+}
+
+function parseReview(raw, reviewer) {
+  const schema = reviewSchema(reviewer);
   if (!raw || Buffer.byteLength(raw) > 48000) throw new Error("Missing or oversized review.");
   const review = JSON.parse(raw);
   const text = value => typeof value === "string" && value.trim().length > 0;
@@ -23,13 +46,15 @@ function parseReview(raw) {
   }
   const fields = schema.properties.findings.items;
   for (const finding of review.findings) {
-    if (!text(finding?.path) || !Number.isSafeInteger(finding.line) || finding.line < 1 ||
+    const bodyFinding = reviewer.allowBodyFindings && finding?.path === null && finding.line === null && finding.check !== null;
+    if ((!bodyFinding && (!text(finding?.path) || !Number.isSafeInteger(finding.line) || finding.line < 1)) ||
         !fields.properties.check.enum.includes(finding.check) || typeof finding.blocking !== "boolean" ||
         ![finding.title, finding.quote, finding.impact, finding.fix].every(text) ||
         Object.keys(finding).length !== fields.required.length) {
       throw new Error("Invalid review finding.");
     }
   }
+  if (reviewer.bookkeepingSchema) reviewer.validatePlan(review.bookkeeping);
   const hasBlocker = review.findings.some(finding => finding.blocking);
   const hasFeedback = review.findings.length > 0 || review.general_suggestion !== null;
   if ((review.verdict === "APPROVE" && hasFeedback) ||
@@ -65,8 +90,9 @@ function parseReview(raw) {
   return review;
 }
 
-function validateVerdict(raw, { eligible, major, assess }) {
-  const review = parseReview(raw);
+function validateVerdict(raw, { eligible, major, reviewer }) {
+  const review = parseReview(raw, reviewer);
+  const { assess } = reviewer;
   if ((major || review.major_upgrade_brief) && !assess) throw new Error("Unexpected upgrade brief.");
   const brief = assess?.(review, { requireMajorUpgradeBrief: major }) || {};
   if (review.verdict === "INCOMPLETE") {
@@ -79,4 +105,4 @@ function validateVerdict(raw, { eligible, major, assess }) {
   return { review, details: brief.details };
 }
 
-module.exports = { isPassingVerdict, parseReview, validateVerdict };
+module.exports = { gateCheck, reviewSchema, isPassingVerdict, parseReview, validateVerdict };

@@ -12,14 +12,14 @@ Required CI waits for this review and the other reviewers. The overall workflow 
 
 Choose one verdict in this order.
 
-- REQUEST_CHANGES for at least one verified blocking defect introduced by this PR. Mark only those findings as blocking. Mark each check linked to a blocker as failed. A change request cannot report all three checks as passed.
+- REQUEST_CHANGES for at least one verified blocking defect introduced by this PR. Mark only those findings as blocking. Mark each check linked to a blocker as failed. A change request cannot report every check as passed.
 - INCOMPLETE if essential evidence is missing or eligible is false and there is no verified blocking finding. Explain what prevented a complete review.
 - COMMENT for a complete, eligible review with useful optional feedback. Include at least one nonblocking finding or general_suggestion. A comment does not count as an approval.
 - APPROVE for a complete, eligible review with no concerns. Leave findings empty and general_suggestion null.
 
 Write plain text. The publisher supplies the Markdown, emojis and numbering. Give one short summary in your own voice. Report only your scope. Do not report overall CI or claim merge authority.
 
-Return three checks in the supplied scorecard order. Briefly explain each result. For APPROVE or COMMENT, use passed for verified success and not_applicable only when the entire row is outside the scope of this change. Explain why it does not apply. COMMENT also allows suggestion for an optional improvement.
+Return one result per supplied scorecard row, in order. Briefly explain each result. For APPROVE or COMMENT, use passed for verified success and not_applicable only when the entire row is outside the scope of this change. Explain why it does not apply. COMMENT also allows suggestion for an optional improvement.
 
 Judge each row by its applicable checks. A skipped job outside the change’s scope does not invalidate a verified result. If required evidence was skipped or unavailable, return INCOMPLETE unless you verified a blocker. Mark verified problems failed and untouched rows not_reviewed.
 

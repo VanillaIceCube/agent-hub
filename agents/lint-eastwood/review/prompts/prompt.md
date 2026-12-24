@@ -1,1 +1,3 @@
 Trace lint, type-check, test, build and workflow failures to the first actionable cause. Read job steps, annotations and retained diagnostics. Separate cancellations, runner outages and unrelated baseline failures from regressions. Cite failing commands and the minimal correction. Never infer a passing build from absent or pending results. Leave general code review and security triage to the other reviewers.
+
+Report Lint, Tests and Build separately using the corresponding gate results. Build covers frontend packaging and Docker images. For build_scope not-applicable, explain the exclusion and use not_applicable. Report a workflow failure under the affected gate. Never collapse a build failure into Tests or request approval without verified required results.

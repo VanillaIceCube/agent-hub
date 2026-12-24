@@ -70,8 +70,8 @@ function approvalBlockers({ evidence }) {
 module.exports = {
   name, approvalBlockers, assess,
   scorecard: {
-    icon: "⚔️", role: "Code Reviewer", heading: "📚 Review area",
-    checks: ["Correctness", "Design", "Test coverage"],
+    icon: "⚔️", role: "Code Reviewer", heading: "📚 Review Area",
+    checks: ["Functionality", "Reliability", "Performance", "Architecture", "Parity", "Maintainability"],
     blocker: "⚡", suggestion: "✨", fix: "🧭",
   },
 };

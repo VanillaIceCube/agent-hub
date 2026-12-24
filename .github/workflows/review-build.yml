@@ -11,6 +11,12 @@ on:
         type: string
       test_result:
         type: string
+      build_result:
+        type: string
+        required: true
+      build_scope:
+        type: string
+        required: true
       secret_scan_report:
         type: string
       secret_scan_result:
@@ -64,6 +70,7 @@ jobs:
       review: ${{ steps.investigate.outputs.review }}
       eligible: ${{ steps.investigate.outputs.eligible }}
       blockers: ${{ steps.investigate.outputs.blockers }}
+      gate_checks: ${{ steps.investigate.outputs.gate_checks }}
     steps:
       - name: Check out the workflow implementation
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
@@ -109,5 +116,6 @@ jobs:
           review: ${{ needs.investigate.outputs.review }}
           eligible: ${{ needs.investigate.outputs.eligible }}
           blockers: ${{ needs.investigate.outputs.blockers }}
+          gate_checks: ${{ needs.investigate.outputs.gate_checks }}
           app_id: ${{ vars.LINT_EASTWOOD_APP_ID }}
           private_key: ${{ secrets.LINT_EASTWOOD_PRIVATE_KEY }}

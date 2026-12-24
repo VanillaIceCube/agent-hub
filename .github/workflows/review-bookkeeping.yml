@@ -1,0 +1,131 @@
+name: Review · Bookkeeping · Clerk Kent
+
+on:
+  workflow_call:
+    inputs:
+      publish:
+        description: Run and publish this review. False skips both jobs.
+        type: boolean
+        default: false
+      lint_result:
+        type: string
+      test_result:
+        type: string
+      build_result:
+        type: string
+        required: true
+      build_scope:
+        type: string
+        required: true
+      secret_scan_report:
+        type: string
+      secret_scan_result:
+        type: string
+      codeql_result:
+        type: string
+      codeql_scope_status:
+        type: string
+      codeql_scope_python:
+        type: string
+      codeql_scope_javascript:
+        type: string
+      codeql_scope_actions:
+        type: string
+      dependency_vulnerability_result:
+        type: string
+      dependency_vulnerability_report:
+        type: string
+      dependency_malware_result:
+        type: string
+      dependency_malware_report:
+        type: string
+    secrets:
+      JUDEVERSE_PROJECT_TOKEN:
+        required: true
+      CLERK_KENT_OPENAI_API_KEY:
+        required: true
+      CLERK_KENT_PRIVATE_KEY:
+        required: true
+
+concurrency:
+  group: agent-hub-bookkeeping-review-${{ github.ref }}
+  cancel-in-progress: false
+
+permissions:
+  actions: read
+  checks: read
+  contents: read
+  deployments: read
+  issues: read
+  pull-requests: read
+  security-events: read
+  statuses: read
+  vulnerability-alerts: read
+
+jobs:
+  investigate:
+    if: inputs.publish && github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name == github.repository
+    name: Investigate with Clerk Kent
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    outputs:
+      review: ${{ steps.investigate.outputs.review }}
+      record_hash: ${{ steps.investigate.outputs.record_hash }}
+      eligible: ${{ steps.investigate.outputs.eligible }}
+      blockers: ${{ steps.investigate.outputs.blockers }}
+    steps:
+      - name: Check out the workflow implementation
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          repository: ${{ job.workflow_repository }}
+          ref: ${{ job.workflow_sha }}
+          persist-credentials: false
+      - name: Run independent AI review
+        id: investigate
+        uses: ./.github/actions/run-ai-review
+        with:
+          reviewer: clerk-kent
+          model_key: ${{ secrets.CLERK_KENT_OPENAI_API_KEY }}
+          model: ${{ vars.AGENT_HUB_PR_REVIEW_MODEL }}
+          reasoning_effort: ${{ vars.AGENT_HUB_PR_REVIEW_REASONING_EFFORT }}
+          gates: ${{ toJSON(inputs) }}
+
+  review:
+    needs: investigate
+    if: >-
+      !cancelled() && inputs.publish && github.event_name == 'pull_request' &&
+      github.event.pull_request.head.repo.full_name == github.repository
+    name: Clerk Kent bookkeeping review
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      contents: read
+      pull-requests: read
+    steps:
+      - name: Require a completed investigation
+        if: needs.investigate.result != 'success' || needs.investigate.outputs.review == ''
+        run: exit 1
+      - name: Check out the workflow implementation
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          repository: ${{ job.workflow_repository }}
+          ref: ${{ job.workflow_sha }}
+          persist-credentials: false
+      - name: Load trusted JudeVerse project operations
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          repository: VanillaIceCube/infrastructure
+          ref: main
+          path: policy
+          persist-credentials: false
+      - name: Validate and deliver the review
+        uses: ./.github/actions/publish-ai-review
+        with:
+          reviewer: clerk-kent
+          review: ${{ needs.investigate.outputs.review }}
+          eligible: ${{ needs.investigate.outputs.eligible }}
+          blockers: ${{ needs.investigate.outputs.blockers }}
+          record_hash: ${{ needs.investigate.outputs.record_hash }}
+          project_token: ${{ github.event.pull_request.user.login == github.repository_owner && !github.event.pull_request.draft && github.base_ref == 'main' && secrets.JUDEVERSE_PROJECT_TOKEN || '' }}
+          app_id: ${{ vars.CLERK_KENT_APP_ID }}
+          private_key: ${{ secrets.CLERK_KENT_PRIVATE_KEY }}

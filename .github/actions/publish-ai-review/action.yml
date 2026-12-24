@@ -1,6 +1,15 @@
 name: Validate and publish an AI review
 description: Check the verdict and PR revision on a clean runner before posting
 inputs:
+  project_token:
+    description: JudeVerse project token for verified bookkeeping only
+    default: ''
+  gate_checks:
+    description: Verified gate results from the preparation step
+    default: ''
+  record_hash:
+    description: Hash of the records reviewed by Clerk Kent
+    default: ''
   reviewer:
     description: Fixed reviewer identity
     required: true
@@ -35,9 +44,13 @@ runs:
         repositories: ${{ github.event.repository.name }}
         permission-contents: read
         permission-pull-requests: write
+        permission-issues: ${{ inputs.reviewer == 'clerk-kent' && 'write' || '' }}
     - uses: actions/github-script@3a2844b7e9c422d3c10d287c895573f7108da1b3 # v9.0.0
       env:
         REVIEWER: ${{ inputs.reviewer }}
+        GATE_CHECKS: ${{ inputs.gate_checks }}
+        RECORD_HASH: ${{ inputs.record_hash }}
+        GH_TOKEN: ${{ inputs.project_token }}
         REVIEW: ${{ inputs.review }}
         ELIGIBLE: ${{ inputs.eligible }}
         BLOCKERS: ${{ inputs.blockers }}

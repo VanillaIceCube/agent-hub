@@ -3,19 +3,21 @@
 const assert = require("node:assert/strict");
 const { evaluateCodeqlResults } = require("../../../shared/review/scripts/evaluate-codeql-results");
 const test = require("node:test");
-const { approvalBlockers } = require("../../review/scripts/reviewer");
+const { gateChecks } = require("../../review/scripts/reviewer");
 const fs = require("node:fs");
 const path = require("node:path");
 
 test("RoboCop requires CodeQL coverage and successful applicable gates", () => {
-  const gates = { dependency_vulnerability: "success", dependency_malware: "success", secret_scan: "success" };
-  const result = (upstream_gates, approval_eligible) => approvalBlockers({
-    evidence: { security: { upstream_gates, codeql_interpretation: { approval_eligible } } },
-  });
-  assert.deepEqual(result(gates, true), []);
-  assert.deepEqual(result(gates, false), ["CodeQL coverage or results unverified"]);
-  for (const gate of Object.keys(gates)) assert.equal(result({ ...gates, [gate]: "failure" }, true).length, 1);
-  assert.deepEqual(result({ ...gates, dependency_malware: undefined }, true), ["Malware scan did not pass"]);
+  const gates = { codeql: "success", dependency_vulnerability: "success", dependency_malware: "success", secret_scan: "success" };
+  const statuses = (changes, eligible = true) => gateChecks({
+    evidence: { security: { upstream_gates: { ...gates, ...changes }, codeql_interpretation: { approval_eligible: eligible } } },
+  }).map(row => row.status);
+  assert.deepEqual(statuses({}), ["passed", "passed", "passed", "passed"]);
+  assert.equal(statuses({}, false)[0], "unavailable");
+  assert.equal(statuses({ codeql: "failure" })[0], "failed");
+  assert.equal(statuses({ secret_scan: "failure" })[1], "failed");
+  assert.equal(statuses({ dependency_malware: undefined })[3], "unavailable");
+  assert.equal(statuses({ dependency_malware_scope: "out_of_scope" })[3], "not_applicable");
 });
 
 test("RoboCop bounds CodeQL evidence and explains when it blocks approval", () => {

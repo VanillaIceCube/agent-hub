@@ -24,8 +24,6 @@
     },
     "checks": {
       "type": "array",
-      "minItems": 3,
-      "maxItems": 3,
       "items": {
         "type": "object",
         "additionalProperties": false,
@@ -62,7 +60,7 @@
           "line": {
             "type": "integer"
           },
-          "check": { "type": ["integer", "null"], "enum": [1, 2, 3, null] },
+          "check": { "type": ["integer", "null"] },
           "blocking": { "type": "boolean" },
           "title": { "type": "string" },
           "quote": { "type": "string" },
