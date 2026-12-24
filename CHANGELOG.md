@@ -9,6 +9,14 @@ All notable changes to this project are documented in this file.
 - Clerk Kent reviews issue progress, PR details, documentation and changelogs. A failed update blocks CI while the review still reports verified changes and unresolved findings.
 - Obi-Wan now assesses six engineering areas. Lint Eastwood reports Build separately from Tests, and RoboCop distinguishes vulnerability and malware results from three security assessments.
 
+### Fixed
+
+- Reviewers can now see the GitHub issue type separately from custom fields, so Clerk Kent can tell when a linked issue is already classified.
+
+### Changed
+
+- The [setup guide](docs/SETUP.md) lists the GitHub App permissions and credentials Clerk Kent needs to publish reviews on regular and Dependabot PRs.
+
 ## 2026-12-23
 
 ### Fixed
