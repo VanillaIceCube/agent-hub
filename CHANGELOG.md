@@ -16,6 +16,7 @@ All notable changes to this project are documented in this file.
 ### Changed
 
 - The [setup guide](docs/SETUP.md) lists the GitHub App permissions and credentials Clerk Kent needs to publish reviews on regular and Dependabot PRs.
+- Operators can track OpenAI usage separately for PR reviews, issue triage and security triage. Configure `CLERK_KENT_REVIEW_OPENAI_API_KEY` for reviews and `ROBOCOP_TRIAGE_OPENAI_API_KEY` for alerts.
 
 ## 2026-12-23
 

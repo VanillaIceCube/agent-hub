@@ -20,6 +20,8 @@ test("Required CI waits for all gates and restricts reviewer credentials to same
   assert.equal(jobs.result.if, "always()");
   assert.deepEqual(jobs.result.permissions, {});
   const reviewers = ["code-review", "build-review", "security-review", "bookkeeping-review"];
+  assert.equal(jobs["bookkeeping-review"].secrets.CLERK_KENT_OPENAI_API_KEY, "${{ secrets.CLERK_KENT_REVIEW_OPENAI_API_KEY }}");
+  assert.equal(jobs["security-review"].secrets.ROBOCOP_OPENAI_API_KEY, "${{ secrets.ROBOCOP_OPENAI_API_KEY }}");
   assert.deepEqual([...jobs.result.needs].sort(), [...gates, ...reviewers].sort());
   assert.equal(jobs.result.steps[0].env.REVIEW_RESULT,
     "${{ vars.AGENT_HUB_PR_REVIEW_ENABLED == 'true' && github.event.pull_request.head.repo.full_name == github.repository && 'success' || 'skipped' }}");
