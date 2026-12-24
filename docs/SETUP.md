@@ -51,7 +51,9 @@ Restart Codex and type `/mcp` to confirm `playwright` is connected. Start the af
 
 ### AI reviews
 
-Each caller passes the reviewer’s existing named key and GitHub App private key. Use `OBI_WAN_OPENAI_API_KEY`, `LINT_EASTWOOD_OPENAI_API_KEY` and `ROBOCOP_OPENAI_API_KEY` for their respective roles. The [three workflows](WORKFLOWS.md#ai-reviews) use the [same model and tools](../agents/shared/review/scripts/investigate.js). Each key needs access to the selected model through the Responses API. The runner reads no interactive session or Codex configuration. Both triage tasks use the same pinned OpenCode installation and offline isolation with their own model settings. Keep the existing project ID and persona keys.
+Each caller passes the reviewer’s existing named key and GitHub App private key. Use `OBI_WAN_OPENAI_API_KEY`, `LINT_EASTWOOD_OPENAI_API_KEY`, `ROBOCOP_OPENAI_API_KEY` and `CLERK_KENT_OPENAI_API_KEY` for their respective roles. The [four workflows](WORKFLOWS.md#ai-reviews) use the [same model and tools](../agents/shared/review/scripts/investigate.js). Each key needs access to the selected model through the Responses API. The runner reads no interactive session or Codex configuration. Both triage tasks use the same pinned OpenCode installation and offline isolation with their own model settings. Keep the existing project ID and persona keys.
+
+For bookkeeping, reuse Clerk Kent’s `CLERK_KENT_APP_ID`, `CLERK_KENT_PRIVATE_KEY` and model key. Grant Contents read, Pull requests write and Issues write on the installation. Verify all four App keys and model keys in both Actions and Dependabot. Keep `JUDEVERSE_PROJECT_TOKEN` in Actions for trusted board operations. Dependabot needs no project access.
 
 Grant each investigation and AI triage job read access to Actions, checks, contents, deployments, issues, pull requests, security events, statuses and vulnerability alerts. Keep each caller in sync with [the review workflow](../.github/workflows/review-code.yml). The board-only job and publishers retain separate scopes. The secret gate shares Gitleaks rule IDs, paths and line numbers. Native GitHub secret scanning alerts require different credentials and are excluded. GitHub’s built-in token reads the caller’s evidence during preparation. Public Git fetches provide sibling snapshots. Unavailable administrative data stays unknown. Enable reviews only where filtered data and run summaries can be public.
 
@@ -65,13 +67,13 @@ In each calling repository, open **Settings → Secrets and variables → Action
 
 | Task | Enabled | Model | Reasoning effort |
 | --- | --- | --- | --- |
-| All three PR reviewers and their web searches | `AGENT_HUB_PR_REVIEW_ENABLED` | `AGENT_HUB_PR_REVIEW_MODEL` | `AGENT_HUB_PR_REVIEW_REASONING_EFFORT` |
+| All four PR reviewers and their web searches | `AGENT_HUB_PR_REVIEW_ENABLED` | `AGENT_HUB_PR_REVIEW_MODEL` | `AGENT_HUB_PR_REVIEW_REASONING_EFFORT` |
 | Clerk Kent issue triage | `AGENT_HUB_ISSUE_TRIAGE_ENABLED` | `AGENT_HUB_ISSUE_TRIAGE_MODEL` | `AGENT_HUB_ISSUE_TRIAGE_REASONING_EFFORT` |
 | RoboCop security alert triage | `AGENT_HUB_SECURITY_TRIAGE_ENABLED` | `AGENT_HUB_SECURITY_TRIAGE_MODEL` | `AGENT_HUB_SECURITY_TRIAGE_REASONING_EFFORT` |
 
 Blank model and effort settings use [`gpt-6-luna` and `medium`](../agents/shared/core/scripts/openai.js). Change either variable for the next run. Choose a model available to the task's keys that supports its tools and structured output. Use an effort the model supports from `none`, `low`, `medium`, `high`, `xhigh` or `max`. Invalid settings fail the task. Output limits stay in code.
 
-Disabled tasks make no model calls. CI gates, security scans, public feedback submission and board intake run independently. Turning off security triage pauses alert ticket updates. Turning off PR reviews also stops publication. Dependabot still needs three current-head approvals.
+Disabled tasks make no model calls. CI gates, security scans, public feedback submission and board intake run independently. Turning off security triage pauses alert ticket updates. Turning off PR reviews also stops publication. Dependabot still needs four current-head approvals.
 
 ## Clerk Kent issue intake
 

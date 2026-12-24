@@ -2,7 +2,7 @@
 
 <a id="agenthub-architecture"></a>
 
-AgentHub owns JudeVerse’s code, build and security reviewers and the workflows that triage security alerts and new GitHub issues. A change to what a reviewer asks, which evidence it reads or what it publishes belongs here. Infrastructure owns the scanners and deterministic CI gates. Each caller owns its triggers, credentials, issues and merge policy. [Workflow contracts](MAINTENANCE.md#-reviewers-and-alert-triage)
+AgentHub owns JudeVerse’s code, build, security and bookkeeping reviewers and the workflows that triage security alerts and new GitHub issues. A change to what a reviewer asks, which evidence it reads or what it publishes belongs here. Infrastructure owns the scanners and deterministic CI gates. Each caller owns its triggers, credentials, issues and merge policy. [Workflow contracts](MAINTENANCE.md#-reviewers-and-alert-triage)
 
 <a id="repository-root-and-github-configuration"></a>
 
@@ -19,7 +19,7 @@ AgentHub owns JudeVerse’s code, build and security reviewers and the workflows
 
 Start with the agent’s README to trace a workflow to its prompts, implementation and tests. Use `review/` for pull requests and `triage/` for tickets. Each agent has one `system.md` for its identity, voice and standing rules. Each responsibility keeps its task in `prompts/prompt.md` and JavaScript in `scripts/`. Both RoboCop jobs use the [same identity](../agents/robo-cop/system.md).
 
-Each repository’s CI orchestrator runs six independent gates, schedules its three [reviewer workflows](WORKFLOWS.md#ai-reviews), then combines their results in Required CI. Reviewers use the current attempt’s upstream results and their own eligibility. The evidence index omits the active workflow’s status and conclusion because they depend on the reviews.
+Each repository’s CI orchestrator runs seven independent gates, schedules its four [reviewer workflows](WORKFLOWS.md#ai-reviews), then combines their results in Required CI. Reviewers use the current attempt’s upstream results and their own eligibility. The evidence index omits the active workflow’s status and conclusion because they depend on the reviews.
 
 Investigation and publication share the [reviewer registry and revision checks](../.github/scripts/review-context.js). The investigation action calls [shared readers](../agents/shared/README.md#pull-requests) for dependency and auto-merge evidence. It owns the [GitHub evidence collector](../.github/actions/run-ai-review/review-evidence.js) and [artifact reader](../.github/actions/run-ai-review/review-artifacts.js). Keep the reviewer’s permissions and choice of credentials in its workflow.
 
@@ -43,13 +43,13 @@ The [prompt loader](../agents/shared/core/scripts/prompts.js) reads the agent’
 
 | Change | Where to put it |
 | --- | --- |
-| Reviewer instructions and expected verdict | Edit the task prompt for [Obi-Wan](../agents/obi-wan/review/prompts/), [Lint Eastwood](../agents/lint-eastwood/review/prompts/) or [RoboCop review](../agents/robo-cop/review/prompts/). Keep each task consistent with the verdict schema. |
-| Shared review instructions | Edit the [common instructions](../agents/shared/review/prompts/prompt.md) for all reviewers. All three also read the [gateway rules](../agents/shared/review/prompts/gateway-rules.md). |
+| Reviewer instructions and expected verdict | Edit the task prompt for [Obi-Wan](../agents/obi-wan/review/prompts/), [Lint Eastwood](../agents/lint-eastwood/review/prompts/), [RoboCop](../agents/robo-cop/review/prompts/) or [Clerk Kent](../agents/clerk-kent/review/prompts/). Keep each task consistent with the verdict schema. |
+| Shared review instructions | Edit the [common instructions](../agents/shared/review/prompts/prompt.md) for all reviewers. All four also read the [gateway rules](../agents/shared/review/prompts/gateway-rules.md). |
 | Shared tools | Add capabilities in [core/tools](../agents/shared/core/tools/) and register them in the task that uses them. |
 | Verdict validation | The OpenAI request and the [shared validator](../agents/shared/review/scripts/validate-verdict.js) use the same [verdict schema](../agents/shared/review/config/review.schema.json). |
 | Alert triage | [RoboCop](../agents/robo-cop/README.md#alert-triage) groups alerts, maintains tickets and matches sisters across repositories. [triage-security.yml](../.github/workflows/triage-security.yml) selects the feed and supplies read and publication tokens. |
 | GitHub issue intake | [Clerk Kent](../agents/clerk-kent/README.md#issue-triage) classifies one eligible issue at a time. The [classifier](../agents/clerk-kent/triage/scripts/classify-issue.js) builds the task from structured JSON and [classification instructions](../agents/clerk-kent/triage/prompts/prompt.md). Each repository calls `triage-issues.yml` directly. The board job uses Infrastructure’s shared project script. [Activation and recovery](SETUP.md#github-issue-intake) |
-| When AgentHub runs a feed or its own CI | `alert-codeql.yml`, `alert-malware.yml` and `alert-vulnerability.yml` supply this repo’s schedules and manual entry points. `ci-orchestrator.yml` calls Infrastructure’s lint, test and security gates and passes the results to all three reviewers. `ci-auto-merge.yml` calls Infrastructure’s Dependabot policy. Another repository changes its schedule or publication setting in its own caller. |
+| When AgentHub runs a feed or its own CI | `alert-codeql.yml`, `alert-malware.yml` and `alert-vulnerability.yml` supply this repo’s schedules and manual entry points. `ci-orchestrator.yml` calls Infrastructure’s lint, test, build and security gates and passes the results to all four reviewers. `ci-auto-merge.yml` calls Infrastructure’s Dependabot policy. Another repository changes its schedule or publication setting in its own caller. |
 
 PR reviewers check out the reusable workflow’s own repository at the exact commit GitHub resolved for `@main` using `job.workflow_repository` and `job.workflow_sha`.
 
