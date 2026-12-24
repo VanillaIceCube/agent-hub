@@ -15,7 +15,7 @@ The board job runs even when AI triage is off. RoboCop tickets still reach the b
 
 ## AI reviews
 
-Each repository’s CI orchestrator calls [code review](../.github/workflows/review-code.yml), [build review](../.github/workflows/review-build.yml) and [security review](../.github/workflows/review-security.yml) directly. When [enabled](SETUP.md#agent-switches), the three reviewers start in parallel on same-repository PRs after the applicable checks finish, so each gets the same results and reports. The diagram below shows AgentHub’s own dependencies.
+Each repository’s CI orchestrator calls [code review](../.github/workflows/review-code.yml), [build review](../.github/workflows/review-build.yml), [security review](../.github/workflows/review-security.yml) and [bookkeeping review](../.github/workflows/review-bookkeeping.yml) directly. When [enabled](SETUP.md#agent-switches), the four reviewers start in parallel on same-repository PRs after the applicable checks finish, so each gets the same results and reports. The diagram below shows AgentHub’s own dependencies.
 
 Each workflow runs one independent OpenCode review on a fresh runner. The [shared action](../.github/actions/run-ai-review/action.yml) selects the role’s instructions and prepares the evidence index. Reviewers can write reproductions and run tests in an offline copy. These results supplement the required CI checks. Reviewers cannot publish their edits, read PR conversations or share verdicts. An investigation has a 25-minute job limit. Each reviewer uses its own API key and can incur model and web search charges. [Configuration](SETUP.md#ai-reviews)
 
@@ -27,16 +27,18 @@ Each workflow runs one independent OpenCode review on a fresh runner. The [share
 | Artifacts | Browse the inventory across matching runs. The current CI run and recognized release workflows can supply digest-verified archives. Read `evidence/artifact-*.json` for filtered text, reports, manifests and nested Playwright trace text. Screenshots, videos and other unsupported binaries appear in the inventory only. Retry artifacts without an attempt ID are historical context. Never infer a passing check from missing evidence. |
 | Public research | Search [the web](../agents/shared/core/tools/web-search.js) by topic or site. [Context7](../agents/shared/core/tools/context7.js) accepts any library name or known ID. Keep private data out of both tools’ queries. |
 
-The reviewer must open the evidence index and the start of a patch. A verified blocking finding can stop the review early. To pass, the reviewer must retrieve every patch page, either across the whole PR or for each changed path. A fresh job [validates the review](../.github/actions/publish-ai-review/action.yml) against the event’s base and head, checks eligibility and verifies that each finding points to an added line. The Actions summary separates the proposed verdict from the check outcome, lists blocking checks and shows whether publication was confirmed.
+The reviewer must open the evidence index and the start of a patch. A verified blocking finding can stop the review early. To pass, the reviewer must retrieve every patch page, either across the whole PR or for each changed path. A fresh job [validates the review](../.github/actions/publish-ai-review/action.yml) against the event’s base and head, checks eligibility and verifies that each inline finding points to an added line. [Clerk Kent](../agents/clerk-kent/README.md#bookkeeping-review) can cite an unchanged passage in the review body. The Actions summary separates the proposed verdict from the check outcome, lists blocking checks and shows whether publication was confirmed.
 
 | Verdict | Reviewer check | GitHub review |
 | --- | --- | --- |
 | `APPROVE` | Pass | Approves the reviewed revision. |
 | `COMMENT` | Pass | Posts optional feedback on added lines and puts PR-wide suggestions below the scorecard. |
-| `REQUEST_CHANGES` | Fail | Requests changes with blocking findings on added lines. |
+| `REQUEST_CHANGES` | Fail | Requests changes with verified blockers, including Clerk Kent’s off-diff findings. |
 | `INCOMPLETE` | Fail | Reports missing evidence in Actions without publishing a review. |
 
-Both passing verdicts require a complete review and the same supporting evidence. Stale revisions and invalid results fail the check. A comment leaves existing review threads and change requests untouched. Required CI still evaluates every gate. Dependabot auto-merge requires explicit approvals from all three reviewers on the current head.
+If bookkeeping fails, Clerk Kent reports the failed step and any verified updates, and the check fails. An approval becomes a comment. Existing blocking findings still request changes. A stale PR revision prevents delivery.
+
+Both passing verdicts require a complete review and the same supporting evidence. Stale revisions and invalid results fail the check. A comment leaves existing review threads and change requests untouched. Required CI still evaluates every gate. Dependabot auto-merge requires explicit approvals from all four reviewers on the current head.
 
 <a id="on-pull-requests"></a>
 
@@ -59,6 +61,7 @@ flowchart TD
     subgraph gates["Independent gates"]
         lints["Lints<br/>Actionlint and workflow permission audit"]
         tests["Tests<br/>Agents and shared actions"]
+        build["Build<br/>No application build required"]
         codeql["CodeQL<br/>Analyze languages present in the tree<br/>and verify scoped analyzer results"]
         secrets["Secret scan<br/>Gitleaks"]
         dependencies["Vulnerability<br/>GitHub Dependency Review"]
@@ -71,15 +74,17 @@ flowchart TD
         code_review["Obi-Wan Code-nobi"]
         build_review["Lint Eastwood"]
         security_review["RoboCop"]
+        bookkeeping_review["Clerk Kent"]
     end
     pr --> lints
     pr --> tests
+    pr --> build
     pr --> codeql
     pr --> secrets
     pr --> dependencies
     pr --> pr_malware
-    lints & tests & codeql & secrets & dependencies & pr_malware --> code_review & build_review & security_review
-    lints & tests & codeql & secrets & dependencies & pr_malware & code_review & build_review & security_review --> result
+    lints & tests & build & codeql & secrets & dependencies & pr_malware --> code_review & build_review & security_review & bookkeeping_review
+    lints & tests & build & codeql & secrets & dependencies & pr_malware & code_review & build_review & security_review & bookkeeping_review --> result
     result --> pr_status["PR status<br/>Checks and review results"]
 ```
 

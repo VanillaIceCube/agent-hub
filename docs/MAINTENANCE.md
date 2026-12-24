@@ -12,7 +12,7 @@ Flag shared changes in the owning repository and identify affected callers befor
 
 ## 🔎 Reviewers and alert triage
 
-The three PR review workflows and both triage workflows accept `workflow_call`. [Agent roster and workflow files](AGENT_ROSTER.md)
+The four PR review workflows and both triage workflows accept `workflow_call`. [Agent roster and workflow files](AGENT_ROSTER.md)
 
 A PR reviewer uses the caller’s repository, PR number and exact head SHA. Callers follow AgentHub’s `main`. Each run loads its code and prompts from the commit GitHub selected for the workflow. The reviewer reads PR source from Git objects in the bare repository at `subject/`. Keep each persona’s GitHub App and OpenAI credentials in the caller. The [caller settings](SETUP.md#agent-switches) select the model and effort.
 
@@ -31,11 +31,11 @@ After a partial failure, rerun the same feed. Local reconciliation saves the lif
 
 ### Reviewer rollout
 
-All six orchestrators call the [three reviewers](WORKFLOWS.md#ai-reviews) on AgentHub’s `main`. Configure the [caller variables](SETUP.md#agent-switches) in each repository. Set `AGENT_HUB_PR_REVIEW_ENABLED=true` when ready to publish. The orchestrator passes `publish: true` only for enabled, same-repository PRs. A direct call without publication authorization skips both jobs.
+All six orchestrators call the [four reviewers](WORKFLOWS.md#ai-reviews) on AgentHub’s `main`. Configure the [caller variables](SETUP.md#agent-switches) in each repository. Set `AGENT_HUB_PR_REVIEW_ENABLED=true` when ready to publish. The orchestrator passes `publish: true` only for enabled, same-repository PRs. A direct call without publication authorization skips both jobs.
 
-On a fresh PR head, check all three reviewer names, App identities, verdicts and the Required CI result. Compare duration, API usage and review quality. Repeating a review can post another verdict. To stop reviews, disable the switch and verify a new run skips the reviewers while still enforcing every ordinary gate. Check required contexts on GitHub before relying on this for merges.
+On a fresh PR head, check all four reviewer names, App identities, verdicts and the Required CI result. Compare duration, API usage and review quality. Repeating a review can post another verdict. To stop reviews, disable the switch and verify a new run skips the reviewers while still enforcing every ordinary gate. Check required contexts on GitHub before relying on this for merges.
 
-To roll back the runtime, pause reviews in the affected callers and revert the shared OpenCode migration in AgentHub. Verify all three native reviews on a fresh head before resuming wider use. The triage switches are independent.
+To roll back the runtime, pause reviews in the affected callers and revert the shared OpenCode migration in AgentHub. Verify all four native reviews on a fresh head before resuming wider use. The triage switches are independent.
 
 Security alert workflows have a separate `publish` input. When security triage is enabled, a read-only alert run can still use the model and report proposed ticket changes without writing them.
 
@@ -64,11 +64,11 @@ The investigation uses the caller’s read token and one model key. Its GitHub A
 
 RoboCop accepts calls to reusable workflows on `main` in VanillaIceCube/infrastructure and VanillaIceCube/agent-hub with their designated credentials. It reviews changes to the workflow implementation, permissions and secret use. Third-party references require a full commit SHA.
 
-**Review checks.** The [shared action](../.github/actions/run-ai-review/action.yml) prepares the current head, base, run and attempt. Every reviewer can inspect the filtered reports. The [review schema](../agents/shared/review/config/review.schema.json) defines four [verdicts](WORKFLOWS.md#ai-reviews). Both `APPROVE` and `COMMENT` require the reviewer’s eligibility checks to pass. Lint Eastwood requires successful lint and tests. RoboCop requires verified CodeQL coverage and successful vulnerability, malware and secret scans in every repository.
+**Review checks.** The [shared action](../.github/actions/run-ai-review/action.yml) prepares the current head, base, run and attempt. Every reviewer can inspect the filtered reports. The [review schema](../agents/shared/review/config/review.schema.json) defines four [verdicts](WORKFLOWS.md#ai-reviews). Both `APPROVE` and `COMMENT` require the reviewer’s eligibility checks to pass. Lint Eastwood requires successful lint, tests and Build with a verified scope. The preparation step supplies trusted gate statuses. The publisher keeps the agent’s explanation when the status agrees and uses the gate result when it differs. RoboCop requires verified CodeQL coverage and successful vulnerability, malware and secret scans in every repository.
 
-Each reviewer’s `reviewer.js` defines the three scorecard rows in prompt order and its icons. The [publisher](../.github/actions/publish-ai-review/format-review.js) numbers inline findings in submission order. A finding’s one-based `check` selects its scorecard row. Use null when no row applies. Optional and blocking findings both require a verified added line. General suggestions stay in the review body. Reviewers never read prior reviews, reply or update threads.
+Each reviewer’s `reviewer.js` defines the scorecard rows in prompt order and its icons. The [publisher](../.github/actions/publish-ai-review/format-review.js) numbers inline findings in submission order. A finding’s one-based `check` selects its scorecard row. Use null when no row applies. Inline findings require a verified added line. Only reviewers with `allowBodyFindings` can cite missing requirements or unchanged passages in the review body. Each such finding needs a row number. Only the publisher reports [verified bookkeeping updates](../agents/clerk-kent/README.md#bookkeeping-review). General suggestions stay in the review body. Reviewers never read prior reviews, reply or update threads.
 
-All three reviewers can inspect major Dependabot releases and applicable auto-merge checks. If the Dependabot metadata step fails or a required auto-merge lookup fails, Obi-Wan stops and the others see the evidence gap. Only Obi-Wan must supply a sourced recommendation for major upgrades.
+All four reviewers can inspect major Dependabot releases and applicable auto-merge checks. If the Dependabot metadata step fails or a required auto-merge lookup fails, Obi-Wan stops and the others see the evidence gap. Only Obi-Wan must supply a sourced recommendation for major upgrades.
 
 **Reproduction.** OpenCode starts in a clean directory with the PR head in `repo/` and its base in `base/`. A separate installer receives only the base npm manifests and runs with lifecycle scripts disabled. Both copies use those dependencies when available. A different lockfile or missing runtime can invalidate a local reproduction. Use the original Git and CI evidence for the verdict. The container and its edits are discarded on exit.
 
@@ -98,4 +98,4 @@ For an expected PR skip, RoboCop verifies that language’s baseline. For the st
 
 The [collector](../agents/shared/review/scripts/get-security-evidence.js) checks the active workflow’s five most recent default-branch runs and the 100 newest CodeQL analyses. It skips only confirmed reconciliation-only dispatches. The latest scan and applicable analyzer jobs must succeed. The [evaluator](../agents/shared/review/scripts/evaluate-codeql-results.js) matches each upload to the branch, workflow job, language category, environment, scan commit and job time window. It allows 48 hours for the daily schedule and runner delays. A later change to the branch tip does not by itself invalidate a scheduled scan.
 
-If coverage is missing, stale, failed or ambiguous, inspect the reported run and the language’s analysis before retrying. The publisher rejects a RoboCop approval when `approval_eligible` is missing or false. Dependabot Policy requires all three native approvals on the exact PR head. After a reviewer change reaches `main`, verify both checks on a fresh authorized Dependabot run. An old run can retain its original reviewer revision.
+If coverage is missing, stale, failed or ambiguous, inspect the reported run and the language’s analysis before retrying. The publisher rejects a RoboCop approval when `approval_eligible` is missing or false. Dependabot Policy requires all four native approvals on the exact PR head. After a reviewer change reaches `main`, verify both checks on a fresh authorized Dependabot run. An old run can retain its original reviewer revision.

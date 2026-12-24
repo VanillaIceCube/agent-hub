@@ -15,7 +15,8 @@ async function fixture({ author = "VanillaIceCube", body = "Owner notes\n\nRefs 
   const calls = [];
   const links = new Set();
   const issue = { repository: { nameWithOwner: pr.base.repo.full_name, isPrivate: false },
-    issueFieldValues: { nodes: [] }, id: "issue41", number: 41, title: "Feature", body: "Preserve the input", state: "OPEN",
+    issueType: { name: "Enhancement" }, issueFieldValues: { nodes: [] },
+    id: "issue41", number: 41, title: "Feature", body: "Preserve the input", state: "OPEN",
     labels: { nodes: [], pageInfo: {} } };
   github.graphql = async (query, vars) => {
     if (vars.ids) {
@@ -76,6 +77,14 @@ test("reruns maintain one verified progress record and preserve owner text aroun
   assert.equal(notes.length, 1);
   assert.match(notes[0].body, /build verified/);
   assert.ok(live.body.endsWith("More human notes."));
+});
+
+test("review evidence distinguishes the native issue type from custom fields", async () => {
+  const { request, issue } = await fixture();
+  const read = async () => (await readRecords(request.github, request.context)).records.issues[0];
+  assert.equal((await read()).issueType, "Enhancement");
+  issue.issueType = null;
+  assert.equal((await read()).issueType, null);
 });
 
 test("incidental mentions, fenced examples, unauthorized authors and unrelated targets cannot authorize writes", async () => {
