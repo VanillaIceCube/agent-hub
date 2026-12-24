@@ -9,7 +9,8 @@ const { installOpenCode, prepareOpenCodeWorkspace } = require("../../core/script
 const { investigate } = require("../../review/scripts/investigate");
 const { response, call, message } = require("../fixtures/responses");
 const { reviewWorkspace } = require("../fixtures/review-workspace");
-const { approval } = require("../fixtures/review");
+const { forReviewer } = require("../fixtures/review");
+const obi = require("../../../obi-wan/review/scripts/reviewer");
 
 test("the offline CLI routes both OpenAI and evidence requests to its local relay", () => {
   const url = "http://127.0.0.1:3210";
@@ -42,10 +43,12 @@ test("OpenCode reads trusted evidence and runs offline tests in a disposable cop
     { ...call("shell", { command }), name: "shell" },
     { ...call("shell", { command: "echo expected-error >&2; exit 1" }, "nonzero"), name: "shell" },
     call("get_diff", { view: "patch", path: null, offset: 0 }),
-    message(JSON.stringify(approval)),
+    message(JSON.stringify(forReviewer(obi))),
   ];
   const outputs = [];
-  const raw = await investigate({ directory, index, role: "obi-wan", apiKey: "fixture", instructions: "Review the change." }, {
+  const raw = await investigate({
+    directory, index, role: "obi-wan", reviewer: obi, apiKey: "fixture", instructions: "Review the change.",
+  }, {
     fetch: async (_url, options) => {
       const { input, tools } = JSON.parse(options.body);
       assert.ok(tools.some(tool => tool.name === "shell" && tool.type === "function"));

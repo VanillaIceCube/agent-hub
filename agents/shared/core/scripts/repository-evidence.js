@@ -87,6 +87,7 @@ async function repositoryEvidence(repository, token, topic, get = request) {
 
 const reviewIssueFields = `
   number title body repository { nameWithOwner isPrivate }
+  issueType { name }
   issueFieldValues(first:10) { nodes { ... on IssueFieldSingleSelectValue { name } } }
   status { name }
 `;
@@ -94,7 +95,7 @@ const reviewIssueFields = `
 function reviewIssue(issue) {
   return {
     repository: issue.repository.nameWithOwner, number: issue.number, title: filtered(issue.title),
-    fields: issue.issueFieldValues.nodes, status: issue.status?.name,
+    issueType: issue.issueType?.name ?? null, fields: issue.issueFieldValues.nodes, status: issue.status?.name,
     description: filtered((issue.body || "").split("<details>")[0]).slice(0, 12000),
   };
 }
