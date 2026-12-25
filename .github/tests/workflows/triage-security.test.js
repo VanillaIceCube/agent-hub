@@ -32,7 +32,7 @@ test("repository variables resolve in the ticket workflow and validated settings
     ["model", "MODEL", "model"],
     ["reasoning-effort", "REASONING_EFFORT", "reasoning_effort"],
   ]) {
-    assert.equal(call.with[input], "${{ vars.AGENT_HUB_SECURITY_TRIAGE_" + variable + " }}");
+    assert.equal(call.with[input], "${{ vars.AGENT_HUB_TRIAGE_" + variable + " }}");
     assert.equal(fetchStep.env[variable], "${{ inputs." + input + " }}");
     assert.equal(draftStep.with[output], "${{ steps.alerts.outputs." + output + " }}");
   }
@@ -64,7 +64,7 @@ test("ticket previews and publication use separate repository-scoped tokens", ()
   assert.deepEqual(worker.permissions, {});
   const job = worker.jobs.aggregate;
   assert.deepEqual(job.permissions, load(".github/workflows/review-code.yml").permissions);
-  assert.equal(job.if, "vars.AGENT_HUB_SECURITY_TRIAGE_ENABLED == 'true' && " +
+  assert.equal(job.if, "vars.AGENT_HUB_TRIAGE_ENABLED == 'true' && " +
     "github.ref == format('refs/heads/{0}', github.event.repository.default_branch) && " +
     "(github.event_name == 'schedule' || github.event_name == 'workflow_dispatch')");
 

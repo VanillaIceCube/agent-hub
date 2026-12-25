@@ -151,6 +151,10 @@ function codeqlReview(t) {
     message: "1 issue was detected with this workflow: Please specify an on.push hook to analyze and see code scanning alerts from the default branch on the Security tab.",
   };
   const annotations = [[], [{ ...warning }], [{ ...warning }], []];
+  const dispatchJobs = [
+    { name: "aggregate / Triage · Security · RoboCop", conclusion: "success" },
+    { name: "Full CodeQL scan", conclusion: "skipped" },
+  ];
   const actions = {
     getWorkflow: async () => ({ data: { state: "active" } }),
     listWorkflowRuns: async ({ workflow_id, branch }) => {
@@ -159,7 +163,7 @@ function codeqlReview(t) {
       return { data: { workflow_runs: runs } };
     },
     listJobsForWorkflowRun: async ({ run_id }) => ({
-      data: { jobs: run_id === run.id ? jobs : [{ name: "aggregate / aggregate", conclusion: "success" }] },
+      data: { jobs: run_id === run.id ? jobs : dispatchJobs },
     }),
   };
   const github = {
@@ -190,7 +194,7 @@ function codeqlReview(t) {
       payload: { repository: { default_branch: "main" }, pull_request: { number: 1220, head: { sha: head } } },
     } }, env);
   }
-  return { collect, runs, jobs, analyses, checks, annotations, actions, github };
+  return { collect, runs, jobs, dispatchJobs, analyses, checks, annotations, actions, github };
 }
 
 test("a verified full scan explains only the PR caller warnings, even with existing baseline alerts", async t => {
@@ -215,6 +219,10 @@ test("a visibility warning requires the latest scan and matching SARIF for every
     failed: f => f.runs.unshift({ ...f.runs[0], id: 46, conclusion: "failure" }),
     pending: f => f.runs.unshift({ ...f.runs[0], id: 46, status: "in_progress", conclusion: null }),
     stale: f => { f.analyses[1].created_at = "2026-12-05T21:25:46Z"; },
+    mixedDispatch: f => {
+      f.runs.unshift({ ...f.runs[0], id: 46, event: "workflow_dispatch" });
+      f.dispatchJobs[1].conclusion = "success";
+    },
     wrongCommit: f => { f.analyses[1].commit_sha = "c".repeat(40); },
     failedJob: f => { f.jobs[2].conclusion = "failure"; },
     wrongLanguage: f => { f.analyses[1].analysis_key = f.analyses[2].analysis_key; },

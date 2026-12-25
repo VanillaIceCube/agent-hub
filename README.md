@@ -14,7 +14,7 @@ applications using these workflows include [Notoli](https://github.com/VanillaIc
 - Build reviews with independent lint, test and build results for the current commit.
 - Security reviews of scan coverage, dependency changes, malware findings, and secret scan results.
 - GitHub issue tracking for new, updated, and resolved security alerts.
-- Independent controls for PR reviews, issue triage and security alert triage.
+- One set of controls for PR reviews and another for issue and security alert triage.
 
 ## 🚀 Tech stack
 

@@ -11,10 +11,12 @@ All notable changes to this project are documented in this file.
 
 ### Fixed
 
+- RoboCop now checks the last full CodeQL scan after a manual alert triage run, so a triage-only run no longer hides valid scan results.
 - Reviewers can now see the GitHub issue type separately from custom fields, so Clerk Kent can tell when a linked issue is already classified.
 
 ### Changed
 
+- Issue and security alert triage now share the `AGENT_HUB_TRIAGE_*` switch, model and reasoning effort. PR review settings and API keys stay separate.
 - The [setup guide](docs/SETUP.md) lists the GitHub App permissions and credentials Clerk Kent needs to publish reviews on regular and Dependabot PRs.
 - Operators can track OpenAI usage separately for PR reviews, issue triage and security triage. Configure `CLERK_KENT_REVIEW_OPENAI_API_KEY` for reviews and `ROBOCOP_TRIAGE_OPENAI_API_KEY` for alerts.
 

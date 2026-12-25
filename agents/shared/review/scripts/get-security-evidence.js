@@ -27,9 +27,10 @@ async function readDefaultBranchScan(github, repository, branch) {
     const { data: { jobs } } = await actions.listJobsForWorkflowRun({
       ...repository, run_id: run.id, per_page: 100,
     });
-    if (run.event === 'workflow_dispatch' &&
-        jobs.some(job => /^aggregate( \/ aggregate)?$/.test(job.name) && job.conclusion === 'success') &&
-        jobs.every(job => job.name.startsWith('aggregate') || job.conclusion === 'skipped')) continue;
+    const activeJobs = jobs.filter(job => job.conclusion !== 'skipped');
+    if (run.event === 'workflow_dispatch' && activeJobs.length === 1 &&
+        activeJobs[0].name.startsWith('aggregate / ') &&
+        activeJobs[0].conclusion === 'success') continue;
 
     const { data: analyses } = await codeScanning.listRecentAnalyses({
       ...repository, ref: `refs/heads/${branch}`, tool_name: 'CodeQL', per_page: 100,
