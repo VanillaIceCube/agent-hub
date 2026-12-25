@@ -66,7 +66,7 @@ jobs:
     needs: board
     # Manual runs skip the board job. Eligible issues can also repair a failed board write.
     if: >-
-      !cancelled() && vars.AGENT_HUB_ISSUE_TRIAGE_ENABLED == 'true' &&
+      !cancelled() && vars.AGENT_HUB_TRIAGE_ENABLED == 'true' &&
       github.repository_owner == 'VanillaIceCube' && github.ref == 'refs/heads/main' &&
       (github.event_name == 'workflow_dispatch' ||
       (github.event_name == 'issues' && github.event.action == 'opened'))
@@ -105,5 +105,5 @@ jobs:
           private_key: ${{ secrets.CLERK_KENT_PRIVATE_KEY }}
           openai_api_key: ${{ secrets.CLERK_KENT_OPENAI_API_KEY }}
           openai_project_id: ${{ vars.OPENAI_REVIEWERS_PROJECT_ID }}
-          model: ${{ vars.AGENT_HUB_ISSUE_TRIAGE_MODEL }}
-          reasoning_effort: ${{ vars.AGENT_HUB_ISSUE_TRIAGE_REASONING_EFFORT }}
+          model: ${{ vars.AGENT_HUB_TRIAGE_MODEL }}
+          reasoning_effort: ${{ vars.AGENT_HUB_TRIAGE_REASONING_EFFORT }}

@@ -28,7 +28,7 @@ jobs:
   aggregate:
     name: Triage · Security · RoboCop
     if: >-
-      vars.AGENT_HUB_SECURITY_TRIAGE_ENABLED == 'true' &&
+      vars.AGENT_HUB_TRIAGE_ENABLED == 'true' &&
       github.ref == format('refs/heads/{0}', github.event.repository.default_branch) &&
       (github.event_name == 'schedule' || github.event_name == 'workflow_dispatch')
     permissions:
@@ -99,8 +99,8 @@ jobs:
           publish: ${{ inputs.publish }}
           feed: ${{ inputs.feed }}
           parent-issue: ${{ vars.ROBOCOP_PARENT_ISSUE }}
-          model: ${{ vars.AGENT_HUB_SECURITY_TRIAGE_MODEL }}
-          reasoning-effort: ${{ vars.AGENT_HUB_SECURITY_TRIAGE_REASONING_EFFORT }}
+          model: ${{ vars.AGENT_HUB_TRIAGE_MODEL }}
+          reasoning-effort: ${{ vars.AGENT_HUB_TRIAGE_REASONING_EFFORT }}
           robocop-token: ${{ steps.codeql-token.outputs.token || steps.dependabot-token.outputs.token }}
           publisher-token: ${{ steps.publisher-token.outputs.token }}
           openai-api-key: ${{ secrets.ROBOCOP_OPENAI_API_KEY }}

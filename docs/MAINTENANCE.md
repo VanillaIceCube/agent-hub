@@ -35,11 +35,11 @@ All six orchestrators call the [four reviewers](WORKFLOWS.md#ai-reviews) on Agen
 
 On a fresh PR head, check all four reviewer names, App identities, verdicts and the Required CI result. Compare duration, API usage and review quality. Repeating a review can post another verdict. To stop reviews, disable the switch and verify a new run skips the reviewers while still enforcing every ordinary gate. Check required contexts on GitHub before relying on this for merges.
 
-To roll back the runtime, pause reviews in the affected callers and revert the shared OpenCode migration in AgentHub. Verify all four native reviews on a fresh head before resuming wider use. The triage switches are independent.
+To roll back the runtime, pause reviews in the affected callers and revert the shared OpenCode migration in AgentHub. Verify all four native reviews on a fresh head before resuming wider use. Pausing PR reviews leaves triage running.
 
 Security alert workflows have a separate `publish` input. When security triage is enabled, a read-only alert run can still use the model and report proposed ticket changes without writing them.
 
-Set `AGENT_HUB_SECURITY_TRIAGE_ENABLED=true` in each caller that should process alerts. AgentHub’s three alert callers pass the feed name to the same triage workflow and use its RoboCop identity. [Scheduled runs](WORKFLOWS.md#-scheduled-runs) · [Caller credentials](SETUP.md#repository-settings)
+The [triage switch](SETUP.md#agent-switches) controls both issue classification and alert ticket updates. AgentHub’s three alert callers pass the feed name to the same triage workflow and use its RoboCop identity. [Scheduled runs](WORKFLOWS.md#-scheduled-runs) · [Caller credentials](SETUP.md#repository-settings)
 
 ## 🧪 Local checks
 

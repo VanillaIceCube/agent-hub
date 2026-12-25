@@ -41,14 +41,14 @@ test("board membership runs for opened and reopened issues independently of clas
     GH_TOKEN: "${{ secrets.JUDEVERSE_PROJECT_TOKEN }}",
     ISSUE_ID: "${{ github.event.issue.node_id }}",
   });
-  assert.doesNotMatch(JSON.stringify(board), /CLERK_KENT|OPENAI|AGENT_HUB_ISSUE_TRIAGE_ENABLED/);
+  assert.doesNotMatch(JSON.stringify(board), /CLERK_KENT|OPENAI|AGENT_HUB_TRIAGE_ENABLED/);
 });
 
 test("intake runs trusted code on main and limits model credentials to the intake step", () => {
   const { intake } = workflow.jobs;
   assert.equal(workflow.name, "Triage · Issues · Clerk Kent");
   assert.equal(workflow.jobs.intake.name, "Triage · Issues · Clerk Kent");
-  assert.equal(intake.if, "!cancelled() && vars.AGENT_HUB_ISSUE_TRIAGE_ENABLED == 'true' && " +
+  assert.equal(intake.if, "!cancelled() && vars.AGENT_HUB_TRIAGE_ENABLED == 'true' && " +
     "github.repository_owner == 'VanillaIceCube' && github.ref == 'refs/heads/main' && " +
     "(github.event_name == 'workflow_dispatch' || (github.event_name == 'issues' && github.event.action == 'opened'))");
   const checkouts = intake.steps.filter(step => step.uses?.startsWith("actions/checkout@"));
@@ -72,8 +72,8 @@ test("intake runs trusted code on main and limits model credentials to the intak
     private_key: "${{ secrets.CLERK_KENT_PRIVATE_KEY }}",
     openai_api_key: "${{ secrets.CLERK_KENT_OPENAI_API_KEY }}",
     openai_project_id: "${{ vars.OPENAI_REVIEWERS_PROJECT_ID }}",
-    model: "${{ vars.AGENT_HUB_ISSUE_TRIAGE_MODEL }}",
-    reasoning_effort: "${{ vars.AGENT_HUB_ISSUE_TRIAGE_REASONING_EFFORT }}",
+    model: "${{ vars.AGENT_HUB_TRIAGE_MODEL }}",
+    reasoning_effort: "${{ vars.AGENT_HUB_TRIAGE_REASONING_EFFORT }}",
   });
   assert.doesNotMatch(JSON.stringify(intake.steps.slice(0, -1)), /CLERK_KENT_|OPENAI_PROJECT_ID/);
 });

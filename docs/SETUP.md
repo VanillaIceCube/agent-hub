@@ -51,7 +51,7 @@ Restart Codex and type `/mcp` to confirm `playwright` is connected. Start the af
 
 ### AI reviews
 
-The [four workflows](WORKFLOWS.md#ai-reviews) use the [same model and tools](../agents/shared/review/scripts/investigate.js). Each key needs access to the selected model through the Responses API. The runner reads no interactive session or Codex configuration. Both triage tasks use the same pinned OpenCode installation and offline isolation with their own model settings.
+The [four workflows](WORKFLOWS.md#ai-reviews) use the [same model and tools](../agents/shared/review/scripts/investigate.js). Each key needs access to the selected model through the Responses API. The runner reads no interactive session or Codex configuration. Both triage tasks share the same pinned OpenCode installation, offline isolation and model settings.
 
 For bookkeeping, reuse Clerk Kent’s `CLERK_KENT_APP_ID` and `CLERK_KENT_PRIVATE_KEY`. Grant Contents read, Pull requests write and Issues write on the installation. Store all four App keys and the four review model keys in both Actions and Dependabot. Store the two triage model keys in Actions only.
 
@@ -74,17 +74,16 @@ Reviewers have no live infrastructure or production database credentials.
 
 ### Agent switches
 
-In each calling repository, open **Settings → Secrets and variables → Actions → Variables**. Set each enabled switch to `true` after configuring its credentials. An unset switch or any value other than `true` keeps that task off.
+In each calling repository, open **Settings → Secrets and variables → Actions → Variables**. Each group runs only when its switch is `true`. Configure both triage credentials before enabling triage.
 
-| Task | Enabled | Model | Reasoning effort |
+| Group | Enabled | Model | Reasoning effort |
 | --- | --- | --- | --- |
 | All four PR reviewers and their web searches | `AGENT_HUB_PR_REVIEW_ENABLED` | `AGENT_HUB_PR_REVIEW_MODEL` | `AGENT_HUB_PR_REVIEW_REASONING_EFFORT` |
-| Clerk Kent issue triage | `AGENT_HUB_ISSUE_TRIAGE_ENABLED` | `AGENT_HUB_ISSUE_TRIAGE_MODEL` | `AGENT_HUB_ISSUE_TRIAGE_REASONING_EFFORT` |
-| RoboCop security alert triage | `AGENT_HUB_SECURITY_TRIAGE_ENABLED` | `AGENT_HUB_SECURITY_TRIAGE_MODEL` | `AGENT_HUB_SECURITY_TRIAGE_REASONING_EFFORT` |
+| Clerk Kent issue triage and RoboCop security triage | `AGENT_HUB_TRIAGE_ENABLED` | `AGENT_HUB_TRIAGE_MODEL` | `AGENT_HUB_TRIAGE_REASONING_EFFORT` |
 
-Blank model and effort settings use [`gpt-6-luna` and `medium`](../agents/shared/core/scripts/openai.js). Change either variable for the next run. Choose a model available to the task's keys that supports its tools and structured output. Use an effort the model supports from `none`, `low`, `medium`, `high`, `xhigh` or `max`. Invalid settings fail the task. Output limits stay in code.
+Blank model and effort settings use [`gpt-6-luna` and `medium`](../agents/shared/core/scripts/openai.js). Change either variable for the next run. Choose a model that all keys in the group can access and that supports the required tools and structured output. Use an effort the model supports from `none`, `low`, `medium`, `high`, `xhigh` or `max`. Invalid settings fail the task. Output limits stay in code.
 
-Disabled tasks make no model calls. CI gates, security scans, public feedback submission and board intake run independently. Turning off security triage pauses alert ticket updates. Turning off PR reviews also stops publication. Dependabot still needs four current-head approvals.
+Disabled tasks make no model calls. CI gates, security scans, public feedback submission and board intake run independently. Turning off triage pauses both issue classification and alert ticket updates. Turning off PR reviews also stops publication. Dependabot still needs four current-head approvals.
 
 ## Clerk Kent issue intake
 
@@ -95,7 +94,7 @@ Django publishes app and MCP feedback as `clerk-kent-bookkeeper[bot]` and return
 1. Verify that Infrastructure’s [board helper](https://github.com/VanillaIceCube/infrastructure/blob/main/.github/scripts/judeverse-project.js) is on `main` before using this workflow. Each repository calls AgentHub’s `triage-issues.yml` directly. Install Clerk Kent with Issues read/write and Metadata read in the six public [repositories](../agents/shared/core/scripts/judeverse.js). Search uses a read token. Writes are scoped to the issue repository or the pair being linked.
 2. In each repository, set the Actions variable `CLERK_KENT_APP_ID=6069569` and the multiline PEM secret `CLERK_KENT_PRIVATE_KEY`. Keep `JUDEVERSE_PROJECT_TOKEN` for the board.
 3. Create a separate restricted Responses API key named **CI · Clerk Kent · Issue Triage** in each repo’s existing OpenAI reviewer project. Store it as the repository Actions secret `CLERK_KENT_OPENAI_API_KEY`. Confirm `OPENAI_REVIEWERS_PROJECT_ID` matches that project. The originating repository pays for the full run, including cross-repo comparisons. Check project spending and filter [API usage](https://platform.openai.com/usage) by the dedicated key to distinguish issue triage from PR reviews.
-4. Once the credentials are ready and any previous Django feedback worker is retired, set `AGENT_HUB_ISSUE_TRIAGE_ENABLED=true` in that repository.
+4. After configuring both agents and retiring any previous Django feedback worker, enable [triage](#agent-switches) in that repository.
 5. Open a ticket and follow **Triage · Issues · Clerk Kent** and its **Add issue to JudeVerse** job in the source repository. Verify the card and lane, missing Type, Priority, Domain, Size and assignment. Replay the same issue and confirm that existing choices, links and original text survive. Verify that RoboCop reports and newly generated parents skip the model step. Check both the native and board status on a generated parent. RoboCop handles its own metadata and remains eligible for relationships.
 
 ### Recovery and integrations
