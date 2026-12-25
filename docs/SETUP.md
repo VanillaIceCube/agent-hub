@@ -81,6 +81,8 @@ In each calling repository, open **Settings → Secrets and variables → Action
 | All four PR reviewers and their web searches | `AGENT_HUB_PR_REVIEW_ENABLED` | `AGENT_HUB_PR_REVIEW_MODEL` | `AGENT_HUB_PR_REVIEW_REASONING_EFFORT` |
 | Clerk Kent issue triage and RoboCop security triage | `AGENT_HUB_TRIAGE_ENABLED` | `AGENT_HUB_TRIAGE_MODEL` | `AGENT_HUB_TRIAGE_REASONING_EFFORT` |
 
+Before switching AgentHub to shared triage settings, set all three `AGENT_HUB_TRIAGE_*` variables in every caller. Verify both triage workflows on `main` before removing the previous issue and security triage variables.
+
 Blank model and effort settings use [`gpt-6-luna` and `medium`](../agents/shared/core/scripts/openai.js). Change either variable for the next run. Choose a model that all keys in the group can access and that supports the required tools and structured output. Use an effort the model supports from `none`, `low`, `medium`, `high`, `xhigh` or `max`. Invalid settings fail the task. Output limits stay in code.
 
 Disabled tasks make no model calls. CI gates, security scans, public feedback submission and board intake run independently. Turning off triage pauses both issue classification and alert ticket updates. Turning off PR reviews also stops publication. Dependabot still needs four current-head approvals.

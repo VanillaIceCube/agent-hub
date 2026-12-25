@@ -11,6 +11,7 @@ All notable changes to this project are documented in this file.
 
 ### Fixed
 
+- RoboCop now checks the last full CodeQL scan after a manual alert triage run, so a triage-only run no longer hides valid scan results.
 - Reviewers can now see the GitHub issue type separately from custom fields, so Clerk Kent can tell when a linked issue is already classified.
 
 ### Changed
