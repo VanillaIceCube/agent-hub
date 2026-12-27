@@ -5,6 +5,22 @@ description: Promote merged JudeVerse work from main to configured production ta
 
 # Deploy JudeVerse issues
 
+## Inspect the shared production host
+
+Use the DigitalOcean Docker Agent first. If its report covers the checks below, record the results in the deployment handoff. If it is unavailable or a check needs direct inspection, use the approved desktop SSH connection for the missing evidence.
+
+- **Release and rollback.** Match the running services to the SHA and immutable image IDs or digests in the [production deployment records](https://github.com/VanillaIceCube/infrastructure/blob/main/deploy/README.md#active-production-release). Record the current and preceding healthy images for each service and confirm the rollback images are present. For a first deployment, record that there is no release to roll back to.
+- **Capacity.** Check available bytes on the filesystems holding Docker images and the launcher's backup. Compare each filesystem's free space with its expected peak additional use, including both demands when they share a filesystem.
+- **Readiness.** Record service health and run the target's read-only probes against the current release. For apps, check the direct backend and the public routes against the responses in the app's readiness policy.
+
+For desktop SSH, use the operator-approved user, host and port. Verify the known-hosts entry for that destination against the operator's independently supplied fingerprint. In the command below, substitute the verified known-hosts file and approved destination. The GitHub Actions secret `DEPLOY_SSH_KEY` is solely for the deployment workflow.
+
+```text
+ssh -F none -o IdentityFile=~/.ssh/desktop-local -o IdentitiesOnly=yes -o IdentityAgent=none -o PreferredAuthentications=publickey -o StrictHostKeyChecking=yes -o UserKnownHostsFile=VERIFIED_HOSTS -o GlobalKnownHostsFile=none -o UpdateHostKeys=no -p PORT USER@HOST
+```
+
+If host verification, authentication or an inspection check fails, report the target, failed step and missing evidence to the owner and pause promotion. Do not search for other keys, retry an identity from command history or change host access. During a dry run or production hold, stop after inspection, even when all checks pass. Leave promotion, rollout and cleanup for an authorized deployment.
+
 ## Promote main
 
 1. Read the merge handoff or reconstruct it from the named tickets and merged PRs. Check the repositories listed in [manage-judeverse-issues](../manage-judeverse-issues/SKILL.md) for live release branches and deploy workflows. Read the ticket acceptance criteria. Identify actual production targets and dependencies. A template workflow alone does not establish a live deployment.
@@ -16,13 +32,13 @@ description: Promote merged JudeVerse work from main to configured production ta
 
    If the host needs setup, pause promotion and obtain separate authorization from the designated host operator before creating host paths, networks, or credentials. Before merging, verify that the reviewed proxy configuration mounts only gateway configuration and certificates, all read-only. Hold promotion if any application data is mounted or if mount isolation cannot be verified.
 
-3. Before merging, record the healthy release and immutable image IDs or digests per service, or record a first deployment. Check free space for the new images and the launcher's backup. On a shared host, finish one rollout and its cleanup before starting the next if their combined peak disk usage is uncertain. If capacity is insufficient, notify the owner with the observed space and preserve the working release. Merge through normal production gates with `--match-head-commit` set to the inspected main SHA. Inspect any changed delta first. On resumption, check the deployed revision and existing runs before initiating another promotion.
+3. Before merging, [inspect the shared production host](#inspect-the-shared-production-host) and save the inventory for rollback. On a shared host, finish one rollout and its cleanup before starting the next if their combined peak disk usage is uncertain. If capacity is insufficient, notify the owner with the observed space and preserve the working release. Merge through normal production gates with `--match-head-commit` set to the inspected main SHA. Inspect any changed delta first. On resumption, check the deployed revision and existing runs before initiating another promotion.
 
 ## Watch production
 
 For the gateway, check that the **Deploy gateway** run for the promoted SHA passed the reviewed-source and workflow authorization step before it used SSH credentials, then verify the launch step succeeded.
 
-Follow the deployment triggered by each merged SHA through completion. Verify the intended revision and image digests actually serve traffic, then exercise the repo's readiness probes and the ticket's observable acceptance criteria. For the apps these include direct backend and public route checks. Use the DigitalOcean Docker container agent when available, or inspect the authorized VM when logs, disk space, image identity or health need investigation.
+Follow the deployment triggered by each merged SHA through completion. Use the [same inspection procedure](#inspect-the-shared-production-host) to verify the promoted revision, running images and readiness. Exercise the ticket's observable acceptance criteria.
 
 Notify the owner promptly of a blocked promotion, skipped deployment, failed probe, or unhealthy service. Include the target, run link, failing step, observed impact and last known healthy release. Preserve recovery evidence, hold dependent promotions, and keep monitoring independent runs already underway.
 
