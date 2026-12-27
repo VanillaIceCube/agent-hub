@@ -8,6 +8,10 @@ All notable changes to this project are documented in this file.
 
 - RoboCop distinguishes package checks from image scanning on Docker digest updates. Incomplete review checks name the affected areas when available and point to the job summary.
 
+### Changed
+
+- The [deployment skill](.agents/skills/deploy-judeverse-issues/SKILL.md#inspect-the-shared-production-host) directs operators to the DigitalOcean Docker Agent first and documents the approved desktop SSH fallback and when to pause promotion.
+
 ## 2026-12-24
 
 ### Added
