@@ -96,7 +96,10 @@ function validateVerdict(raw, { eligible, major, reviewer }) {
   if ((major || review.major_upgrade_brief) && !assess) throw new Error("Unexpected upgrade brief.");
   const brief = assess?.(review, { requireMajorUpgradeBrief: major }) || {};
   if (review.verdict === "INCOMPLETE") {
-    return { review, failure: "Essential review evidence was unavailable." };
+    // Keep model text in the review summary. Only trusted scorecard labels enter CI annotations.
+    const missing = reviewer.scorecard.checks.filter((_, i) => review.checks[i].status === "unavailable");
+    const scope = missing.length ? " for " + missing.join(", ") : "";
+    return { review, failure: `Review evidence was unavailable${scope}. See the review summary for details.` };
   }
   if (brief.unavailable) return { review, failure: brief.unavailable };
   if (isPassingVerdict(review.verdict) && !eligible) {

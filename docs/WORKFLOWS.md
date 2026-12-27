@@ -38,7 +38,7 @@ The reviewer must open the evidence index and the start of a patch. A verified b
 
 If bookkeeping fails, Clerk Kent reports the failed step and any verified updates, and the check fails. An approval becomes a comment. Existing blocking findings still request changes. A stale PR revision prevents delivery.
 
-Both passing verdicts require a complete review and the same supporting evidence. Stale revisions and invalid results fail the check. A comment leaves existing review threads and change requests untouched. Required CI still evaluates every gate. Dependabot auto-merge requires explicit approvals from all four reviewers on the current head.
+Both passing verdicts require a complete review and the same supporting evidence. Stale revisions and invalid results fail the check. A comment leaves existing review threads and change requests untouched. Required CI still evaluates every gate. For Dependabot, Infrastructure verifies all four native reviews and checks the run, head and attempt marker on suggestions.
 
 <a id="on-pull-requests"></a>
 
@@ -98,7 +98,7 @@ flowchart TD
         run["CI run completes"] --> success{"Successful PR run?"}
         success -->|No| skip["Skip Dependabot policy evaluation"]
         success -->|Yes| evaluate["Check the current PR head and evaluate Dependabot Policy"]
-        evaluate --> eligible{"Eligible Dependabot PR to main<br/>with required checks and approvals?"}
+        evaluate --> eligible{"Eligible Dependabot PR to main<br/>with passing checks and reviews?"}
         eligible -->|Yes| enable["Request native auto-merge for the expected head"]
         eligible -->|No| normal["Do not request auto-merge"]
     end

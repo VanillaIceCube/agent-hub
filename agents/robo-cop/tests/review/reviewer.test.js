@@ -17,7 +17,10 @@ test("RoboCop requires CodeQL coverage and successful applicable gates", () => {
   assert.equal(statuses({ codeql: "failure" })[0], "failed");
   assert.equal(statuses({ secret_scan: "failure" })[1], "failed");
   assert.equal(statuses({ dependency_malware: undefined })[3], "unavailable");
-  assert.equal(statuses({ dependency_malware_scope: "out_of_scope" })[3], "not_applicable");
+  const noPackages = { dependency_malware_scope: "out_of_scope" };
+  assert.deepEqual(statuses(noPackages), ["passed", "passed", "passed", "not_applicable"]);
+  assert.equal(statuses({ ...noPackages, dependency_malware: "failure" })[3], "failed");
+  assert.equal(statuses({ ...noPackages, dependency_vulnerability: undefined })[2], "unavailable");
 });
 
 test("RoboCop bounds CodeQL evidence and explains when it blocks approval", () => {

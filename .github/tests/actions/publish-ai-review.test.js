@@ -34,6 +34,18 @@ test("incomplete verdicts are safely rendered without publication", async () => 
   assert.match(run.core.rendered, /Publication withheld/);
 });
 
+test("incomplete security checks identify the evidence gap without copying model text into the error", async () => {
+  const run = client();
+  const review = forReviewer(reviewerFor("robo-cop"));
+  review.verdict = "INCOMPLETE";
+  review.checks[2] = review.checks[3] = { status: "unavailable", detail: "Untrusted detail" };
+  run.github.rest.pulls.createReview = assert.fail;
+  await report(run, { ...env, REVIEWER: "robo-cop", REVIEW: JSON.stringify(review) });
+  assert.match(run.core.failure, /Vulnerability, Malware/);
+  assert.doesNotMatch(run.core.failure, /Untrusted detail/);
+  assert.match(run.core.rendered, /Untrusted detail/);
+});
+
 test("publishes a native review against the expected commit and verifies the App response", async () => {
   for (const [review, state] of [[result, "CHANGES_REQUESTED"], [approval, "APPROVED"], [comment, "COMMENTED"]]) {
     const run = client();
@@ -166,6 +178,27 @@ test("refuses stale reviews, invalid coordinates, self reviews and contradictory
   await assert.rejects(report(client(), { ...env, REVIEW: JSON.stringify(outside) }), /outside/);
   const contradictory = { ...result, verdict: "APPROVE" };
   await assert.rejects(report(client(), { ...env, REVIEW: JSON.stringify(contradictory) }), /contradict/);
+});
+
+test("RoboCop can suggest image scanning when package gates pass with no applicable packages", async () => {
+  const run = client();
+  const reviewer = reviewerFor("robo-cop");
+  const review = forReviewer(reviewer, { ...comment, general_suggestion: "Consider scanning pinned images." });
+  const checks = reviewer.gateChecks({ evidence: { security: {
+    upstream_gates: { codeql: "success", secret_scan: "success", dependency_vulnerability: "success",
+      dependency_malware: "success", dependency_malware_scope: "out_of_scope" },
+    codeql_interpretation: { approval_eligible: true },
+  } } });
+  run.github.rest.pulls.createReview = async request => {
+    assert.equal(request.event, "COMMENT");
+    assert.match(request.body, /Vulnerability.*Passed/);
+    assert.match(request.body, /Malware.*Not applicable/);
+    assert.ok(request.body.includes(review.general_suggestion));
+    assert.deepEqual(request.comments, []);
+    return { data: { user: { login: "reviewer[bot]" }, commit_id: pr.head.sha, state: "COMMENTED" } };
+  };
+  await report(run, { ...env, REVIEWER: "robo-cop", GATE_CHECKS: JSON.stringify(checks), REVIEW: JSON.stringify(review) });
+  assert.match(run.core.rendered, /PASSED.*Published/);
 });
 
 test("RoboCop keeps scanner outcomes separate and can block on access control with all scans green", async () => {

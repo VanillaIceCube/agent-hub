@@ -2,6 +2,12 @@
 
 All notable changes to this project are documented in this file.
 
+## 2026-12-27
+
+### Fixed
+
+- RoboCop distinguishes package checks from image scanning on Docker digest updates. Incomplete review checks name the affected areas when available and point to the job summary.
+
 ## 2026-12-24
 
 ### Added

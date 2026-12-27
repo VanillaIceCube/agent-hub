@@ -85,7 +85,7 @@ Before switching AgentHub to shared triage settings, set all three `AGENT_HUB_TR
 
 Blank model and effort settings use [`gpt-6-luna` and `medium`](../agents/shared/core/scripts/openai.js). Change either variable for the next run. Choose a model that all keys in the group can access and that supports the required tools and structured output. Use an effort the model supports from `none`, `low`, `medium`, `high`, `xhigh` or `max`. Invalid settings fail the task. Output limits stay in code.
 
-Disabled tasks make no model calls. CI gates, security scans, public feedback submission and board intake run independently. Turning off triage pauses both issue classification and alert ticket updates. Turning off PR reviews also stops publication. Dependabot still needs four current-head approvals.
+Disabled tasks make no model calls. CI gates, security scans, public feedback submission and board intake run independently. Turning off triage pauses both issue classification and alert ticket updates. Turning off PR reviews also stops publication. Dependabot still needs four passing reviews on the current head.
 
 ## Clerk Kent issue intake
 
