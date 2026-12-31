@@ -2,6 +2,12 @@
 
 All notable changes to this project are documented in this file.
 
+## 2026-12-30
+
+### Changed
+
+- Clerk Kent skips changelog requests for routine Dependabot updates. Missing entries and minor corrections are optional on every PR. Only demonstrably dangerous changelog instructions can block a merge.
+
 ## 2026-12-27
 
 ### Fixed

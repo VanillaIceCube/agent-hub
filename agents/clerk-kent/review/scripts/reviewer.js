@@ -1,6 +1,7 @@
 "use strict";
 
 const { readRecords, updateRecords } = require("./bookkeeping");
+const { changelogSchema, validateFinding, mayPass, applyPolicy } = require("./changelog");
 const { filtered } = require("../../../shared/core/scripts/repository-evidence");
 
 const bookkeepingSchema = {
@@ -44,6 +45,7 @@ function validatePlan(plan) {
 
 module.exports = {
   name: "Clerk Kent", allowBodyFindings: true, bookkeepingSchema, validatePlan, readRecords, updateRecords,
+  changelogSchema, validateFinding, mayPass, applyPolicy,
   scorecard: {
     icon: "📰", role: "Bookkeeper", heading: "🗞️ Review Area",
     checks: ["Issue Management", "Pull Request", "Documentation", "Changelog"],

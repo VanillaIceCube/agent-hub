@@ -51,7 +51,10 @@ async function investigate({ reviewer, role, apiKey, model, reasoningEffort, ins
     if (verdict.verdict !== "INCOMPLETE" && (!reads.has("patch") || !reads.has("index"))) {
       throw new Error("Missing review evidence");
     }
-    if (isPassingVerdict(verdict.verdict) && !reads.has("completePatch")) throw new Error("Incomplete patch coverage");
+    // A reviewer policy may turn a proposed change request into a passing verdict at publication.
+    if (!reads.has("completePatch") && (isPassingVerdict(verdict.verdict) || reviewer.mayPass?.(verdict))) {
+      throw new Error("Incomplete patch coverage");
+    }
     return JSON.stringify(verdict);
   } finally {
     console.log("Review usage", JSON.stringify({
