@@ -36,7 +36,8 @@ async function revisions({ github, context }) {
     throw new Error("PR revisions changed during review.");
   }
   return { name, id, number: pr.number, base: pr.base.sha, head: pr.head.sha,
-    draft: pr.draft, author: pr.user.login, changedFiles: pr.changed_files };
+    draft: pr.draft, author: pr.user.login, changedFiles: pr.changed_files,
+    dependabot: pr.user.login === "dependabot[bot]" && pr.user.type === "Bot" && pr.user.id === 49699333 };
 }
 
 module.exports = { reviewerFor, revisions };

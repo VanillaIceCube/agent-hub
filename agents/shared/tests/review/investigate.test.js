@@ -159,3 +159,25 @@ test("a fragment cannot clear a review, but a verified defect can be reported be
   assert.equal(JSON.parse(await run("REQUEST_CHANGES", [patch])).verdict, "REQUEST_CHANGES");
   assert.equal(JSON.parse(await run("APPROVE", [patch, { ...patch, path: "other.js" }])).verdict, "APPROVE");
 });
+
+test("a changelog-only change request needs full coverage before it can become a passing review", async t => {
+  const index = reviewWorkspace(t, { "app.js": "changed\n", "other.js": "other\n" });
+  const reviewer = require("../../../clerk-kent/review/scripts/reviewer");
+  const input = { role: "clerk-kent", reviewer, apiKey: "fixture", instructions: "Review the fixture.", index };
+  const review = forReviewer(reviewer);
+  review.verdict = "REQUEST_CHANGES";
+  review.checks[3] = { status: "failed", detail: "Missing changelog." };
+  review.findings = [{ ...finding, path: null, line: null, check: 4, changelog: { kind: "missing", evidence: null } }];
+  const partial = () => {
+    const turns = [
+      call("read_evidence", { file: "evidence.json", section: null, offset: 0 }),
+      call("get_diff", { view: "patch", path: "app.js", offset: 0 }),
+      message(JSON.stringify(review)),
+    ];
+    return investigate(input, async () => response(turns.shift()));
+  };
+  await assert.rejects(partial(), /Incomplete patch coverage/);
+  review.checks[0] = { status: "failed", detail: "Requirement unmet." };
+  review.findings.push({ ...finding, changelog: null });
+  assert.equal(JSON.parse(await partial()).verdict, "REQUEST_CHANGES");
+});

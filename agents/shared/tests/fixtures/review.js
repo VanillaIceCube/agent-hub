@@ -57,6 +57,7 @@ function forReviewer(reviewer, review = approval) {
   const checks = reviewer.scorecard.checks.map((name, i) =>
     review.checks[i] || { status: "passed", detail: "Verified " + name });
   const result = { ...review, checks };
+  if (reviewer.changelogSchema) result.findings = review.findings.map(item => ({ changelog: null, ...item }));
   if (reviewer.bookkeepingSchema) result.bookkeeping = { title: null, summary: null, progress: [] };
   return result;
 }

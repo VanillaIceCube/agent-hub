@@ -258,3 +258,147 @@ test("a failed Clerk Kent write leaves the check blocked and still posts the ass
     assert.doesNotMatch(run.core.rendered, /private payload/);
   }
 });
+
+const clerk = reviewerFor("clerk-kent");
+const dependabot = { login: "dependabot[bot]", type: "Bot", id: 49699333 };
+const viteFiles = ["frontend/package.json", "frontend/package-lock.json"].map(filename => ({
+  filename, status: "modified", additions: 1, deletions: 1,
+  patch: '@@ -12 +12 @@\n-    "vite": "^8.4.5",\n+    "vite": "^8.4.6",',
+}));
+
+function changelogReview(kind, evidence, overrides = {}) {
+  const review = forReviewer(clerk);
+  review.verdict = "REQUEST_CHANGES";
+  review.summary = "The changelog must be updated.";
+  review.checks[3] = { status: "failed", detail: review.summary };
+  review.findings = [{ check: 4, path: null, line: null, blocking: true, changelog: { kind, evidence },
+    title: "Missing entry", quote: "Explain the change.", impact: "Contributors need upgrade instructions.",
+    fix: "Changed – Build with Node 24 or later.", ...overrides }];
+  return review;
+}
+
+async function publishClerk(review, { repo = "notoli", number = 1353, user = dependabot, files = viteFiles,
+  entry, eligible = "true" } = {}) {
+  const { repositoryIds } = require("../../../agents/shared/core/scripts/judeverse");
+  const target = { id: repositoryIds[repo], full_name: "VanillaIceCube/" + repo };
+  const live = { ...pr, number, user, changed_files: files.length, base: { ...pr.base, repo: target },
+    head: { ...pr.head, repo: target }, title: "Bump vite from 8.4.5 to 8.4.6" };
+  const run = client(live);
+  run.context.repo.repo = repo;
+  run.context.payload.pull_request = live;
+  run.github.paginate = async method => {
+    assert.equal(method, "files");
+    return files;
+  };
+  run.github.rest.repos = { getContent: async request => {
+    assert.equal(request.path, "CHANGELOG.md");
+    assert.equal(request.ref, live.head.sha);
+    return { data: { encoding: "base64", content: Buffer.from(entry).toString("base64") } };
+  } };
+  const { hash } = await clerk.readRecords(run.github, run.context);
+  let posted;
+  run.github.rest.pulls.createReview = async request => {
+    assert.equal(posted, undefined);
+    posted = request;
+    const state = { APPROVE: "APPROVED", COMMENT: "COMMENTED", REQUEST_CHANGES: "CHANGES_REQUESTED" }[request.event];
+    return { data: { user: { login: "clerk-kent-bookkeeper[bot]" }, commit_id: live.head.sha, state } };
+  };
+  await report(run, { REVIEWER: "clerk-kent", REVIEW: JSON.stringify(review), ELIGIBLE: eligible,
+    APP_SLUG: "clerk-kent-bookkeeper", RECORD_HASH: hash });
+  return { posted, core: run.core };
+}
+
+test("Clerk approves the Vite 8.4.5 to 8.4.6 patch across Notoli #1353, Template #562 and Mera #111", async () => {
+  const review = changelogReview("missing", "Vite powers documented commands.", { fix: "Bump Vite to 8.4.6." });
+  for (const [repo, number] of [["notoli", 1353], ["fullstack-template", 562], ["mera-mera-no-mi-chest", 111]]) {
+    const { posted, core } = await publishClerk(review, { repo, number });
+    assert.equal(posted.event, "APPROVE");
+    assert.deepEqual(posted.comments, []);
+    assert.match(posted.body, /Changelog.*Not applicable/);
+    assert.doesNotMatch(posted.body, /8\.4\.6|must be updated|Missing entry/);
+    assert.equal(core.failure, undefined);
+  }
+  for (const user of [{ ...dependabot, id: 1 }, { ...dependabot, type: "User" }, { ...dependabot, login: "other[bot]" }]) {
+    assert.equal((await publishClerk(review, { user })).posted.event, "COMMENT");
+  }
+});
+
+test("a migration and a missing feature entry produce one passing optional review on the exact head", async () => {
+  const migration = changelogReview("dependency_impact", "The new compiler requires Node 24.");
+  const feature = changelogReview("missing", "The export menu now includes CSV.", {
+    path: "menu.js", line: 1, fix: "Added – Export a board as CSV.", impact: "Readers can take their data offline.",
+  });
+  for (const [review, options] of [[migration, {}], [feature, { user: pr.user, files: [{ filename: "menu.js" }] }]]) {
+    const { posted, core } = await publishClerk(review, options);
+    assert.equal(posted.event, "COMMENT");
+    assert.equal(posted.commit_id, pr.head.sha);
+    assert.ok(posted.body.endsWith("<!-- agent-hub-run:21:" + pr.head.sha + ":2 -->"));
+    assert.match(posted.body, /Changelog.*Suggestion/);
+    assert.match(posted.body, /Missing entry · Optional/);
+    assert.ok(posted.body.includes(review.findings[0].fix));
+    assert.deepEqual(posted.comments, []);
+    assert.equal(core.failure, undefined);
+    assert.match(core.rendered, /PASSED.*COMMENT.*Published/);
+  }
+  const gated = await publishClerk(migration, { eligible: "false" });
+  assert.equal(gated.posted, undefined);
+  assert.match(gated.core.failure, /upstream/);
+});
+
+test("an adequate entry needs no feedback and a minor error stays inline and optional", async () => {
+  const entry = "- Export board as CVS.";
+  const options = { user: pr.user, files: [{ filename: "CHANGELOG.md", patch: "@@ -0,0 +1 @@\n+" + entry }] };
+  const review = changelogReview("correction", "The menu says CSV.", {
+    title: "File format", quote: entry, path: "CHANGELOG.md", line: 1, fix: "Use CSV.", impact: "The file type is unclear.",
+  });
+  const { posted, core } = await publishClerk(review, options);
+  assert.equal(posted.event, "COMMENT");
+  assert.equal(core.failure, undefined);
+  assert.equal(posted.comments.length, 1);
+  assert.match(posted.comments[0].body, /File format · Optional/);
+  assert.equal(posted.comments[0].line, 1);
+  review.findings[0].line = 2;
+  await assert.rejects(publishClerk(review, options), /outside/);
+  const adequate = forReviewer(clerk);
+  adequate.checks[3].detail = "The entry already explains CSV export.";
+  const clean = await publishClerk(adequate, { user: pr.user, files: [{ filename: "CHANGELOG.md",
+    patch: "@@ -0,0 +1 @@\n+- Export a board as CSV." }] });
+  assert.equal(clean.posted.event, "APPROVE");
+  assert.deepEqual(clean.posted.comments, []);
+  assert.match(clean.posted.body, /already explains CSV export/);
+});
+
+test("only a matching dangerous instruction with evidence can block the changelog row", async () => {
+  const entry = "- Run reset before upgrading.";
+  const files = [{ filename: "CHANGELOG.md", patch: "@@ -0,0 +1 @@\n+" + entry }];
+  const danger = changelogReview("dangerous", "reset.sql drops the database.", {
+    path: "CHANGELOG.md", line: 1, title: "Unsafe upgrade", quote: entry,
+    impact: "All boards would be lost.", fix: "Run migrate instead.",
+  });
+  danger.summary = "The proposed upgrade instructions risk data loss.";
+  danger.checks[3].detail = "The reset step would erase existing boards.";
+  const { posted, core } = await publishClerk(danger, { entry, files, user: pr.user });
+  assert.equal(posted.event, "REQUEST_CHANGES");
+  assert.ok(posted.body.includes(danger.summary));
+  assert.match(core.failure, /requested changes/);
+  assert.match(posted.comments[0].body, /Blocking.*reset\.sql drops.*All boards would be lost.*Run migrate/s);
+  const unverified = await publishClerk(danger, { entry: "- Run migrate.", files, user: pr.user });
+  assert.equal(unverified.posted.event, "COMMENT");
+  assert.equal(unverified.core.failure, undefined);
+  Object.assign(danger.findings[0], { path: null, line: null });
+  const existing = await publishClerk(danger, { entry, files: [{ filename: "reset.sql" }], user: pr.user });
+  assert.equal(existing.posted.event, "REQUEST_CHANGES");
+  assert.match(existing.posted.body, /Unsafe upgrade · Blocking/);
+  assert.deepEqual(existing.posted.comments, []);
+});
+
+test("dropping a routine changelog finding preserves independent bookkeeping blockers", async () => {
+  const review = changelogReview("missing", "Vite powers documented commands.");
+  review.checks[2] = { status: "failed", detail: "The setup instructions delete data." };
+  review.findings.push({ ...finding, check: 3, path: null, line: null, title: "Unsafe setup", changelog: null });
+  const { posted, core } = await publishClerk(review);
+  assert.equal(posted.event, "REQUEST_CHANGES");
+  assert.match(posted.body, /Unsafe setup · Blocking/);
+  assert.doesNotMatch(posted.body, /Missing entry/);
+  assert.match(core.failure, /requested changes/);
+});

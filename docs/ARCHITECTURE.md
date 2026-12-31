@@ -33,6 +33,8 @@ The [GitHub client](../agents/shared/core/scripts/github.js) handles requests an
 
 Name a triage entry point for its operation, such as `triage-issue.js` or `sync-security-alerts.js`. Name the supporting files for the part of the issue or alert they handle. [Clerk Kent’s planning rules](../agents/clerk-kent/triage/scripts/issue-planning.js) fill empty fields. [RoboCop’s planning rules](../agents/robo-cop/triage/scripts/alert-planning.js) can also raise a known lower priority for an urgent alert.
 
+Clerk Kent’s [changelog policy](../agents/clerk-kent/README.md#bookkeeping-review) can turn a proposed change request into a passing review. The investigation requires full patch coverage in that case. The publisher applies the policy to the verified PR and validates the resulting verdict against the same upstream gates before delivery.
+
 <a id="workflows-and-prompts"></a>
 
 ## 📝 Workflows and prompts

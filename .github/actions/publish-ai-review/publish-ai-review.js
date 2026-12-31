@@ -3,7 +3,7 @@
 const { reviewerFor, revisions } = require("../../scripts/review-context");
 const { listPullFiles, pullRequestParams } = require("../../../agents/shared/core/scripts/github");
 const { addedLines } = require("../../../agents/shared/review/scripts/parse-diff");
-const { validateVerdict } = require("../../../agents/shared/review/scripts/validate-verdict");
+const { parseReview, validateVerdict } = require("../../../agents/shared/review/scripts/validate-verdict");
 const { formatReview } = require("./format-review");
 
 const reviewStates = {
@@ -15,7 +15,17 @@ const reviewStates = {
 async function report(client, env) {
   const { github, context, core } = client;
   const reviewer = reviewerFor(env.REVIEWER);
-  const { review, details, failure } = validateVerdict(env.REVIEW, {
+  const pr = await revisions(client);
+  let files;
+  const pullFiles = () => files ??= listPullFiles(github, context);
+  let raw = env.REVIEW;
+  if (reviewer.applyPolicy) {
+    const proposal = parseReview(raw, reviewer);
+    await reviewer.applyPolicy(proposal, { github, context, pr, pullFiles });
+    raw = JSON.stringify(proposal);
+  }
+  // Apply the same verdict, scorecard and upstream checks to the result we actually publish.
+  const { review, details, failure } = validateVerdict(raw, {
     eligible: env.ELIGIBLE === "true" && !env.BLOCKERS, major: env.MAJOR === "true", reviewer,
   });
   // A model can explain an observed result, but cannot change it.
@@ -30,11 +40,9 @@ async function report(client, env) {
       review.checks[index] = gate;
     }
   }
-  const pr = await revisions(client);
   const inlineFindings = review.findings.filter(item => item.path !== null);
   if (inlineFindings.length) {
-    const files = await listPullFiles(github, context);
-    const added = new Map(files.map(file => [file.filename, addedLines(file.patch)]));
+    const added = new Map((await pullFiles()).map(file => [file.filename, addedLines(file.patch)]));
     for (const finding of inlineFindings) {
       if (!added.get(finding.path)?.has(finding.line)) throw new Error("Finding is outside the verified PR additions.");
     }

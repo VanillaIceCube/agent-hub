@@ -10,7 +10,7 @@ test("Clerk can cite a missing requirement or an unchanged guide without inventi
   for (const check of [1, 3]) {
     const review = forReviewer(reviewer, changeRequest);
     review.checks[check - 1] = { status: "failed", detail: "A required step is missing." };
-    review.findings = [{ ...finding, path: null, line: null, check }];
+    review.findings = [{ ...finding, path: null, line: null, check, changelog: null }];
     assert.deepEqual(parseReview(JSON.stringify(review), reviewer), review);
     review.findings[0].check = null;
     assert.throws(() => parseReview(JSON.stringify(review), reviewer), /finding/);

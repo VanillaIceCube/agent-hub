@@ -12,6 +12,7 @@ function formatFinding(finding, number, style) {
     `### ${icon} ${plain(title)} · ${blocking ? "Blocking" : "Optional"} [${number}]`,
     "",
     "> " + plain(quote),
+    ...(finding.changelog?.evidence?.trim() ? ["", "**Evidence** " + plain(finding.changelog.evidence)] : []),
     "",
     `| ${blocking ? "⚠️ Impact" : "💡 Why"} | ${style.fix} ${blocking ? "Fix" : "Try"} |`,
     "| :--- | :--- |",

@@ -11,7 +11,7 @@ function isPassingVerdict(verdict) {
   return verdict === "APPROVE" || verdict === "COMMENT";
 }
 
-function reviewSchema({ scorecard, allowBodyFindings, bookkeepingSchema }) {
+function reviewSchema({ scorecard, allowBodyFindings, bookkeepingSchema, changelogSchema }) {
   const schema = structuredClone(template);
   const { checks, findings } = schema.properties;
   checks.minItems = checks.maxItems = scorecard.checks.length;
@@ -24,6 +24,10 @@ function reviewSchema({ scorecard, allowBodyFindings, bookkeepingSchema }) {
   if (bookkeepingSchema) {
     schema.properties.bookkeeping = bookkeepingSchema;
     schema.required.push("bookkeeping");
+  }
+  if (changelogSchema) {
+    fields.changelog = changelogSchema;
+    findings.items.required.push("changelog");
   }
   return schema;
 }
@@ -50,9 +54,10 @@ function parseReview(raw, reviewer) {
     if ((!bodyFinding && (!text(finding?.path) || !Number.isSafeInteger(finding.line) || finding.line < 1)) ||
         !fields.properties.check.enum.includes(finding.check) || typeof finding.blocking !== "boolean" ||
         ![finding.title, finding.quote, finding.impact, finding.fix].every(text) ||
-        Object.keys(finding).length !== fields.required.length) {
+        !fields.required.every(key => Object.hasOwn(finding, key)) || Object.keys(finding).length !== fields.required.length) {
       throw new Error("Invalid review finding.");
     }
+    reviewer.validateFinding?.(finding);
   }
   if (reviewer.bookkeepingSchema) reviewer.validatePlan(review.bookkeeping);
   const hasBlocker = review.findings.some(finding => finding.blocking);
